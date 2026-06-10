@@ -515,9 +515,14 @@
 .participants-item { width: 120rpx; display: flex; flex-direction: column; align-items: center; gap: 8rpx; }
 .participants-avatar { width: 96rpx; height: 96rpx; border-radius: 9999rpx; }
 
-.fixed-footer { position: fixed; left: 0; right: 0; bottom: 0; background: #ffffff; border-top: 1px solid #e5e7eb; padding: 16rpx 24rpx; display: flex; gap: 16rpx; }
+.fixed-footer { position: fixed; left: 0; right: 0; bottom: 0; background: #ffffff; border-top: 1px solid #e5e7eb; padding: 16rpx 24rpx; display: flex; gap: 16rpx; flex-wrap: wrap; }
 .footer-btn { flex: 1; }
-.fixed-footer--three-btn .footer-btn { flex: 0 0 calc((100% - 32rpx) / 3); min-width: 0; }
+.fixed-footer--three-btn .footer-btn { flex: 0 0 calc((100% - 32rpx) / 3); min-width: 0; padding-left: 12rpx; padding-right: 12rpx; font-size: 26rpx; }
+.footer-btn--edit {
+  color: #1d4ed8;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border: 1rpx solid #bfdbfe;
+}
 
 .supplement-code-mask {
   position: fixed;

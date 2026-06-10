@@ -75,6 +75,7 @@ Page({
     // 管理权限
     canManage: false,
     managementRole: '', // 'creator' 或 'admin'
+    canEditOwnRegistration: false,
     canSupplementByCode: false,
     showSupplementCodeModal: false,
     supplementCodeInput: '',
@@ -523,6 +524,16 @@ Page({
         privacyClass
       };
 
+      const activityEndTime = detail.endTime ? parseDate(detail.endTime) : null;
+      const activityEndedForEdit = dynamicStatus === '已结束'
+        || (activityEndTime && Date.now() > activityEndTime.getTime());
+      const canEditOwnRegistration = !!(
+        isRegistered
+        && currentUserRegistration
+        && currentUserRegistration.id
+        && !activityEndedForEdit
+        && dynamicStatus !== '已取消'
+      );
       const canSupplementByCode = !isRegistered && dynamicStatus === '进行中' && detail.status !== 'cancelled';
 
       this.setData({
@@ -548,6 +559,7 @@ Page({
         currentGroupId,
         canManage: managementPermission.hasPermission,
         managementRole: managementPermission.role || '',
+        canEditOwnRegistration,
         canSupplementByCode,
         canViewContact, // 是否可以查看联系方式
         isFavorited, // 是否已收藏
@@ -798,6 +810,26 @@ Page({
     if (detail && detail.isPublic === false) {
       if (shareToken) url += `&shareToken=${encodeURIComponent(shareToken)}`;
       // 报名页需要与详情页一致的分享标记（用于错误提示/策略）
+      if (fromShare) url += `&from=share`;
+    }
+    wx.navigateTo({ url });
+  },
+
+  editOwnRegistration() {
+    const { id, detail, currentUserRegistration, canEditOwnRegistration, shareToken, fromShare } = this.data;
+    if (!app.checkLoginStatus()) {
+      wx.showToast({ title: '请先登录', icon: 'none' });
+      return;
+    }
+
+    if (!canEditOwnRegistration || !currentUserRegistration || !currentUserRegistration.id) {
+      wx.showToast({ title: '当前报名信息暂不可修改', icon: 'none' });
+      return;
+    }
+
+    let url = `/pkg-biz/registration/index?id=${id}&mode=edit&registrationId=${encodeURIComponent(currentUserRegistration.id)}`;
+    if (detail && detail.isPublic === false) {
+      if (shareToken) url += `&shareToken=${encodeURIComponent(shareToken)}`;
       if (fromShare) url += `&from=share`;
     }
     wx.navigateTo({ url });

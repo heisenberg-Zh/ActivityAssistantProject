@@ -293,11 +293,17 @@
 </view>
 
 <view class="bottom-space"></view>
-<view class="fixed-footer">
+<view class="fixed-footer {{canManage && isRegistered && canEditOwnRegistration ? 'fixed-footer--three-btn' : ''}}">
   <button wx:if="{{canManage}}" class="btn btn--secondary footer-btn" bindtap="goManagement">管理</button>
 
   <!-- 已报名用户：显示签到或取消报名 -->
   <block wx:if="{{isRegistered}}">
+    <button
+      wx:if="{{canEditOwnRegistration}}"
+      class="btn btn--secondary footer-btn footer-btn--edit"
+      bindtap="editOwnRegistration">
+      修改信息
+    </button>
     <!-- 如果已审核通过且活动进行中，显示签到按钮（根据签到时间窗口决定是否可点击） -->
     <button
       wx:if="{{detail.needCheckin !== false && isApproved && detail.status === '进行中'}}"
