@@ -220,12 +220,15 @@ public class RegistrationService {
         if (!isActivityManager(activity, userId)) {
             throw new BusinessException(PERMISSION_DENIED, "无权获取补录码");
         }
+        if (!isActivityOngoing(activity)) {
+            throw new BusinessException(INVALID_OPERATION, getSupplementCodeUnavailableMessage(activity));
+        }
         String code = buildSupplementCode(activityId);
         return SupplementCodeVO.builder()
                 .activityId(activityId)
                 .code(code)
-                .valid(isActivityOngoing(activity))
-                .message(isActivityOngoing(activity) ? "补录码仅活动进行中有效" : "活动未在进行中，补录码暂不可用")
+                .valid(true)
+                .message("补录码仅活动进行中有效")
                 .build();
     }
 
@@ -553,6 +556,26 @@ public class RegistrationService {
                 && activity.getEndTime() != null
                 && !now.isBefore(activity.getStartTime())
                 && now.isBefore(activity.getEndTime());
+    }
+
+    private String getSupplementCodeUnavailableMessage(Activity activity) {
+        if (activity == null) {
+            return "活动不存在，无法获取补录码";
+        }
+        if ("cancelled".equals(activity.getStatus())) {
+            return "活动已取消，无法获取补录码";
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (activity.getStartTime() == null || activity.getEndTime() == null) {
+            return "活动时间配置不完整，无法获取补录码";
+        }
+        if ("finished".equals(activity.getStatus()) || !now.isBefore(activity.getEndTime())) {
+            return "活动已结束，补录码已失效，可使用手动补录";
+        }
+        if (now.isBefore(activity.getStartTime())) {
+            return "活动尚未开始，补录码仅活动进行中可获取";
+        }
+        return "活动未在进行中，补录码暂不可用";
     }
 
     private String buildSupplementCode(String activityId) {

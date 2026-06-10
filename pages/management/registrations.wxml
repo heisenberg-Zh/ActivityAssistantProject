@@ -19,7 +19,7 @@
     <view class="supplement-tools__head">
       <view>
         <text class="supplement-tools__title">现场补录工具</text>
-        <text class="supplement-tools__desc">用于现场漏报名人员补充登记</text>
+        <text class="supplement-tools__desc">{{canGetSupplementCode ? '用于现场漏报名人员补充登记' : supplementCodeDisabledReason}}</text>
       </view>
       <view class="supplement-tools__count">{{allRegistrations.length}}人</view>
     </view>
@@ -28,9 +28,9 @@
         <text class="supplement-action__icon">＋</text>
         <text class="supplement-action__text">手动补录</text>
       </view>
-      <view class="supplement-action supplement-action--code" bindtap="getSupplementCode">
+      <view class="supplement-action supplement-action--code {{canGetSupplementCode ? '' : 'supplement-action--disabled'}}" bindtap="getSupplementCode">
         <text class="supplement-action__icon">#</text>
-        <text class="supplement-action__text">获取补录码</text>
+        <text class="supplement-action__text">{{canGetSupplementCode ? '获取补录码' : '补录码不可用'}}</text>
       </view>
     </view>
   </view>

@@ -25,6 +25,37 @@ const normalizeCustomFields = (value) => {
   return [];
 };
 
+const parseActivityTime = (value) => {
+  if (!value) return null;
+  const date = new Date(String(value).replace(/-/g, '/').replace('T', ' '));
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const getSupplementCodeAvailability = (activity) => {
+  if (!activity) {
+    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动不存在，无法获取补录码' };
+  }
+  if (activity.status === 'cancelled' || activity.status === '已取消') {
+    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动已取消，无法获取补录码' };
+  }
+
+  const startTime = parseActivityTime(activity.startTime);
+  const endTime = parseActivityTime(activity.endTime);
+  if (!startTime || !endTime) {
+    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动时间配置不完整，无法获取补录码' };
+  }
+
+  const now = new Date();
+  if (activity.status === 'finished' || activity.status === '已结束' || now >= endTime) {
+    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动已结束，补录码已失效，可使用手动补录' };
+  }
+  if (now < startTime) {
+    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动尚未开始，补录码仅活动进行中可获取' };
+  }
+
+  return { canGetSupplementCode: true, supplementCodeDisabledReason: '' };
+};
+
 Page({
   data: {
     activityId: '',
@@ -53,6 +84,8 @@ Page({
     supplementCode: '',
     supplementCodeValid: false,
     supplementCodeMessage: '',
+    canGetSupplementCode: false,
+    supplementCodeDisabledReason: '补录码仅活动进行中可获取',
     showSupplementCodeDialog: false,
 
     // 系统信息
@@ -212,11 +245,14 @@ Page({
         } catch (e) {}
       }
 
+      const supplementCodeAvailability = getSupplementCodeAvailability(activity);
+
       this.setData({
         activity,
         groupName: scopedGroupName,
         allRegistrations: scopedRegistrations,
-        displayRegistrations: this.filterRegistrations(scopedRegistrations, this.data.statusFilter)
+        displayRegistrations: this.filterRegistrations(scopedRegistrations, this.data.statusFilter),
+        ...supplementCodeAvailability
       });
 
       wx.hideLoading();
@@ -387,10 +423,27 @@ Page({
   },
 
   async getSupplementCode() {
+    if (!this.data.canGetSupplementCode) {
+      wx.showToast({
+        title: this.data.supplementCodeDisabledReason || '补录码仅活动进行中可获取',
+        icon: 'none',
+        duration: 2600
+      });
+      return;
+    }
+
     try {
       const result = await registrationAPI.getSupplementCode(this.data.activityId);
       if (result.code !== 0 || !result.data) {
         wx.showToast({ title: result.message || '获取补录码失败', icon: 'none' });
+        return;
+      }
+      if (!result.data.valid) {
+        wx.showToast({
+          title: result.data.message || result.message || '补录码仅活动进行中可获取',
+          icon: 'none',
+          duration: 2600
+        });
         return;
       }
       this.setData({

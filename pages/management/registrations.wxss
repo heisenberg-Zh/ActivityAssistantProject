@@ -73,6 +73,17 @@
   background: #ecfdf5;
 }
 
+.supplement-action--disabled {
+  color: #94a3b8;
+  background: #f1f5f9;
+  border: 1rpx dashed #cbd5e1;
+}
+
+.supplement-action--disabled .supplement-action__icon {
+  background: #ffffff;
+  color: #94a3b8;
+}
+
 .supplement-action__icon {
   width: 34rpx;
   height: 34rpx;
