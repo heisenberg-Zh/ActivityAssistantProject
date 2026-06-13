@@ -15,6 +15,14 @@ const app = getApp();
 
 const TYPE_OPTIONS = ['聚会', '培训', '户外', '运动', '会议', '其他'];
 
+const isValidCoordinate = (latitude, longitude) => {
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon)
+    && lat >= -90 && lat <= 90
+    && lon >= -180 && lon <= 180;
+};
+
 const normalizeGroupsForNewActivity = (groups) => {
   if (!Array.isArray(groups)) return [];
   return groups.map(g => ({
@@ -224,6 +232,10 @@ Page({
       case 3: // 地点设置
         if (!form.place || !form.address) {
           wx.showToast({ title: '请选择活动地点', icon: 'none' });
+          return false;
+        }
+        if (form.needCheckin && !isValidCoordinate(form.latitude, form.longitude)) {
+          wx.showToast({ title: '请重新选择活动地点', icon: 'none' });
           return false;
         }
         if (form.needCheckin && (!form.checkinRadius || form.checkinRadius < 10)) {
@@ -1682,6 +1694,11 @@ Page({
     // 最终验证
     if (!form.title || !form.type || !form.startDate || !form.place) {
       wx.showToast({ title: '请完善必填信息', icon: 'none' });
+      return;
+    }
+
+    if (form.needCheckin && !isValidCoordinate(form.latitude, form.longitude)) {
+      wx.showToast({ title: '请重新选择活动地点', icon: 'none', duration: 2500 });
       return;
     }
 
