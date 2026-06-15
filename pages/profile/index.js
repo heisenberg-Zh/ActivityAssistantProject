@@ -555,10 +555,6 @@ Page({
     wx.navigateTo({ url: '/pages/messages/index' });
   },
 
-  goSettings() {
-    wx.navigateTo({ url: '/pages/settings/index' });
-  },
-
   goFavorites() {
     wx.navigateTo({ url: '/pages/favorites/index' });
   },

@@ -44,12 +44,6 @@
       ]
     },
     {
-      "root": "pages/settings",
-      "pages": [
-        "index"
-      ]
-    },
-    {
       "root": "pages/participants",
       "pages": [
         "index"

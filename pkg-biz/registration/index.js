@@ -98,7 +98,7 @@ const generateGuidelines = (detail) => {
 
   // 费用提示
   if (detail.feeType === 'AA') {
-    guidelines.push('本活动AA制，费用活动现场结算，请准备现金或电子支付');
+    guidelines.push('本活动AA制，费用由参与者现场自行结算');
   } else if (detail.feeType !== '免费') {
     guidelines.push(`本活动收费${formatMoney(detail.fee)}/人，请提前做好缴费准备`);
   }

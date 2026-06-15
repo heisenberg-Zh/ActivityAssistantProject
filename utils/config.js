@@ -216,8 +216,7 @@ const ROUTES = {
   statistics: '/pages/statistics/index',
   profile: '/pages/profile/index',
   myActivities: '/pages/my-activities/index',
-  messages: '/pages/messages/index',
-  settings: '/pages/settings/index'
+  messages: '/pages/messages/index'
 };
 
 // 导出所有配置
