@@ -2,7 +2,13 @@
 const { activityAPI, checkinAPI, registrationAPI } = require('../../utils/api.js');
 const { validateCheckinLocation, formatDistance } = require('../../utils/location.js');
 const { isInCheckinWindow, isLate, formatDateTime } = require('../../utils/datetime.js');
-const { formatCheckinStatus, calculateActivityStatus } = require('../../utils/formatter.js');
+const {
+  formatCheckinStatus,
+  calculateActivityStatus,
+  fixImageUrl,
+  getAvatarColor,
+  getNameInitial
+} = require('../../utils/formatter.js');
 const { getCurrentUserId } = require('../../pkg-biz/utils/user-helper.js');
 const { submitGuard } = require('../../pkg-biz/utils/submit-guard.js');
 
@@ -285,7 +291,9 @@ Page({
           checked: !!checkin,
           time: checkin ? formatDateTime(checkin.checkinTime, 'HH:mm') : '',
           isLate: checkin ? checkin.isLate : false,
-          avatar: `/activityassistant_avatar_0${(index % 4) + 1}.png`
+          avatar: fixImageUrl(reg.userAvatar || ''),
+          initial: getNameInitial(reg.name),
+          bgColor: getAvatarColor(reg.name)
         };
       });
 
@@ -308,6 +316,12 @@ Page({
         progress: 0
       });
     }
+  },
+
+  onRecordAvatarError(e) {
+    const index = e.currentTarget.dataset.index;
+    if (index === undefined || index === null) return;
+    this.setData({ [`records[${index}].avatar`]: '' });
   },
 
   // 检查当前位置

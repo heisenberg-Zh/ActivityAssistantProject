@@ -111,7 +111,8 @@
         <block wx:for="{{records}}" wx:key="id" wx:for-item="item" wx:for-index="idx">
           <view class="record-item">
             <view class="record-left">
-              <image src="{{item.avatar}}" class="record-avatar" mode="cover" />
+              <image wx:if="{{item.avatar}}" src="{{item.avatar}}" class="record-avatar" mode="cover" data-index="{{idx}}" binderror="onRecordAvatarError" />
+              <view wx:else class="record-avatar record-avatar-fallback" style="background: {{item.bgColor}};">{{item.initial}}</view>
               <view class="record-user-info">
                 <view class="record-name-row">
                   <text class="record-name">{{item.name}}</text>

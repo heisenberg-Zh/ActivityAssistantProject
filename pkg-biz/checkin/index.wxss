@@ -584,6 +584,15 @@
   box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
 }
 
+.record-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
 .record-user-info {
   display: flex;
   flex-direction: column;
