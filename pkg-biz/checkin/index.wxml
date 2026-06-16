@@ -34,7 +34,7 @@
         <view class="status-ripple {{checked ? 'ripple-success' : 'ripple-pending'}}"></view>
       </view>
       <text class="status-title">{{checked ? '签到成功' : '等待签到'}}</text>
-      <text class="status-desc">{{checked ? '您已成功签到本次活动' : '请在活动地点范围内完成签到'}}</text>
+      <text class="status-desc">{{checked ? '您已成功签到本次活动' : (locationStatus === 'loading' ? '正在获取当前位置，请稍候' : '请在活动地点范围内完成签到')}}</text>
 
       <block wx:if="{{checked}}">
         <view class="checkin-time-badge">
@@ -43,8 +43,8 @@
         </view>
       </block>
       <block wx:else>
-        <button class="checkin-action-btn" bindtap="doCheckin">
-          <text class="btn-text">立即签到</text>
+        <button class="checkin-action-btn {{loading || locationStatus === 'idle' || locationStatus === 'loading' || locationStatus === 'failed' || locationStatus === 'unconfigured' ? 'checkin-action-btn--disabled' : ''}}" bindtap="doCheckin" disabled="{{loading || locationStatus === 'idle' || locationStatus === 'loading' || locationStatus === 'failed' || locationStatus === 'unconfigured'}}">
+          <text class="btn-text">{{loading || locationStatus === 'loading' ? '定位中...' : (locationStatus === 'idle' ? '等待定位' : (locationStatus === 'failed' ? '请先重新定位' : (locationStatus === 'unconfigured' ? '暂无法签到' : '立即签到')))}}</text>
         </button>
       </block>
     </view>
@@ -55,9 +55,9 @@
     <view class="location-info-card">
       <view class="location-header">
         <text class="location-title">位置验证</text>
-        <view class="location-status {{withinRange ? 'location-valid' : 'location-invalid'}}">
+        <view class="location-status location-{{locationStatus}}">
           <text class="status-dot"></text>
-          <text class="status-text">{{withinRange ? '符合要求' : '超出范围'}}</text>
+          <text class="status-text">{{locationStatusText}}</text>
         </view>
       </view>
 
@@ -71,25 +71,25 @@
         </view>
 
         <view class="location-distance">
-          <view class="distance-line {{withinRange ? 'line-valid' : 'line-invalid'}}">
+          <view class="distance-line line-{{locationStatus}}">
             <view class="distance-dot dot-start"></view>
             <view class="distance-dot dot-end"></view>
           </view>
-          <text class="distance-text">{{withinRange ? '范围内' : '请靠近'}}</text>
+          <text class="distance-text">{{locationDistanceText}}</text>
         </view>
 
         <view class="location-current">
           <view class="current-icon">📍</view>
           <view class="current-info">
             <text class="current-label">当前位置</text>
-            <text class="current-value">{{currentAddr || '获取中...'}}</text>
+            <text class="current-value">{{currentLocationText}}</text>
           </view>
         </view>
       </view>
 
-      <button class="location-refresh-btn" bindtap="refreshLocation">
+      <button class="location-refresh-btn {{loading ? 'location-refresh-btn--loading' : ''}}" bindtap="refreshLocation" disabled="{{loading}}">
         <text class="refresh-icon">🔄</text>
-        <text class="refresh-text">刷新位置</text>
+        <text class="refresh-text">{{loading ? '定位中...' : '重新定位'}}</text>
       </button>
     </view>
   </view>

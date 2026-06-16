@@ -1,4 +1,4 @@
-// pages/checkin/index.js
+﻿// pages/checkin/index.js
 const { activityAPI, checkinAPI, registrationAPI } = require('../../utils/api.js');
 const { validateCheckinLocation, formatDistance } = require('../../utils/location.js');
 const { isInCheckinWindow, isLate, formatDateTime } = require('../../utils/datetime.js');
@@ -27,6 +27,10 @@ Page({
     currentAddr: '',
     withinRange: false,
     distance: 0,
+    locationStatus: 'idle',
+    locationStatusText: '待定位',
+    locationDistanceText: '等待定位',
+    currentLocationText: '等待获取当前位置',
     canCheckin: false,
     checkinMessage: '',
     records: [],
@@ -84,8 +88,10 @@ Page({
     const loaded = await this.loadActivity(activityId);
     if (!loaded) return;
 
-    this.loadRegistration(activityId); // 加载用户报名信息
-    this.loadCheckinRecords(activityId);
+    await Promise.all([
+      this.loadRegistration(activityId), // 加载用户报名信息
+      this.loadCheckinRecords(activityId)
+    ]);
     this.checkCurrentLocation();
   },
 
@@ -314,12 +320,23 @@ Page({
         withinRange: false,
         currentLocation: null,
         distance: -1,
+        locationStatus: 'unconfigured',
+        locationStatusText: '未配置',
+        locationDistanceText: '无法验证',
+        currentLocationText: '活动未配置有效签到坐标',
         checkinMessage: '活动未配置有效签到坐标，请联系组织者处理'
       });
       return;
     }
 
-    this.setData({ loading: true });
+    this.setData({
+      loading: true,
+      locationStatus: 'loading',
+      locationStatusText: '定位中',
+      locationDistanceText: '正在获取',
+      currentLocationText: '正在获取当前位置...',
+      checkinMessage: '正在获取当前位置，请稍候'
+    });
 
     try {
       const result = await validateCheckinLocation(
@@ -333,20 +350,40 @@ Page({
           withinRange: true,
           distance: result.distance,
           currentLocation: result.currentLocation,
-          currentAddr: activity.address,
+          currentAddr: '已获取当前位置',
+          locationStatus: 'valid',
+          locationStatusText: '符合要求',
+          locationDistanceText: `距签到点约${formatDistance(result.distance)}`,
+          currentLocationText: `已获取当前位置，距签到点约${formatDistance(result.distance)}`,
           checkinMessage: `您距离活动地点${formatDistance(result.distance)}，可以签到`
         });
       } else {
+        const hasCurrentLocation = !!result.currentLocation;
         this.setData({
           withinRange: false,
           distance: result.distance,
           currentLocation: result.currentLocation,
+          currentAddr: hasCurrentLocation ? '已获取当前位置' : '',
+          locationStatus: hasCurrentLocation ? 'invalid' : 'failed',
+          locationStatusText: hasCurrentLocation ? '超出范围' : '定位失败',
+          locationDistanceText: hasCurrentLocation && result.distance >= 0
+            ? `距签到点约${formatDistance(result.distance)}`
+            : '请重新定位',
+          currentLocationText: hasCurrentLocation && result.distance >= 0
+            ? `已获取当前位置，距签到点约${formatDistance(result.distance)}`
+            : '未获取到当前位置，请重新定位',
           checkinMessage: result.message
         });
       }
     } catch (err) {
       console.error('获取位置失败:', err);
       this.setData({
+        withinRange: false,
+        currentLocation: null,
+        locationStatus: 'failed',
+        locationStatusText: '定位失败',
+        locationDistanceText: '请重新定位',
+        currentLocationText: '未获取到当前位置，请检查定位权限',
         checkinMessage: '获取位置失败，请检查定位权限'
       });
     } finally {
@@ -356,6 +393,7 @@ Page({
 
   // 刷新位置
   refreshLocation() {
+    if (this.data.loading) return;
     this.checkCurrentLocation();
   },
 
@@ -369,7 +407,10 @@ Page({
       currentLocation,
       checked,
       hasRegistered,
-      registrationId
+      registrationId,
+      loading,
+      locationStatus,
+      distance
     } = this.data;
 
     // 【优先级1】检查是否已签到
@@ -420,11 +461,28 @@ Page({
       return;
     }
 
+    if (loading || locationStatus === 'loading' || locationStatus === 'idle') {
+      wx.showToast({ title: '正在定位，请稍候', icon: 'none' });
+      return;
+    }
+
+    if (!isValidCoordinate(currentLocation?.latitude, currentLocation?.longitude)) {
+      wx.showToast({
+        title: locationStatus === 'unconfigured'
+          ? '活动未配置有效签到坐标'
+          : '请先刷新位置完成定位',
+        icon: 'none',
+        duration: 2500
+      });
+      return;
+    }
+
     // 【优先级4】检查位置
     if (!withinRange) {
+      const distanceText = distance >= 0 ? `当前距离签到点约${formatDistance(distance)}。` : '';
       wx.showModal({
-        title: '位置不符',
-        content: `您当前不在签到范围内。是否继续签到？`,
+        title: '不在签到范围内',
+        content: `${distanceText}提交后可能被标记为异常签到，是否继续？`,
         success: (res) => {
           if (res.confirm) {
             this.submitCheckin();
@@ -598,7 +656,7 @@ Page({
     const { activity, activityId } = this.data;
     return {
       title: `${activity?.title || '活动'} - 签到`,
-      path: `/pages/checkin/index?id=${activityId}`
+      path: `/pkg-biz/checkin/index?id=${activityId}`
     };
   }
 });

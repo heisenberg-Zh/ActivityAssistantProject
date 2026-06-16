@@ -6,6 +6,14 @@ const { formatCheckinStatus, calculateActivityStatus } = require('../../utils/fo
 const { getCurrentUserId } = require('../utils/user-helper.js');
 const { submitGuard } = require('../utils/submit-guard.js');
 
+const isValidCoordinate = (latitude, longitude) => {
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon)
+    && lat >= -90 && lat <= 90
+    && lon >= -180 && lon <= 180;
+};
+
 Page({
   data: {
     activityId: '',
@@ -19,6 +27,10 @@ Page({
     currentAddr: '',
     withinRange: false,
     distance: 0,
+    locationStatus: 'idle',
+    locationStatusText: '待定位',
+    locationDistanceText: '等待定位',
+    currentLocationText: '等待获取当前位置',
     canCheckin: false,
     checkinMessage: '',
     records: [],
@@ -38,7 +50,7 @@ Page({
     return statusMap[status] || 'status-ongoing';
   },
 
-  onLoad(options) {
+  async onLoad(options) {
     // ========== 【重要】登录前置检查 ==========
     // 签到需要登录，避免用户进入页面后才发现无权限
     const token = wx.getStorageSync('token');
@@ -73,9 +85,13 @@ Page({
     console.log('签到页接收到的原始 options:', options);
     console.log('处理后的活动 ID:', activityId, '类型:', typeof activityId);
     this.setData({ activityId });
-    this.loadActivity(activityId);
-    this.loadRegistration(activityId); // 加载用户报名信息
-    this.loadCheckinRecords(activityId);
+    const loaded = await this.loadActivity(activityId);
+    if (!loaded) return;
+
+    await Promise.all([
+      this.loadRegistration(activityId), // 加载用户报名信息
+      this.loadCheckinRecords(activityId)
+    ]);
     this.checkCurrentLocation();
   },
 
@@ -95,7 +111,7 @@ Page({
           title: result.message || '活动不存在',
           icon: 'none'
         });
-        return;
+        return false;
       }
 
       const activity = result.data;
@@ -121,7 +137,7 @@ Page({
         setTimeout(() => {
           wx.navigateBack();
         }, 800);
-        return;
+        return false;
       }
 
       // 检查是否在签到时间窗口内（活动开始前30分钟 至 活动结束时间）
@@ -147,6 +163,7 @@ Page({
         canCheckin: inWindow,
         checkinMessage: message
       });
+      return true;
     } catch (err) {
       console.error('加载活动信息失败:', err);
       wx.hideLoading();
@@ -154,6 +171,7 @@ Page({
         title: '加载失败',
         icon: 'error'
       });
+      return false;
     }
   },
 
@@ -297,7 +315,28 @@ Page({
     const { activity } = this.data;
     if (!activity) return;
 
-    this.setData({ loading: true });
+    if (!isValidCoordinate(activity.latitude, activity.longitude)) {
+      this.setData({
+        withinRange: false,
+        currentLocation: null,
+        distance: -1,
+        locationStatus: 'unconfigured',
+        locationStatusText: '未配置',
+        locationDistanceText: '无法验证',
+        currentLocationText: '活动未配置有效签到坐标',
+        checkinMessage: '活动未配置有效签到坐标，请联系组织者处理'
+      });
+      return;
+    }
+
+    this.setData({
+      loading: true,
+      locationStatus: 'loading',
+      locationStatusText: '定位中',
+      locationDistanceText: '正在获取',
+      currentLocationText: '正在获取当前位置...',
+      checkinMessage: '正在获取当前位置，请稍候'
+    });
 
     try {
       const result = await validateCheckinLocation(
@@ -311,20 +350,40 @@ Page({
           withinRange: true,
           distance: result.distance,
           currentLocation: result.currentLocation,
-          currentAddr: activity.address,
+          currentAddr: '已获取当前位置',
+          locationStatus: 'valid',
+          locationStatusText: '符合要求',
+          locationDistanceText: `距签到点约${formatDistance(result.distance)}`,
+          currentLocationText: `已获取当前位置，距签到点约${formatDistance(result.distance)}`,
           checkinMessage: `您距离活动地点${formatDistance(result.distance)}，可以签到`
         });
       } else {
+        const hasCurrentLocation = !!result.currentLocation;
         this.setData({
           withinRange: false,
           distance: result.distance,
           currentLocation: result.currentLocation,
+          currentAddr: hasCurrentLocation ? '已获取当前位置' : '',
+          locationStatus: hasCurrentLocation ? 'invalid' : 'failed',
+          locationStatusText: hasCurrentLocation ? '超出范围' : '定位失败',
+          locationDistanceText: hasCurrentLocation && result.distance >= 0
+            ? `距签到点约${formatDistance(result.distance)}`
+            : '请重新定位',
+          currentLocationText: hasCurrentLocation && result.distance >= 0
+            ? `已获取当前位置，距签到点约${formatDistance(result.distance)}`
+            : '未获取到当前位置，请重新定位',
           checkinMessage: result.message
         });
       }
     } catch (err) {
       console.error('获取位置失败:', err);
       this.setData({
+        withinRange: false,
+        currentLocation: null,
+        locationStatus: 'failed',
+        locationStatusText: '定位失败',
+        locationDistanceText: '请重新定位',
+        currentLocationText: '未获取到当前位置，请检查定位权限',
         checkinMessage: '获取位置失败，请检查定位权限'
       });
     } finally {
@@ -334,6 +393,7 @@ Page({
 
   // 刷新位置
   refreshLocation() {
+    if (this.data.loading) return;
     this.checkCurrentLocation();
   },
 
@@ -347,7 +407,10 @@ Page({
       currentLocation,
       checked,
       hasRegistered,
-      registrationId
+      registrationId,
+      loading,
+      locationStatus,
+      distance
     } = this.data;
 
     // 【优先级1】检查是否已签到
@@ -398,11 +461,28 @@ Page({
       return;
     }
 
+    if (loading || locationStatus === 'loading' || locationStatus === 'idle') {
+      wx.showToast({ title: '正在定位，请稍候', icon: 'none' });
+      return;
+    }
+
+    if (!isValidCoordinate(currentLocation?.latitude, currentLocation?.longitude)) {
+      wx.showToast({
+        title: locationStatus === 'unconfigured'
+          ? '活动未配置有效签到坐标'
+          : '请先刷新位置完成定位',
+        icon: 'none',
+        duration: 2500
+      });
+      return;
+    }
+
     // 【优先级4】检查位置
     if (!withinRange) {
+      const distanceText = distance >= 0 ? `当前距离签到点约${formatDistance(distance)}。` : '';
       wx.showModal({
-        title: '位置不符',
-        content: `您当前不在签到范围内。是否继续签到？`,
+        title: '不在签到范围内',
+        content: `${distanceText}提交后可能被标记为异常签到，是否继续？`,
         success: (res) => {
           if (res.confirm) {
             this.submitCheckin();
@@ -430,6 +510,15 @@ Page({
       return;
     }
 
+    if (!isValidCoordinate(currentLocation?.latitude, currentLocation?.longitude)) {
+      wx.showToast({
+        title: '未获取到有效当前位置，请刷新定位后重试',
+        icon: 'none',
+        duration: 2500
+      });
+      return;
+    }
+
     // 防重复提交：使用活动ID作为锁定标识
     const lockKey = `checkin:${activityId}`;
 
@@ -449,8 +538,8 @@ Page({
             activityId,
             userId: currentUserId,
             registrationId, // 使用从报名记录中获取的registrationId
-            latitude: currentLocation?.latitude || activity.latitude,
-            longitude: currentLocation?.longitude || activity.longitude,
+            latitude: currentLocation.latitude,
+            longitude: currentLocation.longitude,
             address: activity.address,
             isLate: checkIsLate,
             isValid: this.data.withinRange,

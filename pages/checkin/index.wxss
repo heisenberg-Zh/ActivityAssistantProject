@@ -271,6 +271,16 @@
   background: #FEE2E2;
 }
 
+.location-idle,
+.location-loading {
+  background: #DBEAFE;
+}
+
+.location-failed,
+.location-unconfigured {
+  background: #FEF3C7;
+}
+
 .status-dot {
   width: 12rpx;
   height: 12rpx;
@@ -285,6 +295,20 @@
   background: #DC2626;
 }
 
+.location-idle .status-dot,
+.location-loading .status-dot {
+  background: #2563EB;
+}
+
+.location-loading .status-dot {
+  animation: locationPulse 1.2s ease-in-out infinite;
+}
+
+.location-failed .status-dot,
+.location-unconfigured .status-dot {
+  background: #D97706;
+}
+
 .status-text {
   font-size: 24rpx;
   font-weight: 500;
@@ -296,6 +320,16 @@
 
 .location-invalid .status-text {
   color: #DC2626;
+}
+
+.location-idle .status-text,
+.location-loading .status-text {
+  color: #2563EB;
+}
+
+.location-failed .status-text,
+.location-unconfigured .status-text {
+  color: #B45309;
 }
 
 .location-visual {
@@ -372,6 +406,21 @@
   background: linear-gradient(90deg, #EF4444 0%, #F87171 100%);
 }
 
+.line-idle,
+.line-loading {
+  background: linear-gradient(90deg, #3B82F6 0%, #93C5FD 100%);
+}
+
+.line-loading {
+  background-size: 200% 100%;
+  animation: locationFlow 1.4s linear infinite;
+}
+
+.line-failed,
+.line-unconfigured {
+  background: linear-gradient(90deg, #F59E0B 0%, #FCD34D 100%);
+}
+
 .distance-dot {
   width: 16rpx;
   height: 16rpx;
@@ -400,6 +449,16 @@
   color: #DC2626;
 }
 
+.line-idle ~ .distance-text,
+.line-loading ~ .distance-text {
+  color: #2563EB;
+}
+
+.line-failed ~ .distance-text,
+.line-unconfigured ~ .distance-text {
+  color: #B45309;
+}
+
 .location-refresh-btn {
   width: 100%;
   height: 80rpx;
@@ -410,6 +469,10 @@
   justify-content: center;
   gap: 8rpx;
   border: none;
+}
+
+.location-refresh-btn--loading {
+  opacity: 0.72;
 }
 
 .location-refresh-btn::after {
@@ -425,6 +488,20 @@
   font-size: 28rpx;
   color: #4B5563;
   font-weight: 500;
+}
+
+.checkin-action-btn--disabled {
+  opacity: 0.62;
+}
+
+@keyframes locationPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+@keyframes locationFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
 }
 
 /* ===== 签到记录卡片 ===== */
