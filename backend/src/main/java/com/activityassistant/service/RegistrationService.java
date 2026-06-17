@@ -79,6 +79,10 @@ public class RegistrationService {
         Activity activity = activityRepository.findByIdAndIsDeletedFalse(request.getActivityId())
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
+        if (Boolean.TRUE.equals(activity.getIsHidden())) {
+            throw new BusinessException(INVALID_OPERATION, "活动已下架，无法报名");
+        }
+
         if ("cancelled".equals(activity.getStatus())) {
             throw new BusinessException(INVALID_OPERATION, "活动已取消，无法报名");
         }
@@ -234,6 +238,9 @@ public class RegistrationService {
 
     public SupplementCodeVO verifySupplementCode(String activityId, String code, String userId) {
         Activity activity = loadActivity(activityId);
+        if (Boolean.TRUE.equals(activity.getIsHidden())) {
+            throw new BusinessException(INVALID_OPERATION, "活动已下架，无法补报");
+        }
         ensureNotRegistered(activityId, userId);
         boolean valid = isActivityOngoing(activity) && buildSupplementCode(activityId).equals(normalizeCode(code));
         return SupplementCodeVO.builder()
@@ -258,6 +265,9 @@ public class RegistrationService {
     @Transactional
     public RegistrationVO createCodeSupplementRegistration(String activityId, SupplementRegistrationRequest request, String userId) {
         Activity activity = loadActivity(activityId);
+        if (Boolean.TRUE.equals(activity.getIsHidden())) {
+            throw new BusinessException(INVALID_OPERATION, "活动已下架，无法补报");
+        }
         ensureNotRegistered(activityId, userId);
         if (!isActivityOngoing(activity)) {
             throw new BusinessException(INVALID_OPERATION, "仅活动进行中可使用补录码补报");
@@ -345,6 +355,9 @@ public class RegistrationService {
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
         boolean isManager = isActivityManager(activity, userId);
+        if (Boolean.TRUE.equals(activity.getIsHidden()) && !isManager) {
+            throw new BusinessException(PERMISSION_DENIED, "活动已下架，暂不可查看报名信息");
+        }
         Sort sort = Sort.by(Sort.Direction.DESC, "registeredAt");
         Pageable pageable = PageRequest.of(page, size, sort);
 

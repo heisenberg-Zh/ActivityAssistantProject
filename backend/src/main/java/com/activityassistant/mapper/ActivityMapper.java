@@ -117,6 +117,7 @@ public class ActivityMapper {
                 .needReview(activity.getNeedReview())
                 .notifyUsers(activity.getNotifyUsers())
                 .isPublic(activity.getIsPublic())
+                .isHidden(activity.getIsHidden())
                 .isDeleted(activity.getIsDeleted())
                 .groups(activity.getGroups())
                 .administrators(administratorList)
@@ -212,6 +213,7 @@ public class ActivityMapper {
                 .needReview(request.getNeedReview() != null ? request.getNeedReview() : false)
                 .notifyUsers(request.getNotifyUsers() != null ? request.getNotifyUsers() : false)
                 .isPublic(request.getIsPublic() != null ? request.getIsPublic() : true)
+                .isHidden(false)
                 .isDeleted(false)
                 // 新创建/复制的活动初始无人报名：确保 groups 内每个分组 joined=0，避免出现“3/12”或“/12”
                 .groups(sanitizeGroupsForCreate(request.getGroups()))

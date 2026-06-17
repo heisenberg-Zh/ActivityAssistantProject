@@ -225,6 +225,13 @@ public class Activity {
     private Boolean isPublic = true;
 
     /**
+     * 是否下架（系统管理员隐藏活动）
+     */
+    @Column(name = "is_hidden", nullable = false)
+    @Builder.Default
+    private Boolean isHidden = false;
+
+    /**
      * 私密活动分享访问 token（随机串）
      */
     @Column(name = "share_token", length = 128)

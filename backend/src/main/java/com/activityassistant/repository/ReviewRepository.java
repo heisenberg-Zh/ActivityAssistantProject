@@ -118,4 +118,9 @@ public interface ReviewRepository extends JpaRepository<Review, String>, JpaSpec
      * @return 评价列表
      */
     List<Review> findByActivityIdAndIsDeletedFalseOrderByCreatedAtDesc(String activityId);
+
+    /**
+     * 根据活动ID删除评价记录
+     */
+    void deleteByActivityId(String activityId);
 }

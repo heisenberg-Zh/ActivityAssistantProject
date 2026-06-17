@@ -63,6 +63,7 @@
 
   <block wx:for="{{activities}}" wx:key="id">
     <view class="activity-card" bindtap="goManage" data-id="{{item.id}}">
+      <view wx:if="{{item.isHidden}}" class="hidden-ribbon">已下架 · 仅管理员/发起者/活动管理员可见</view>
       <view class="activity-card__top">
         <view class="badge-group">
           <text class="badge badge--status badge--{{item.statusMeta.className}}">{{item.statusText}}</text>
@@ -97,15 +98,60 @@
           disabled="{{!item.canCancel}}"
         >取消活动</button>
         <button
+          class="action-btn {{item.isHidden ? 'action-btn--primary' : 'action-btn--shelf'}} {{!item.canToggleHidden ? 'action-btn--disabled' : ''}}"
+          catchtap="onToggleHiddenTap"
+          data-id="{{item.id}}"
+          data-title="{{item.title}}"
+          data-hidden="{{item.isHidden}}"
+          disabled="{{!item.canToggleHidden}}"
+        >{{item.hiddenActionText}}</button>
+        <button
+          wx:if="{{item.canDelete}}"
           class="action-btn action-btn--danger {{!item.canDelete ? 'action-btn--disabled' : ''}}"
           catchtap="onDeleteTap"
           data-id="{{item.id}}"
           data-title="{{item.title}}"
           disabled="{{!item.canDelete}}"
         >删除</button>
+        <button
+          wx:if="{{!item.canDelete}}"
+          class="action-btn action-btn--danger action-btn--disabled"
+          catchtap="onDisabledDeleteTap"
+          data-reason="{{item.deleteDisabledReason}}"
+        >删除</button>
+        <button
+          class="action-btn action-btn--critical"
+          catchtap="openPhysicalDeleteModal"
+          data-id="{{item.id}}"
+          data-title="{{item.title}}"
+        >物理删除</button>
       </view>
 
       <text class="manage-hint">点击卡片进入活动管理</text>
     </view>
   </block>
+
+  <view wx:if="{{physicalDeleteModalVisible}}" class="danger-modal-mask" catchtap="closePhysicalDeleteModal">
+    <view class="danger-modal" catchtap="noop">
+      <view class="danger-modal__mark">!</view>
+      <text class="danger-modal__title">物理删除活动</text>
+      <text class="danger-modal__desc">此操作会永久删除活动、报名、签到、评价、收藏和活动消息，无法恢复。</text>
+      <view class="danger-modal__target">
+        <text class="danger-modal__label">活动标题</text>
+        <text class="danger-modal__name">{{physicalDeleteTarget.title}}</text>
+      </view>
+      <text class="danger-modal__hint">请输入完整活动标题以确认删除</text>
+      <input
+        class="danger-modal__input"
+        value="{{physicalDeleteInput}}"
+        placeholder="输入活动标题"
+        placeholder-class="danger-modal__placeholder"
+        bindinput="onPhysicalDeleteInput"
+      />
+      <view class="danger-modal__actions">
+        <button class="danger-modal__btn danger-modal__btn--cancel" bindtap="closePhysicalDeleteModal">取消</button>
+        <button class="danger-modal__btn danger-modal__btn--confirm" bindtap="confirmPhysicalDelete">彻底删除</button>
+      </view>
+    </view>
+  </view>
 </view>

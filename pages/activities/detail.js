@@ -511,8 +511,9 @@ Page({
 
       // 公开/私密标识（两种都显示；兼容布尔/字符串/数字；默认按“公开”处理，除非明确为 false）
       const normalizedIsPublic = !(detail.isPublic === false || detail.isPublic === 'false' || detail.isPublic === 0);
-      const privacyText = normalizedIsPublic ? '公开' : '私密';
-      const privacyClass = normalizedIsPublic ? 'public' : 'private';
+      const isHidden = detail.isHidden === true || detail.isHidden === 'true' || detail.isHidden === 1;
+      const privacyText = isHidden ? '已下架' : (normalizedIsPublic ? '公开' : '私密');
+      const privacyClass = isHidden ? 'hidden' : (normalizedIsPublic ? 'public' : 'private');
 
       // 设置活动详情（使用动态计算的状态）
       const enrichedDetail = {

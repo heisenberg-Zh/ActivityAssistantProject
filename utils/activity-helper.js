@@ -18,6 +18,10 @@ function filterActivitiesByPermission(activities, currentUserId, userRegistratio
       return false;
     }
 
+    if (activity.isHidden) {
+      return includeOwned && activity.organizerId === currentUserId;
+    }
+
     // 如果活动是公开的，直接显示
     if (activity.isPublic) {
       return true;
@@ -66,6 +70,19 @@ function checkActivityViewPermission(activity, currentUserId, userRegistrations 
     return { hasPermission: false, reason: '活动不存在或已删除' };
   }
 
+  const isOrganizer = activity.organizerId && activity.organizerId === currentUserId;
+  let isActivityAdmin = false;
+  if (activity.administrators && Array.isArray(activity.administrators)) {
+    isActivityAdmin = activity.administrators.some(admin =>
+      admin.userId === currentUserId || admin === currentUserId
+    );
+  }
+
+  if (activity.isHidden && !isOrganizer && !isActivityAdmin) {
+    console.log('[权限检查] 活动已下架');
+    return { hasPermission: false, reason: '活动已下架，暂不可查看' };
+  }
+
   // 公开活动可以查看
   if (activity.isPublic === true || activity.isPublic === 'true' || activity.isPublic === 1) {
     console.log('[权限检查] 活动公开，允许访问');
@@ -75,20 +92,15 @@ function checkActivityViewPermission(activity, currentUserId, userRegistrations 
   // 不公开的活动 - 需要进一步检查权限
 
   // 1. 创建者可以查看（最优先检查）
-  if (activity.organizerId && activity.organizerId === currentUserId) {
+  if (isOrganizer) {
     console.log('[权限检查] 当前用户是创建者，允许访问');
     return { hasPermission: true };
   }
 
   // 2. 管理员可以查看
-  if (activity.administrators && Array.isArray(activity.administrators)) {
-    const isAdmin = activity.administrators.some(admin =>
-      admin.userId === currentUserId || admin === currentUserId
-    );
-    if (isAdmin) {
-      console.log('[权限检查] 当前用户是管理员，允许访问');
-      return { hasPermission: true };
-    }
+  if (isActivityAdmin) {
+    console.log('[权限检查] 当前用户是管理员，允许访问');
+    return { hasPermission: true };
   }
 
   // 3. 通过分享链接访问，允许查看

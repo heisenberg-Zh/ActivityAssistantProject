@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS activities (
     need_review BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否需要审核',
     notify_users BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否消息通知用户（系统内消息）',
     is_public BOOLEAN NOT NULL DEFAULT TRUE COMMENT '是否公开',
+    is_hidden BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否下架（系统管理员隐藏）',
     is_deleted BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否删除(软删除)',
 
     -- JSON字段
@@ -95,6 +96,7 @@ CREATE TABLE IF NOT EXISTS activities (
     INDEX idx_start_time (start_time),
     INDEX idx_created_at (created_at),
     INDEX idx_is_public (is_public),
+    INDEX idx_is_hidden (is_hidden),
     INDEX idx_is_deleted (is_deleted),
     INDEX idx_scheduled_publish_time (scheduled_publish_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='活动表';

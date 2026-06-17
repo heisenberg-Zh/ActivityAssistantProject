@@ -96,7 +96,7 @@ public class ActivityMessageScheduler {
         LocalDateTime from = now.plusMinutes(UPCOMING_ADVANCE_MINUTES - SCAN_WINDOW_MINUTES);
         LocalDateTime to = now.plusMinutes(UPCOMING_ADVANCE_MINUTES + SCAN_WINDOW_MINUTES);
 
-        List<Activity> activities = activityRepository.findByIsDeletedFalseAndStartTimeBetween(from, to);
+        List<Activity> activities = activityRepository.findByIsDeletedFalseAndIsHiddenFalseAndStartTimeBetween(from, to);
         for (Activity activity : activities) {
             if (activity == null) continue;
             if (Boolean.FALSE.equals(activity.getNotifyUsers())) continue;
@@ -113,7 +113,7 @@ public class ActivityMessageScheduler {
         LocalDateTime from = now.minusMinutes(SCAN_WINDOW_MINUTES);
         LocalDateTime to = now.plusMinutes(SCAN_WINDOW_MINUTES);
 
-        List<Activity> activities = activityRepository.findByIsDeletedFalseAndStartTimeBetween(from, to);
+        List<Activity> activities = activityRepository.findByIsDeletedFalseAndIsHiddenFalseAndStartTimeBetween(from, to);
         for (Activity activity : activities) {
             if (activity == null) continue;
             if (Boolean.FALSE.equals(activity.getNotifyUsers())) continue;
@@ -132,7 +132,7 @@ public class ActivityMessageScheduler {
         LocalDateTime from = center.minusMinutes(SCAN_WINDOW_MINUTES);
         LocalDateTime to = center.plusMinutes(SCAN_WINDOW_MINUTES);
 
-        List<Activity> activities = activityRepository.findByIsDeletedFalseAndEndTimeBetween(from, to);
+        List<Activity> activities = activityRepository.findByIsDeletedFalseAndIsHiddenFalseAndEndTimeBetween(from, to);
         for (Activity activity : activities) {
             if (activity == null) continue;
             if (Boolean.FALSE.equals(activity.getNotifyUsers())) continue;
@@ -149,7 +149,7 @@ public class ActivityMessageScheduler {
         LocalDateTime from = now.minusMinutes(SCAN_WINDOW_MINUTES);
         LocalDateTime to = now.plusMinutes(SCAN_WINDOW_MINUTES);
 
-        List<Activity> activities = activityRepository.findByIsDeletedFalseAndRegisterDeadlineBetween(from, to);
+        List<Activity> activities = activityRepository.findByIsDeletedFalseAndIsHiddenFalseAndRegisterDeadlineBetween(from, to);
         for (Activity activity : activities) {
             if (activity == null) continue;
             if (Boolean.TRUE.equals(activity.getIsDeleted())) continue;
@@ -174,7 +174,7 @@ public class ActivityMessageScheduler {
         LocalDateTime from = now.plusMinutes(minutesBeforeStart - SCAN_WINDOW_MINUTES);
         LocalDateTime to = now.plusMinutes(minutesBeforeStart + SCAN_WINDOW_MINUTES);
 
-        List<Activity> activities = activityRepository.findByIsDeletedFalseAndStartTimeBetween(from, to);
+        List<Activity> activities = activityRepository.findByIsDeletedFalseAndIsHiddenFalseAndStartTimeBetween(from, to);
         for (Activity activity : activities) {
             if (activity == null) continue;
             if (Boolean.TRUE.equals(activity.getIsDeleted())) continue;
@@ -204,7 +204,7 @@ public class ActivityMessageScheduler {
         LocalDateTime from = now.minusMinutes(SCAN_WINDOW_MINUTES);
         LocalDateTime to = now.plusMinutes(SCAN_WINDOW_MINUTES);
 
-        List<Activity> activities = activityRepository.findByIsDeletedFalseAndStartTimeBetween(from, to);
+        List<Activity> activities = activityRepository.findByIsDeletedFalseAndIsHiddenFalseAndStartTimeBetween(from, to);
         for (Activity activity : activities) {
             if (activity == null) continue;
             if (Boolean.TRUE.equals(activity.getIsDeleted())) continue;

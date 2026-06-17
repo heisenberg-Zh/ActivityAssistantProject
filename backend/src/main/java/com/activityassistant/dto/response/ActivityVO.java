@@ -183,6 +183,11 @@ public class ActivityVO {
     private Boolean isPublic;
 
     /**
+     * 是否下架
+     */
+    private Boolean isHidden;
+
+    /**
      * 是否已删除
      */
     private Boolean isDeleted;

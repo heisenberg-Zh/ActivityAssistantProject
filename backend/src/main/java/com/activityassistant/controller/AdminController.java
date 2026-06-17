@@ -1,6 +1,8 @@
 package com.activityassistant.controller;
 
 import com.activityassistant.dto.request.ActivityQueryRequest;
+import com.activityassistant.dto.request.PhysicalDeleteActivityRequest;
+import com.activityassistant.dto.request.UpdateActivityHiddenRequest;
 import com.activityassistant.dto.request.UpdateCreateActivityAdminOnlyRequest;
 import com.activityassistant.dto.request.UpdateReviewModeEnabledRequest;
 import com.activityassistant.dto.response.AdminMeVO;
@@ -17,6 +19,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -50,6 +54,30 @@ public class AdminController {
         systemAdminAccessChecker.checkIsSystemAdmin(userId);
         Page<ActivityVO> activityPage = activityService.getSystemAdminActivityList(queryRequest, userId);
         return ApiResponse.success(activityPage);
+    }
+
+    @PutMapping("/activities/{id}/hidden")
+    @Operation(summary = "系统管理员更新活动下架状态", description = "下架后仅系统管理员、发起者、活动管理员可查看")
+    public ApiResponse<ActivityVO> updateActivityHidden(
+            @PathVariable String id,
+            @Valid @RequestBody UpdateActivityHiddenRequest request
+    ) {
+        String userId = SecurityUtils.getCurrentUserId();
+        systemAdminAccessChecker.checkIsSystemAdmin(userId);
+        ActivityVO activity = activityService.updateActivityHidden(id, Boolean.TRUE.equals(request.getHidden()), userId);
+        return ApiResponse.success(activity);
+    }
+
+    @DeleteMapping("/activities/{id}/physical")
+    @Operation(summary = "系统管理员物理删除活动", description = "彻底删除活动及报名、签到、评价、收藏、消息等关联数据")
+    public ApiResponse<String> physicalDeleteActivity(
+            @PathVariable String id,
+            @Valid @RequestBody PhysicalDeleteActivityRequest request
+    ) {
+        String userId = SecurityUtils.getCurrentUserId();
+        systemAdminAccessChecker.checkIsSystemAdmin(userId);
+        activityService.physicalDeleteActivity(id, request.getConfirmTitle(), userId);
+        return ApiResponse.success("物理删除成功");
     }
 
     @PutMapping("/system-settings/create-activity-admin-only")

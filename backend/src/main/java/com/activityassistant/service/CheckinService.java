@@ -68,6 +68,10 @@ public class CheckinService {
         Activity activity = activityRepository.findById(request.getActivityId())
                 .orElseThrow(() -> new BusinessException(NOT_FOUND, "活动不存在"));
 
+        if (Boolean.TRUE.equals(activity.getIsHidden())) {
+            throw new BusinessException(INVALID_OPERATION, "活动已下架，无法签到");
+        }
+
         // 2.0 活动未开启签到：直接拒绝
         if (Boolean.FALSE.equals(activity.getNeedCheckin())) {
             throw new BusinessException(INVALID_OPERATION, "本活动未开启签到");

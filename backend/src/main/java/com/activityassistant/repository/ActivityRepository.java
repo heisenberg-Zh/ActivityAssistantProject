@@ -201,6 +201,7 @@ public interface ActivityRepository extends JpaRepository<Activity, String>, Jpa
                      AND r.user_id = :userId
                      AND r.status IN ('approved','pending')
                     WHERE a.is_deleted = false
+                      AND a.is_hidden = false
                       AND a.status = :status
                       AND a.end_time >= :endAfter
                       AND (
@@ -224,6 +225,7 @@ public interface ActivityRepository extends JpaRepository<Activity, String>, Jpa
                      AND r.user_id = :userId
                      AND r.status IN ('approved','pending')
                     WHERE a.is_deleted = false
+                      AND a.is_hidden = false
                       AND a.status = :status
                       AND a.end_time >= :endAfter
                       AND (
@@ -253,6 +255,7 @@ public interface ActivityRepository extends JpaRepository<Activity, String>, Jpa
                     SELECT a.*
                     FROM activities a
                     WHERE a.is_deleted = false
+                      AND a.is_hidden = false
                       AND a.status = :status
                       AND a.is_public = true
                       AND a.end_time >= :endAfter
@@ -262,6 +265,7 @@ public interface ActivityRepository extends JpaRepository<Activity, String>, Jpa
                     SELECT COUNT(*)
                     FROM activities a
                     WHERE a.is_deleted = false
+                      AND a.is_hidden = false
                       AND a.status = :status
                       AND a.is_public = true
                       AND a.end_time >= :endAfter
@@ -275,15 +279,15 @@ public interface ActivityRepository extends JpaRepository<Activity, String>, Jpa
     /**
      * 按时间范围查询活动（用于定时通知）
      */
-    List<Activity> findByIsDeletedFalseAndStartTimeBetween(LocalDateTime from, LocalDateTime to);
+    List<Activity> findByIsDeletedFalseAndIsHiddenFalseAndStartTimeBetween(LocalDateTime from, LocalDateTime to);
 
     /**
      * 按时间范围查询活动（用于定时通知）
      */
-    List<Activity> findByIsDeletedFalseAndEndTimeBetween(LocalDateTime from, LocalDateTime to);
+    List<Activity> findByIsDeletedFalseAndIsHiddenFalseAndEndTimeBetween(LocalDateTime from, LocalDateTime to);
 
     /**
      * 按时间范围查询活动（用于定时通知）
      */
-    List<Activity> findByIsDeletedFalseAndRegisterDeadlineBetween(LocalDateTime from, LocalDateTime to);
+    List<Activity> findByIsDeletedFalseAndIsHiddenFalseAndRegisterDeadlineBetween(LocalDateTime from, LocalDateTime to);
 }

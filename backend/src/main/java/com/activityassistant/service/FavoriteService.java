@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import static com.activityassistant.constant.ErrorCode.FAVORITE_ALREADY_EXISTS;
+import static com.activityassistant.constant.ErrorCode.INVALID_OPERATION;
 
 /**
  * 收藏服务
@@ -48,6 +49,10 @@ public class FavoriteService {
         // 验证活动是否存在
         Activity activity = activityRepository.findById(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
+
+        if (Boolean.TRUE.equals(activity.getIsDeleted()) || Boolean.TRUE.equals(activity.getIsHidden())) {
+            throw new BusinessException(INVALID_OPERATION, "活动已下架，无法收藏");
+        }
 
         // 检查是否已收藏
         if (favoriteRepository.existsByUserIdAndActivityId(userId, activityId)) {
@@ -115,12 +120,12 @@ public class FavoriteService {
         Activity activity = activityRepository.findById(favorite.getActivityId())
                 .orElse(null);
 
-        if (activity == null) {
+        if (activity == null || Boolean.TRUE.equals(activity.getIsDeleted()) || Boolean.TRUE.equals(activity.getIsHidden())) {
             // 活动已被删除
             return FavoriteVO.builder()
                     .id(favorite.getId())
                     .activityId(favorite.getActivityId())
-                    .activityTitle("活动已删除")
+                    .activityTitle("活动已不可查看")
                     .activityStatus("deleted")
                     .createdAt(favorite.getCreatedAt().toString())
                     .build();

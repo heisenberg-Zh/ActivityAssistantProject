@@ -1625,6 +1625,24 @@ const adminAPI = {
     showLoading: false
   }),
 
+  // 系统管理员：下架/恢复上架活动
+  updateActivityHidden: (id, hidden) => requestActivityMutation(`/api/admin/activities/${id}/hidden`, {
+    method: 'PUT',
+    data: { hidden: !!hidden },
+    useCache: false,
+    showLoading: true,
+    loadingText: hidden ? '下架中...' : '恢复中...'
+  }),
+
+  // 系统管理员：物理删除活动及关联数据
+  physicalDeleteActivity: (id, confirmTitle) => requestActivityMutation(`/api/admin/activities/${id}/physical`, {
+    method: 'DELETE',
+    data: { confirmTitle },
+    useCache: false,
+    showLoading: true,
+    loadingText: '彻底删除中...'
+  }),
+
   // 系统管理员：更新“创建活动开关”（开启后仅系统管理员可创建活动）
   updateCreateActivityAdminOnly: (adminOnly) => request('/api/admin/system-settings/create-activity-admin-only', {
     method: 'PUT',

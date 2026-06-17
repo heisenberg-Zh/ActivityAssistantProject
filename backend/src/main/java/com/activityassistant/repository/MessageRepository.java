@@ -78,4 +78,9 @@ public interface MessageRepository extends JpaRepository<Message, String> {
      * @param userId 用户ID
      */
     void deleteByUserId(String userId);
+
+    /**
+     * 根据活动ID删除相关消息
+     */
+    void deleteByActivityId(String activityId);
 }

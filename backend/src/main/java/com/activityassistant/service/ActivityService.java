@@ -11,6 +11,10 @@ import com.activityassistant.mapper.ActivityMapper;
 import com.activityassistant.model.Activity;
 import com.activityassistant.model.Registration;
 import com.activityassistant.repository.ActivityRepository;
+import com.activityassistant.repository.CheckinRepository;
+import com.activityassistant.repository.FavoriteRepository;
+import com.activityassistant.repository.MessageRepository;
+import com.activityassistant.repository.ReviewRepository;
 import com.activityassistant.repository.UserRepository;
 import com.activityassistant.security.SystemAdminAccessChecker;
 import com.activityassistant.util.ActivityStatusUtils;
@@ -64,6 +68,18 @@ public class ActivityService {
 
     @Autowired
     private com.activityassistant.repository.RegistrationRepository registrationRepository;
+
+    @Autowired
+    private CheckinRepository checkinRepository;
+
+    @Autowired
+    private FavoriteRepository favoriteRepository;
+
+    @Autowired
+    private MessageRepository messageRepository;
+
+    @Autowired
+    private ReviewRepository reviewRepository;
 
     @Autowired
     private PrivateActivityAccessChecker privateActivityAccessChecker;
@@ -159,6 +175,10 @@ public class ActivityService {
         Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
+        if (Boolean.TRUE.equals(activity.getIsHidden()) && !canManageHiddenActivity(activity, userId)) {
+            throw new BusinessException(PERMISSION_DENIED, "活动已下架，分享链接不可用");
+        }
+
         if (Boolean.TRUE.equals(activity.getIsPublic())) {
             throw new BusinessException(INVALID_OPERATION, "公开活动无需分享口令");
         }
@@ -196,6 +216,7 @@ public class ActivityService {
 
             predicates.add(criteriaBuilder.isFalse(root.get("isDeleted")));
             predicates.add(criteriaBuilder.isFalse(root.get("isPublic")));
+            predicates.add(criteriaBuilder.isFalse(root.get("isHidden")));
 
             jakarta.persistence.criteria.Predicate organizer = criteriaBuilder.equal(root.get("organizerId"), userId);
 
@@ -236,7 +257,10 @@ public class ActivityService {
                 .collect(Collectors.toSet());
 
         List<Activity> registeredPrivateActivities = activityRepository.findAllById(registrationActivityIds).stream()
-                .filter(a -> a != null && Boolean.FALSE.equals(a.getIsDeleted()) && Boolean.FALSE.equals(a.getIsPublic()))
+                .filter(a -> a != null
+                        && Boolean.FALSE.equals(a.getIsDeleted())
+                        && Boolean.FALSE.equals(a.getIsHidden())
+                        && Boolean.FALSE.equals(a.getIsPublic()))
                 .filter(a -> matchesActivityFilters(a, qr))
                 .toList();
 
@@ -469,6 +493,10 @@ public class ActivityService {
         Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
+        if (Boolean.TRUE.equals(activity.getIsHidden()) && !canManageHiddenActivity(activity, userId)) {
+            throw new BusinessException(PERMISSION_DENIED, "活动已下架，暂不可查看");
+        }
+
         // 检查私密活动的访问权限
         if (Boolean.FALSE.equals(activity.getIsPublic())) {
             privateActivityAccessChecker.checkCanView(activity, userId, shareToken, fromShare);
@@ -609,6 +637,48 @@ public class ActivityService {
         activityRepository.save(activity);
 
         log.info("活动删除成功，活动ID: {}", activityId);
+    }
+
+    /**
+     * 系统管理员更新活动下架状态。
+     */
+    @Transactional
+    public ActivityVO updateActivityHidden(String activityId, boolean hidden, String userId) {
+        systemAdminAccessChecker.checkIsSystemAdmin(userId);
+
+        Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
+                .orElseThrow(() -> new NotFoundException("活动不存在"));
+
+        activity.setIsHidden(hidden);
+        Activity savedActivity = activityRepository.save(activity);
+        log.warn("系统管理员更新活动下架状态，userId={}, activityId={}, hidden={}", userId, activityId, hidden);
+        return activityMapper.toVO(savedActivity, userId);
+    }
+
+    /**
+     * 系统管理员物理删除活动及其关联数据。
+     */
+    @Transactional
+    public void physicalDeleteActivity(String activityId, String confirmTitle, String userId) {
+        systemAdminAccessChecker.checkIsSystemAdmin(userId);
+
+        Activity activity = activityRepository.findById(activityId)
+                .orElseThrow(() -> new NotFoundException("活动不存在"));
+
+        String expectedTitle = activity.getTitle() != null ? activity.getTitle().trim() : "";
+        String actualTitle = confirmTitle != null ? confirmTitle.trim() : "";
+        if (expectedTitle.isEmpty() || !expectedTitle.equals(actualTitle)) {
+            throw new BusinessException(INVALID_PARAM, "确认标题与活动标题不一致");
+        }
+
+        checkinRepository.deleteByActivityId(activityId);
+        registrationRepository.deleteByActivityId(activityId);
+        reviewRepository.deleteByActivityId(activityId);
+        favoriteRepository.deleteByActivityId(activityId);
+        messageRepository.deleteByActivityId(activityId);
+        activityRepository.delete(activity);
+
+        log.warn("系统管理员物理删除活动完成，userId={}, activityId={}, title={}", userId, activityId, expectedTitle);
     }
 
     /**
@@ -822,6 +892,11 @@ public class ActivityService {
             // 排除已删除
             predicates.add(criteriaBuilder.isFalse(root.get("isDeleted")));
 
+            // 普通活动列表不展示已下架活动；按组织者查询时保留发起者管理视图可见
+            if (queryRequest.getOrganizerId() == null) {
+                predicates.add(criteriaBuilder.isFalse(root.get("isHidden")));
+            }
+
             // 按类型筛选
             if (queryRequest.getType() != null && !queryRequest.getType().isEmpty()) {
                 predicates.add(criteriaBuilder.equal(root.get("type"), queryRequest.getType()));
@@ -886,6 +961,20 @@ public class ActivityService {
         }
 
         return true;
+    }
+
+    private boolean canManageHiddenActivity(Activity activity, String userId) {
+        if (activity == null || userId == null || userId.isBlank()) {
+            return false;
+        }
+        if (systemAdminAccessChecker.isSystemAdmin(userId)) {
+            return true;
+        }
+        if (userId.equals(activity.getOrganizerId())) {
+            return true;
+        }
+        String administrators = activity.getAdministrators();
+        return administrators != null && administrators.contains("\"" + userId + "\"");
     }
 
     private Comparator<Activity> buildComparator(String sortBy, String sortDirection) {

@@ -90,7 +90,10 @@ Page({
       ongoing: 0,
       finished: 0,
       cancelled: 0
-    }
+    },
+    physicalDeleteModalVisible: false,
+    physicalDeleteTarget: null,
+    physicalDeleteInput: ''
   },
 
   async onLoad() {
@@ -132,18 +135,24 @@ Page({
       const statusText = statusMeta.label;
       const joined = Number(item.joined || 0);
       const total = Number(item.total || 0);
+      const isHidden = item.isHidden === true;
+      const canDelete = statusText === '已取消';
       return {
         ...item,
+        isHidden,
         statusMeta,
         statusText,
-        visibilityText: item.isPublic === false ? '私密' : '公开',
-        visibilityClass: item.isPublic === false ? 'private' : 'public',
+        visibilityText: isHidden ? '已下架' : (item.isPublic === false ? '私密' : '公开'),
+        visibilityClass: isHidden ? 'hidden' : (item.isPublic === false ? 'private' : 'public'),
         joinedText: `${joined} / ${total} 人`,
         timeText: formatDateRange(item.startTime, item.endTime),
         placeText: item.place || item.address || '未填写',
         codeText: item.id || '--',
         canCancel: ['报名中', '即将开始', '进行中'].includes(statusText),
-        canDelete: statusText === '已取消'
+        canToggleHidden: statusText !== '已取消',
+        hiddenActionText: isHidden ? '恢复上架' : '下架',
+        canDelete,
+        deleteDisabledReason: canDelete ? '' : '请先取消活动后再普通删除，或使用物理删除'
       };
     });
   },
@@ -259,6 +268,8 @@ Page({
     wx.navigateTo({ url: '/pages/management/index?id=' + id });
   },
 
+  noop() {},
+
   async onCancelTap(e) {
     const id = e.currentTarget.dataset.id;
     const title = e.currentTarget.dataset.title || '该活动';
@@ -292,7 +303,7 @@ Page({
 
     wx.showModal({
       title: '确认删除活动',
-      content: `确定要删除「${title}」吗？删除后不可恢复。`,
+      content: `确定要删除「${title}」吗？该操作为普通删除，仅隐藏活动数据；如需彻底清理请使用物理删除。`,
       confirmText: '确认删除',
       confirmColor: '#ef4444',
       success: async (res) => {
@@ -306,6 +317,94 @@ Page({
           await this.loadActivities();
         } catch (error) {
           wx.showToast({ title: error.message || '删除失败', icon: 'none' });
+        }
+      }
+    });
+  },
+
+  onDisabledDeleteTap(e) {
+    const reason = e.currentTarget.dataset.reason || '当前状态不可普通删除';
+    wx.showToast({ title: reason, icon: 'none' });
+  },
+
+  async onToggleHiddenTap(e) {
+    const id = e.currentTarget.dataset.id;
+    const title = e.currentTarget.dataset.title || '该活动';
+    const hidden = e.currentTarget.dataset.hidden === true || e.currentTarget.dataset.hidden === 'true';
+    if (!id) return;
+
+    wx.showModal({
+      title: hidden ? '恢复上架活动' : '确认下架活动',
+      content: hidden
+        ? `确定要恢复「${title}」吗？恢复后将按原公开/私密规则展示。`
+        : `确定要下架「${title}」吗？下架后普通用户、已报名用户和分享链接都无法查看或签到。`,
+      confirmText: hidden ? '恢复上架' : '确认下架',
+      confirmColor: hidden ? '#2563eb' : '#f59e0b',
+      success: async (res) => {
+        if (!res.confirm) return;
+        try {
+          const result = await adminAPI.updateActivityHidden(id, !hidden);
+          if (!result || result.code !== 0) {
+            throw new Error((result && result.message) || '操作失败');
+          }
+          wx.showToast({ title: hidden ? '已恢复上架' : '已下架活动', icon: 'success' });
+          await this.loadActivities();
+        } catch (error) {
+          wx.showToast({ title: error.message || '操作失败', icon: 'none' });
+        }
+      }
+    });
+  },
+
+  openPhysicalDeleteModal(e) {
+    const id = e.currentTarget.dataset.id;
+    const title = e.currentTarget.dataset.title || '';
+    if (!id) return;
+    this.setData({
+      physicalDeleteModalVisible: true,
+      physicalDeleteTarget: { id, title },
+      physicalDeleteInput: ''
+    });
+  },
+
+  closePhysicalDeleteModal() {
+    this.setData({
+      physicalDeleteModalVisible: false,
+      physicalDeleteTarget: null,
+      physicalDeleteInput: ''
+    });
+  },
+
+  onPhysicalDeleteInput(e) {
+    this.setData({ physicalDeleteInput: e.detail.value || '' });
+  },
+
+  async confirmPhysicalDelete() {
+    const target = this.data.physicalDeleteTarget;
+    const input = (this.data.physicalDeleteInput || '').trim();
+    if (!target || !target.id) return;
+    if (input !== target.title) {
+      wx.showToast({ title: '请输入完整活动标题', icon: 'none' });
+      return;
+    }
+
+    wx.showModal({
+      title: '最终确认',
+      content: '该操作会彻底删除活动及报名、签到、评价、收藏、消息等数据，无法恢复。是否继续？',
+      confirmText: '彻底删除',
+      confirmColor: '#dc2626',
+      success: async (res) => {
+        if (!res.confirm) return;
+        try {
+          const result = await adminAPI.physicalDeleteActivity(target.id, input);
+          if (!result || result.code !== 0) {
+            throw new Error((result && result.message) || '物理删除失败');
+          }
+          wx.showToast({ title: '已物理删除', icon: 'success' });
+          this.closePhysicalDeleteModal();
+          await this.loadActivities();
+        } catch (error) {
+          wx.showToast({ title: error.message || '物理删除失败', icon: 'none' });
         }
       }
     });

@@ -127,4 +127,9 @@ public interface CheckinRepository extends JpaRepository<Checkin, String>, JpaSp
      * @return 迟到次数
      */
     long countByUserIdAndIsLate(String userId, Boolean isLate);
+
+    /**
+     * 根据活动ID删除签到记录
+     */
+    void deleteByActivityId(String activityId);
 }
