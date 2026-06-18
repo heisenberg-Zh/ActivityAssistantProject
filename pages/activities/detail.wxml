@@ -3,10 +3,10 @@
 <!-- 无权限提示页面 -->
 <view wx:if="{{!hasPermission}}" class="permission-denied-page">
   <view class="permission-denied-content">
-    <text class="permission-icon">🔒</text>
-    <text class="permission-title">无法查看此活动</text>
+    <text class="permission-icon">{{permissionDeniedIcon}}</text>
+    <text class="permission-title">{{permissionDeniedTitle}}</text>
     <text class="permission-message">{{permissionDeniedReason}}</text>
-    <text class="permission-hint">这是一个私密活动，仅创建者和已报名者可见</text>
+    <text class="permission-hint">{{permissionDeniedHint}}</text>
     <view class="permission-actions">
       <!-- 如果是通过分享进来的，提供返回按钮 -->
       <button wx:if="{{fromShare}}" class="btn btn--primary" bindtap="goBack">返回</button>

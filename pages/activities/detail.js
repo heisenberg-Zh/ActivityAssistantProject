@@ -68,7 +68,10 @@ Page({
     currentGroupId: null, // 当前分组ID（用于分组报名信息入口）
     // 权限相关
     hasPermission: true,
+    permissionDeniedTitle: '无法查看此活动',
+    permissionDeniedIcon: '🔒',
     permissionDeniedReason: '',
+    permissionDeniedHint: '请返回后选择其他活动查看',
     fromShare: false, // 是否通过分享链接访问
     shareToken: '', // 私密活动分享token（从分享/后端获取）
     shareReady: false, // 私密活动分享token是否已就绪（未就绪时禁用分享）
@@ -92,6 +95,123 @@ Page({
   },
 
   noop() {},
+
+  buildDetailErrorState(message) {
+    const text = String(message || '加载失败');
+
+    if (text.includes('已下架')) {
+      return {
+        title: '活动暂不可查看',
+        icon: '📦',
+        reason: '该活动已由管理员下架，暂不对外展示。',
+        hint: '如需了解活动情况，请联系活动组织者。',
+        modalTitle: '活动暂不可查看',
+        modalContent: '该活动已由管理员下架，暂不对外展示。'
+      };
+    }
+
+    if (text.includes('私密活动已结束') || (text.includes('私密活动') && text.includes('已结束'))) {
+      return {
+        title: '活动已结束',
+        icon: '⏱️',
+        reason: '该私密活动已结束，仅活动相关人员可继续查看。',
+        hint: '如你已参加该活动，请从「我的活动」进入查看。',
+        modalTitle: '活动已结束',
+        modalContent: '该私密活动已结束，仅活动相关人员可继续查看。'
+      };
+    }
+
+    if (text.includes('分享链接无效')) {
+      return {
+        title: '链接不可用',
+        icon: '🔗',
+        reason: '当前分享链接无效，请联系活动组织者重新分享。',
+        hint: '请确认你打开的是最新的活动分享链接。',
+        modalTitle: '链接不可用',
+        modalContent: '当前分享链接无效，请联系活动组织者重新分享。'
+      };
+    }
+
+    if (text.includes('分享链接') && text.includes('失效')) {
+      return {
+        title: '链接已失效',
+        icon: '🔗',
+        reason: '该活动已结束，当前分享链接已失效。',
+        hint: '如需查看活动记录，请联系活动组织者。',
+        modalTitle: '链接已失效',
+        modalContent: '该活动已结束，当前分享链接已失效。'
+      };
+    }
+
+    if (text.includes('请先登录')) {
+      return {
+        title: '需要登录',
+        icon: '👤',
+        reason: '请先登录后查看该活动。',
+        hint: '登录后可确认你的活动参与身份。',
+        modalTitle: '需要登录',
+        modalContent: '请先登录后查看该活动。',
+        requireLogin: true
+      };
+    }
+
+    if (text.includes('活动不存在') || text.includes('已被删除') || text.includes('已删除')) {
+      return {
+        title: '活动不存在',
+        icon: '🗂️',
+        reason: '该活动可能已被删除或链接已失效。',
+        hint: '可以返回后浏览其他活动。',
+        modalTitle: '活动不存在',
+        modalContent: '该活动可能已被删除或链接已失效。'
+      };
+    }
+
+    if (text.includes('私密活动') || text.includes('无权访问') || text.includes('无权查看')) {
+      return {
+        title: '私密活动',
+        icon: '🔒',
+        reason: '该活动为私密活动，请通过组织者分享的有效入口查看。',
+        hint: '如你已报名或参与管理，请登录对应账号后再查看。',
+        modalTitle: '私密活动',
+        modalContent: '该活动为私密活动，请通过组织者分享的有效入口查看。'
+      };
+    }
+
+    return {
+      title: '加载失败',
+      icon: '⚠️',
+      reason: text || '活动详情加载失败，请稍后重试。',
+      hint: '请检查网络后重试，或返回活动列表。',
+      modalTitle: '加载失败',
+      modalContent: text || '活动详情加载失败，请稍后重试。'
+    };
+  },
+
+  showDetailError(errorState) {
+    const state = errorState || this.buildDetailErrorState('加载失败');
+    this.setData({
+      hasPermission: false,
+      permissionDeniedTitle: state.title,
+      permissionDeniedIcon: state.icon,
+      permissionDeniedReason: state.reason,
+      permissionDeniedHint: state.hint,
+      loading: false
+    });
+
+    wx.showModal({
+      title: state.modalTitle,
+      content: state.modalContent,
+      showCancel: !!state.requireLogin,
+      confirmText: state.requireLogin ? '去登录' : '我知道了',
+      cancelText: '暂不',
+      confirmColor: '#3b82f6',
+      success: (res) => {
+        if (state.requireLogin && res.confirm) {
+          wx.navigateTo({ url: '/pages/auth/login' });
+        }
+      }
+    });
+  },
 
   onLoad(query) {
     // 确保ID是字符串类型，并去除可能的空格
@@ -238,11 +358,7 @@ Page({
       // 如果没有权限，显示无权限页面
       if (!permissionCheck.hasPermission) {
         wx.hideLoading();
-        this.setData({
-          hasPermission: false,
-          permissionDeniedReason: permissionCheck.reason,
-          loading: false
-        });
+        this.showDetailError(this.buildDetailErrorState(permissionCheck.reason));
         return;
       }
       // ========== 权限检查结束 ==========
@@ -574,58 +690,7 @@ Page({
 
       const message = (err && err.message) ? String(err.message) : '加载失败';
 
-      if (this.data.fromShare) {
-        // 报名截止（非相关人）
-        if (message.includes('报名已截止')) {
-          wx.showModal({
-            title: '报名已截止',
-            content: '该活动报名已截止。已报名用户请前往「我的活动」查看该活动。谢谢理解。',
-            showCancel: false,
-            confirmText: '去我的活动',
-            confirmColor: '#3b82f6',
-            success: () => {
-              wx.navigateTo({ url: '/pages/my-activities/index' });
-            }
-          });
-          return;
-        }
-
-        // 链接失效/无效
-        if (message.includes('分享链接已失效') || message.includes('分享链接无效')) {
-          wx.showModal({
-            title: '链接不可用',
-            content: message,
-            showCancel: false,
-            confirmText: '我知道了',
-            confirmColor: '#3b82f6',
-            success: () => {
-              this.goBack();
-            }
-          });
-          return;
-        }
-
-        // 未登录
-        if (message.includes('请先登录')) {
-          wx.showModal({
-            title: '需要登录',
-            content: '请先登录后查看该活动',
-            confirmText: '去登录',
-            cancelText: '暂不',
-            confirmColor: '#3b82f6',
-            success: (res) => {
-              if (res.confirm) {
-                wx.navigateTo({ url: '/pages/auth/login' });
-              } else {
-                this.goBack();
-              }
-            }
-          });
-          return;
-        }
-      }
-
-      wx.showToast({ title: message || '加载失败', icon: 'none' });
+      this.showDetailError(this.buildDetailErrorState(message));
     }
   },
 
