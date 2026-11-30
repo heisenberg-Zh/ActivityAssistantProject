@@ -112,6 +112,35 @@
   line-height: 1.4;
 }
 
+.member-visible-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding: 12rpx 16rpx;
+  border-left: 4rpx solid #4d8eaa;
+  border-radius: 0 10rpx 10rpx 0;
+  background: #f1f6f7;
+}
+
+.member-visible-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  line-height: 1.5;
+}
+
+.member-visible-field__label {
+  color: #617582;
+  font-size: 23rpx;
+}
+
+.member-visible-field__value {
+  color: #243f4b;
+  font-size: 24rpx;
+  font-weight: 600;
+  word-break: break-all;
+}
+
 .member-time {
   font-size: 24rpx;
   color: #9ca3af;

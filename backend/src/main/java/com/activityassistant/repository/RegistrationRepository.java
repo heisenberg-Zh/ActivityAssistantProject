@@ -96,6 +96,18 @@ public interface RegistrationRepository extends JpaRepository<Registration, Stri
     List<Registration> findExportRegistrationsByActivityIds(@Param("activityIds") List<String> activityIds);
 
     /**
+     * Query approved registrations for summary export by activity IDs.
+     */
+    @Query("""
+            SELECT r
+            FROM Registration r
+            WHERE r.activityId IN :activityIds
+              AND r.status = 'approved'
+            ORDER BY r.activityId ASC, r.registeredAt ASC, r.id ASC
+            """)
+    List<Registration> findApprovedExportRegistrationsByActivityIds(@Param("activityIds") List<String> activityIds);
+
+    /**
      * 查询活动内指定用户的报名记录（单一状态）
      */
     List<Registration> findByActivityIdAndStatusAndUserIdIn(String activityId, String status, List<String> userIds);

@@ -5,6 +5,8 @@ import com.activityassistant.dto.request.CreateRegistrationRequest;
 import com.activityassistant.dto.request.SupplementRegistrationRequest;
 import com.activityassistant.dto.request.UpdateRegistrationRequest;
 import com.activityassistant.dto.response.RegistrationVO;
+import com.activityassistant.dto.response.ActivityParticipantVO;
+import com.activityassistant.dto.response.ParticipantFieldVO;
 import com.activityassistant.dto.response.SupplementCodeVO;
 import com.activityassistant.exception.BusinessException;
 import com.activityassistant.exception.NotFoundException;
@@ -12,18 +14,22 @@ import com.activityassistant.mapper.RegistrationMapper;
 import com.activityassistant.model.Activity;
 import com.activityassistant.model.Checkin;
 import com.activityassistant.model.Registration;
+import com.activityassistant.model.User;
 import com.activityassistant.repository.ActivityRepository;
 import com.activityassistant.repository.CheckinRepository;
 import com.activityassistant.repository.RegistrationRepository;
+import com.activityassistant.repository.UserRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,8 +54,14 @@ import static com.activityassistant.constant.ErrorCode.*;
 @Service
 public class RegistrationService {
 
+    @Value("${app.upload.base-url:https://hdjl-api.openlink.net.cn}")
+    private String publicBaseUrl = "https://hdjl-api.openlink.net.cn";
+
     @Autowired
     private RegistrationRepository registrationRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Autowired
     private ActivityRepository activityRepository;
@@ -397,6 +409,96 @@ public class RegistrationService {
             }
             return vo;
         });
+    }
+
+    /**
+     * 参与成员列表仅返回活动明确开放给成员查看的自定义字段。
+     */
+    public List<ActivityParticipantVO> getActivityParticipants(String activityId, String userId) {
+        Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
+                .orElseThrow(() -> new NotFoundException("活动不存在"));
+        boolean isManager = isActivityManager(activity, userId);
+        if (Boolean.TRUE.equals(activity.getIsHidden()) && !isManager) {
+            throw new BusinessException(PERMISSION_DENIED, "活动已下架，暂不可查看参与成员");
+        }
+        boolean canViewMemberFields = isManager || (userId != null
+                && registrationRepository.existsByActivityIdAndUserIdAndStatus(activityId, userId, "approved"));
+        Page<Registration> approved = registrationRepository.findByActivityIdAndStatus(
+                activityId, "approved", PageRequest.of(0, 1000, Sort.by(Sort.Direction.DESC, "registeredAt")));
+        Map<String, String> avatarByUserId = userRepository.findAllById(approved.getContent().stream()
+                        .map(Registration::getUserId).distinct().collect(Collectors.toList()))
+                .stream().filter(user -> user.getAvatar() != null)
+                .collect(Collectors.toMap(User::getId, User::getAvatar, (first, second) -> first));
+
+        return approved.getContent().stream().map(registration -> {
+            List<ParticipantFieldVO> visibleFields = canViewMemberFields
+                    ? resolveVisibleFields(activity, registration)
+                    : Collections.emptyList();
+            return ActivityParticipantVO.builder()
+                    .id(registration.getId())
+                    .name(registration.getName())
+                    .avatar(toPublicAvatarUrl(avatarByUserId.get(registration.getUserId())))
+                    .groupId(registration.getGroupId())
+                    .registeredAt(registration.getRegisteredAt())
+                    .visibleFields(visibleFields)
+                    .build();
+        }).collect(Collectors.toList());
+    }
+
+    private String toPublicAvatarUrl(String avatar) {
+        if (avatar == null || avatar.isBlank()) {
+            return avatar;
+        }
+        String path = avatar.replaceFirst("^/images/system-avatars/", "/system-avatars/");
+        if (!path.matches("^/system-avatars/avatar_(?:00[1-9]|0[1-5][0-9]|06[0-4])\\.jpg$")) {
+            return avatar;
+        }
+        return publicBaseUrl.replaceAll("/+$", "") + path;
+    }
+
+    private List<ParticipantFieldVO> resolveVisibleFields(Activity activity, Registration registration) {
+        try {
+            JsonNode customData = objectMapper.readTree(registration.getCustomData() == null ? "{}" : registration.getCustomData());
+            JsonNode fields;
+            if (registration.getGroupId() != null && activity.getGroups() != null) {
+                JsonNode groups = objectMapper.readTree(activity.getGroups());
+                fields = null;
+                if (groups.isArray()) {
+                    for (JsonNode group : groups) {
+                        if (registration.getGroupId().equals(group.path("id").asText())) {
+                            fields = group.path("customFields");
+                            break;
+                        }
+                    }
+                }
+            } else {
+                fields = activity.getCustomFields() == null
+                        ? null
+                        : objectMapper.readTree(activity.getCustomFields());
+            }
+            if ((fields == null || !fields.isArray()) && activity.getCustomFields() != null) {
+                fields = objectMapper.readTree(activity.getCustomFields());
+            }
+            if (fields == null || !fields.isArray()) return Collections.emptyList();
+
+            List<ParticipantFieldVO> result = new ArrayList<>();
+            for (JsonNode field : fields) {
+                String id = field.path("id").asText("");
+                if ("name".equals(id) || "mobile".equals(id)
+                        || !field.path("isCustom").asBoolean(false)
+                        || !field.path("participantVisible").asBoolean(false)) continue;
+                String label = field.path("label").asText("");
+                JsonNode valueNode = customData.get(id);
+                if (id.isBlank() || label.isBlank() || valueNode == null || valueNode.isNull()) continue;
+                String value = valueNode.isValueNode() ? valueNode.asText("").trim() : "";
+                if (value.isBlank()) continue;
+                result.add(ParticipantFieldVO.builder().id(id).label(label).value(value).build());
+            }
+            return result;
+        } catch (Exception e) {
+            log.warn("解析参与成员可见字段失败，activityId={}, registrationId={}", activity.getId(), registration.getId());
+            return Collections.emptyList();
+        }
     }
 
     /**

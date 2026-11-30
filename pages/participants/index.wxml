@@ -29,6 +29,12 @@
         <!-- 信息 -->
         <view class="member-info">
           <text class="member-name">{{member.name}}</text>
+          <view class="member-visible-fields" wx:if="{{member.visibleFields.length > 0}}">
+            <view class="member-visible-field" wx:for="{{member.visibleFields}}" wx:key="id" wx:for-item="field">
+              <text class="member-visible-field__label">{{field.label}}</text>
+              <text class="member-visible-field__value">{{field.value}}</text>
+            </view>
+          </view>
           <text class="member-time" wx:if="{{member.registeredAt}}">报名时间：{{member.registeredAt}}</text>
         </view>
       </view>

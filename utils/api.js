@@ -1228,6 +1228,12 @@ const registrationAPI = {
     useCache: false // 报名数据实时性要求高，不缓存
   }),
 
+  // 获取参与成员名单；后端仅为有权限的查看者返回已开放字段
+  getParticipants: (activityId) => request(`/api/registrations/activity/${activityId}/participants`, {
+    method: 'GET',
+    useCache: false
+  }),
+
   // 获取当前用户在同系列活动中的最近一次报名
   getLatestBySeries: (seriesId) => request(`/api/registrations/series/${seriesId}/latest`, {
     method: 'GET',

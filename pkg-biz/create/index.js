@@ -1388,7 +1388,8 @@ Page({
                 label: fieldLabel,
                 required: isRequired,
                 desc: '',
-                isCustom: true
+                isCustom: true,
+                participantVisible: false
               };
 
               if (form.hasGroups) {
@@ -1461,6 +1462,26 @@ Page({
         icon: 'none'
       });
     }
+  },
+
+  onFieldVisibilityChange(e) {
+    const fieldId = String(e.currentTarget.dataset.fieldId || '');
+    const groupIndex = Number(e.currentTarget.dataset.groupIndex);
+    const visible = !!e.detail.value;
+    const fields = this.data.form.hasGroups
+      ? (this.data.groups[groupIndex]?.customFields || [])
+      : this.data.defaultCustomFields;
+    const field = fields.find(item => item.id === fieldId && item.isCustom);
+    if (!field) return;
+
+    const path = this.data.form.hasGroups
+      ? `groups[${groupIndex}].customFields`
+      : 'defaultCustomFields';
+    this.setData({
+      [path]: fields.map(item => item.id === fieldId
+        ? { ...item, participantVisible: visible }
+        : item)
+    });
   },
 
   // 删除自定义字段

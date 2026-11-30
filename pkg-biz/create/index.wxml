@@ -304,6 +304,19 @@
               </view>
             </view>
           </view>
+          <view class="field-visibility" wx:if="{{field.isCustom}}">
+            <view class="field-visibility__copy">
+              <text class="field-visibility__title">报名成员可见</text>
+              <text class="field-visibility__hint">仅已通过报名的成员可在参与成员列表查看</text>
+            </view>
+            <switch
+              checked="{{field.participantVisible}}"
+              bindchange="onFieldVisibilityChange"
+              data-field-id="{{field.id}}"
+              data-group-index="{{form.hasGroups ? currentGroupIndex : -1}}"
+              color="#3b82f6"
+            />
+          </view>
         </view>
       </block>
     </view>

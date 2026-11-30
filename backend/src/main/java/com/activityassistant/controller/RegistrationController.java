@@ -5,6 +5,7 @@ import com.activityassistant.dto.request.CreateRegistrationRequest;
 import com.activityassistant.dto.request.SupplementRegistrationRequest;
 import com.activityassistant.dto.request.UpdateRegistrationRequest;
 import com.activityassistant.dto.response.ApiResponse;
+import com.activityassistant.dto.response.ActivityParticipantVO;
 import com.activityassistant.dto.response.RegistrationVO;
 import com.activityassistant.dto.response.SupplementCodeVO;
 import com.activityassistant.security.SecurityUtils;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Collections;
+import java.util.List;
 
 /**
  * 报名相关接口。
@@ -85,6 +87,16 @@ public class RegistrationController {
         String userId = SecurityUtils.getCurrentUserIdOrNull();
         Page<RegistrationVO> registrationPage = registrationService.getActivityRegistrations(activityId, status, page, size, userId);
         return ApiResponse.success(registrationPage);
+    }
+
+    @GetMapping("/activity/{activityId}/participants")
+    @Operation(summary = "查询活动参与成员名单", description = "仅向活动管理者或已通过报名的成员返回已配置为成员可见的字段")
+    public ApiResponse<List<ActivityParticipantVO>> getActivityParticipants(@PathVariable String activityId) {
+        if (appFeatureConfigService.isReviewModeEnabled()) {
+            return ApiResponse.error(403, REVIEW_MODE_REGISTRATION_MESSAGE);
+        }
+        String userId = SecurityUtils.getCurrentUserIdOrNull();
+        return ApiResponse.success(registrationService.getActivityParticipants(activityId, userId));
     }
 
     @GetMapping("/activity/{activityId}/supplement-code")

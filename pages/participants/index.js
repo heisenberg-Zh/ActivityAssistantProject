@@ -49,23 +49,18 @@ Page({
       wx.showLoading({ title: '加载中...' });
       this.setData({ loading: true });
 
-      // 从后端API获取该活动的报名记录
-      const registrationsResult = await registrationAPI.getByActivity(activityId, {
-        page: 0,
-        size: 1000 // 获取所有报名记录
-      });
+      // 专用接口只返回已审核成员及当前查看者有权查看的字段
+      const registrationsResult = await registrationAPI.getParticipants(activityId);
 
       if (registrationsResult.code !== 0) {
         throw new Error(registrationsResult.message || '获取报名记录失败');
       }
 
-      const allRegistrations = registrationsResult.data.content || registrationsResult.data || [];
+      const allRegistrations = registrationsResult.data || [];
 
       console.log('API返回的所有报名记录数量:', allRegistrations.length);
 
-      // 筛选已通过的报名记录
       let activityRegs = allRegistrations.filter(r => {
-        if (r.status !== 'approved') return false;
         // 如果有分组，只显示该分组的参与者
         if (groupId) {
           return r.groupId === groupId;
@@ -79,13 +74,14 @@ Page({
         const name = reg.name || '未知用户';
 
         return {
-          id: reg.userId,
+          id: reg.id,
           name: name,
-          avatar: fixImageUrl(reg.userAvatar || ''), // 使用真实头像并修复URL
+          avatar: fixImageUrl(reg.avatar || ''), // 使用真实头像并修复URL
           initial: getNameInitial(name),
           bgColor: getAvatarColor(name),
           registeredAt: reg.registeredAt || reg.createdAt,
-          groupId: reg.groupId
+          groupId: reg.groupId,
+          visibleFields: Array.isArray(reg.visibleFields) ? reg.visibleFields : []
         };
       });
 

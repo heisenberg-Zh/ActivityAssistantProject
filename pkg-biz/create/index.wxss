@@ -75,6 +75,36 @@
   transition: all 0.3s;
 }
 
+.field-visibility {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 18rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 14rpx;
+  background: #f3f7fb;
+}
+
+.field-visibility__copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.field-visibility__title {
+  color: #25364a;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.field-visibility__hint {
+  color: #738397;
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
 .custom-item-header {
   display: flex;
   justify-content: space-between;
