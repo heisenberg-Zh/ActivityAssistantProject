@@ -318,6 +318,11 @@ const fixImageUrl = (url) => {
 
   // 如果是相对路径（以/开头），直接返回
   if (trimmedUrl.startsWith('/')) {
+    const systemAvatarPath = trimmedUrl.replace(/^\/images\/system-avatars\//, '/system-avatars/');
+    if (/^\/system-avatars\/avatar_(?:00[1-9]|0[1-5][0-9]|06[0-4])\.jpg$/.test(systemAvatarPath)) {
+      const { API_CONFIG } = require('./config.js');
+      return `${API_CONFIG.baseUrl}${systemAvatarPath}`;
+    }
     return trimmedUrl;
   }
 

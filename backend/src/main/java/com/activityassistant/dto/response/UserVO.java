@@ -33,6 +33,12 @@ public class UserVO {
     @Schema(description = "头像URL", example = "/activityassistant_avatar_01.png")
     private String avatar;
 
+    @Schema(description = "头像来源", example = "SYSTEM")
+    private String avatarSource;
+
+    @Schema(description = "是否需要展示头像升级提示")
+    private Boolean avatarNoticePending;
+
     @Schema(description = "手机号（脱敏）", example = "138****8000")
     private String phone;
 

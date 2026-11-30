@@ -1,5 +1,6 @@
 // pages/profile/edit.js
 const { userAPI, uploadAPI } = require('../../utils/api.js');
+const { fixImageUrl } = require('../../utils/formatter.js');
 const { getSecureStorage, setSecureStorage } = require('../../utils/security.js');
 const { requestCache } = require('../../utils/request-manager.js');
 const { hasValidConsent: hasPhoneNoticeConsent, setConsent: setPhoneNoticeConsent } = require('../utils/phone-notice-consent.js');
@@ -7,8 +8,11 @@ const app = getApp();
 
 Page({
   data: {
-    avatarUrl: '/activityassistant_avatar_01.png', // 默认头像
+    avatarUrl: '',
     avatarUrlRaw: '', // 保存用：不带缓存参数的URL
+    avatarSource: 'LEGACY',
+    avatarLoaded: false,
+    avatarLoadFailed: false,
     nickname: '',
     phone: '',
     originalPhone: '',
@@ -97,8 +101,11 @@ Page({
           rawAvatarUrl = '';
         }
         this.setData({
-          avatarUrl: rawAvatarUrl || '/activityassistant_avatar_01.png',
+          avatarUrl: rawAvatarUrl ? fixImageUrl(rawAvatarUrl) : '',
           avatarUrlRaw: rawAvatarUrl,
+          avatarSource: userData.avatarSource || 'LEGACY',
+          avatarLoaded: true,
+          avatarLoadFailed: false,
           nickname: userData.nickname || '',
           phone: userData.phone || '',
           originalPhone: userData.phone || '',
@@ -117,8 +124,11 @@ Page({
           rawAvatarUrl = '';
         }
         this.setData({
-          avatarUrl: rawAvatarUrl || '/activityassistant_avatar_01.png',
+          avatarUrl: rawAvatarUrl ? fixImageUrl(rawAvatarUrl) : '',
           avatarUrlRaw: rawAvatarUrl,
+          avatarSource: userInfo.avatarSource || 'LEGACY',
+          avatarLoaded: true,
+          avatarLoadFailed: false,
           nickname: userInfo.nickName || '',
           phone: userInfo.phone || '',
           originalPhone: userInfo.phone || '',
@@ -139,8 +149,11 @@ Page({
         rawAvatarUrl = '';
       }
       this.setData({
-        avatarUrl: rawAvatarUrl || '/activityassistant_avatar_01.png',
+        avatarUrl: rawAvatarUrl ? fixImageUrl(rawAvatarUrl) : '',
         avatarUrlRaw: rawAvatarUrl,
+        avatarSource: userInfo.avatarSource || 'LEGACY',
+        avatarLoaded: true,
+        avatarLoadFailed: false,
         nickname: userInfo.nickName || '',
         phone: userInfo.phone || '',
         role: '用户',
@@ -200,6 +213,9 @@ Page({
         this.setData({
           avatarUrl: urlWithTimestamp,
           avatarUrlRaw: serverAvatarUrl,
+          avatarSource: 'WECHAT',
+          avatarLoaded: true,
+          avatarLoadFailed: false,
           hasChanges: true
         }, () => {
           console.log('头像URL已更新到data:', this.data.avatarUrl);
@@ -229,18 +245,41 @@ Page({
     }
   },
 
+  openAvatarPicker() {
+    wx.navigateTo({
+      url: '/pkg-user/avatar-picker/index',
+      success: (res) => {
+        const channel = res.eventChannel;
+        channel.emit('avatarPickerInit', {
+          avatar: fixImageUrl(this.data.avatarUrlRaw || this.data.avatarUrl),
+          source: this.data.avatarSource
+        });
+        channel.on('avatarPicked', (selection) => {
+          if (!selection || !selection.avatar) return;
+          const rawAvatar = String(selection.avatar).split('?')[0];
+          const displayAvatar = rawAvatar.startsWith('/uploads/')
+            ? `${rawAvatar}${rawAvatar.includes('?') ? '&' : '?'}t=${Date.now()}`
+            : rawAvatar;
+          this.setData({
+            avatarUrl: displayAvatar,
+            avatarUrlRaw: rawAvatar,
+            avatarSource: selection.source || 'SYSTEM',
+            avatarLoaded: true,
+            avatarLoadFailed: false,
+            hasChanges: true
+          });
+        });
+      },
+      fail: () => wx.showToast({ title: '暂时无法打开头像选择', icon: 'none' })
+    });
+  },
+
   /**
    * 头像加载失败处理
    */
   onAvatarError(e) {
     console.warn('头像加载失败:', e.detail);
-    // 使用默认头像
-    const defaultAvatar = '/activityassistant_avatar_01.png';
-    if (this.data.avatarUrl !== defaultAvatar) {
-      this.setData({
-        avatarUrl: defaultAvatar
-      });
-    }
+    this.setData({ avatarLoadFailed: true });
   },
 
   /**
@@ -468,7 +507,7 @@ Page({
       return;
     }
 
-    const { avatarUrl, avatarUrlRaw, nickname, phone, phoneDirty } = this.data;
+    const { avatarUrl, avatarUrlRaw, avatarSource, nickname, phone, phoneDirty } = this.data;
 
     // 验证昵称
     if (!nickname || nickname.trim().length === 0) {
@@ -504,6 +543,7 @@ Page({
       const cleanedAvatar = (avatarUrlRaw || '').split('?')[0].trim();
       if (cleanedAvatar) {
         updateData.avatar = cleanedAvatar;
+        updateData.avatarSource = avatarSource || 'CUSTOM';
       }
 
       // 只有填写了手机号才传递
@@ -527,6 +567,7 @@ Page({
         const userInfo = {
           nickName: result.data.nickname,
           avatarUrl: result.data.avatar,
+          avatarSource: result.data.avatarSource || avatarSource,
           id: result.data.id,
           phone: result.data.phone || ''
         };
@@ -538,7 +579,8 @@ Page({
           setSecureStorage('currentUser', {
             id: userInfo.id,
             name: userInfo.nickName,
-            avatar: userInfo.avatarUrl
+            avatar: userInfo.avatarUrl,
+            avatarSource: userInfo.avatarSource
           });
         } catch (e) {
           wx.setStorageSync('userInfo', userInfo);
@@ -546,7 +588,8 @@ Page({
           wx.setStorageSync('currentUser', {
             id: userInfo.id,
             name: userInfo.nickName,
-            avatar: userInfo.avatarUrl
+            avatar: userInfo.avatarUrl,
+            avatarSource: userInfo.avatarSource
           });
         }
 
@@ -557,6 +600,7 @@ Page({
 
         // 强制刷新头像缓存
         app.globalData.avatarUrl = result.data.avatar;
+        app.globalData.avatarSource = result.data.avatarSource || avatarSource;
         app.globalData.avatarUpdateTime = Date.now();
 
         this.setData({

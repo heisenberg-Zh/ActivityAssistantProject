@@ -216,6 +216,7 @@ Page({
         // 处理用户信息
         if (profileRes && profileRes.data) {
           const userData = profileRes.data;
+          this.maybeShowAvatarUpgradePrompt(userData);
           // 对用户输入数据进行安全清理
           const userName = sanitizeInput(userData.nickname || '用户', { maxLength: 50 });
 
@@ -545,6 +546,23 @@ Page({
 
   goEditProfile() {
     wx.navigateTo({ url: '/pkg-user/profile-edit/index' });
+  },
+
+  maybeShowAvatarUpgradePrompt(userData) {
+    if (!userData || userData.avatarNoticePending !== true || this._avatarUpgradePromptShown) return;
+    this._avatarUpgradePromptShown = true;
+    wx.showModal({
+      title: '头像功能已更新',
+      content: '系统已为你设置一张新头像。你可以更换为其他系统头像、微信头像或自己上传图片。',
+      confirmText: '去更换',
+      cancelText: '知道了',
+      success: (result) => {
+        userAPI.acknowledgeAvatarNotice().catch((error) => {
+          console.warn('记录头像升级提示状态失败:', error);
+        });
+        if (result.confirm) this.goEditProfile();
+      }
+    });
   },
 
   goMyActivities() {

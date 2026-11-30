@@ -83,6 +83,11 @@
   line-height: 1;
 }
 
+.avatar-edit-label {
+  color: #3478d4;
+  font-size: 26rpx;
+}
+
 .avatar-button::after {
   border: none;
 }
@@ -92,6 +97,15 @@
   height: 100rpx;
   border-radius: 50%;
   background: #f3f4f6;
+}
+
+.avatar-preview--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8a94a3;
+  font-size: 18rpx;
+  text-align: center;
 }
 
 /* ===== 提示信息 ===== */

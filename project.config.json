@@ -30,7 +30,12 @@
   "compileType": "miniprogram",
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      {
+        "type": "folder",
+        "value": "backend"
+      }
+    ],
     "include": []
   },
   "appid": "wx92bf60c1218c0abc",

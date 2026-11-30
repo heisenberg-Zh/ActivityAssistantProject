@@ -248,6 +248,19 @@ const requestActivityMutation = async (url, options = {}) => {
   return result;
 };
 
+const getMockUserProfile = () => {
+  const stored = wx.getStorageSync('mockUserProfile') || {};
+  return {
+    id: stored.id || wx.getStorageSync('currentUserId') || 'mock-user',
+    nickname: stored.nickname || stored.nickName || '体验用户',
+    avatar: stored.avatar || stored.avatarUrl || '/images/system-avatars/avatar_001.jpg',
+    avatarSource: stored.avatarSource || 'SYSTEM',
+    avatarNoticePending: stored.avatarNoticePending === true,
+    role: stored.role || 'user',
+    phone: stored.phone || ''
+  };
+};
+
 // Mock数据请求处理
 const mockRequest = (url, method, data) => {
   console.log('[Mock API]', method, url, data);
@@ -468,7 +481,19 @@ const mockRequest = (url, method, data) => {
 
   // 用户相关接口
   if (url === '/api/user/profile' && method === 'GET') {
-    return { code: 0, data: participants[0], message: 'success' };
+    return { code: 0, data: getMockUserProfile(), message: 'success' };
+  }
+
+  if (url === '/api/user/profile' && method === 'PUT') {
+    const user = { ...getMockUserProfile(), ...data };
+    wx.setStorageSync('mockUserProfile', user);
+    return { code: 0, data: user, message: '保存成功' };
+  }
+
+  if (url === '/api/user/profile/avatar-notice/acknowledge' && method === 'POST') {
+    const user = { ...getMockUserProfile(), avatarNoticePending: false };
+    wx.setStorageSync('mockUserProfile', user);
+    return { code: 0, data: null, message: 'success' };
   }
 
   // 注意：收藏功能已改用真实后端API，不再使用Mock数据
@@ -1286,11 +1311,10 @@ const checkinAPI = {
 
 // 用户API
 const userAPI = {
-  // 获取用户信息（启用缓存）
+  // 获取当前用户资料（始终读取服务端最新头像与个人信息）
   getProfile: () => request('/api/user/profile', {
     method: 'GET',
-    useCache: true,
-    cacheMaxAge: 10 * 60 * 1000 // 缓存10分钟
+    useCache: false // 个人资料含头像等可变信息，避免显示旧数据或跨账号复用缓存
   }),
 
   // 获取指定用户信息
@@ -1307,6 +1331,19 @@ const userAPI = {
     showLoading: true,
     loadingText: '保存中...'
   }),
+
+  acknowledgeAvatarNotice: async () => {
+    const result = await request('/api/user/profile/avatar-notice/acknowledge', {
+      method: 'POST',
+      useCache: false
+    });
+    try {
+      requestCache.clear(requestCache.generateKey('/api/user/profile', {}));
+    } catch (e) {
+      // 缓存清理失败不影响服务端已记录的提示状态
+    }
+    return result;
+  },
 
   // 微信登录
   login: (code) => request('/api/auth/login', {
@@ -1691,6 +1728,10 @@ const uploadAPI = {
    * @returns {Promise} - 返回头像访问URL
    */
   uploadAvatar: (filePath) => {
+    const app = getApp();
+    if (app?.globalData?.useMock) {
+      return Promise.resolve({ code: 0, data: { url: filePath }, message: '头像已选择' });
+    }
     return new Promise((resolve, reject) => {
       const { API_CONFIG } = require('./config.js');
       const token = wx.getStorageSync('token');

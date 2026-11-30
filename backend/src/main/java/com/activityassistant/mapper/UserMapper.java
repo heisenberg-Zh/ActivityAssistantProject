@@ -2,6 +2,7 @@ package com.activityassistant.mapper;
 
 import com.activityassistant.dto.response.UserVO;
 import com.activityassistant.model.User;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -13,6 +14,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class UserMapper {
 
+    @Value("${app.upload.base-url:https://hdjl-api.openlink.net.cn}")
+    private String publicBaseUrl = "https://hdjl-api.openlink.net.cn";
+
     private String normalizeAvatar(String avatar) {
         if (avatar == null) {
             return null;
@@ -21,9 +25,14 @@ public class UserMapper {
         if (trimmed.isEmpty()) {
             return "";
         }
-        // 兼容历史默认头像路径（文件不存在会导致前端空白）
+        String systemAvatarPath = trimmed;
         if ("/default_avatar.png".equals(trimmed)) {
-            return "/activityassistant_avatar_01.png";
+            systemAvatarPath = "/system-avatars/avatar_001.jpg";
+        } else if (trimmed.matches("^/images/system-avatars/avatar_(?:00[1-9]|0[1-5][0-9]|06[0-4])\\.jpg$")) {
+            systemAvatarPath = trimmed.replaceFirst("^/images/system-avatars/", "/system-avatars/");
+        }
+        if (systemAvatarPath.matches("^/system-avatars/avatar_(?:00[1-9]|0[1-5][0-9]|06[0-4])\\.jpg$")) {
+            return publicBaseUrl.replaceAll("/+$", "") + systemAvatarPath;
         }
         return trimmed;
     }
@@ -43,6 +52,7 @@ public class UserMapper {
                 .id(user.getId())
                 .nickname(user.getNickname())
                 .avatar(normalizeAvatar(user.getAvatar()))
+                .avatarSource(user.getAvatarSource())
                 .phone(maskPhone(user.getPhone()))
                 .role(user.getRole())
                 .createdAt(user.getCreatedAt())
@@ -64,6 +74,8 @@ public class UserMapper {
                 .id(user.getId())
                 .nickname(user.getNickname())
                 .avatar(normalizeAvatar(user.getAvatar()))
+                .avatarSource(user.getAvatarSource())
+                .avatarNoticePending(user.isAvatarNoticePending())
                 .phone(user.getPhone())
                 .role(user.getRole())
                 .createdAt(user.getCreatedAt())

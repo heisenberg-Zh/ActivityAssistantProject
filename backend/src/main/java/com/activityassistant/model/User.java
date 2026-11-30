@@ -55,6 +55,16 @@ public class User {
     @Column(name = "avatar", length = 500)
     private String avatar;
 
+    /** 头像来源：SYSTEM / WECHAT / UPLOAD / CUSTOM / LEGACY */
+    @Builder.Default
+    @Column(name = "avatar_source", length = 20, nullable = false)
+    private String avatarSource = "LEGACY";
+
+    /** 存量头像升级提示是否待展示 */
+    @Builder.Default
+    @Column(name = "avatar_notice_pending", nullable = false)
+    private boolean avatarNoticePending = false;
+
     /**
      * 手机号（数据库字段名为mobile）
      */

@@ -4,10 +4,12 @@
     <!-- 头像 -->
     <view class="list-item">
       <text class="item-label">头像</text>
-      <view class="item-value-wrapper">
-        <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
-          <image class="avatar-preview" src="{{avatarUrl}}" mode="aspectFill" binderror="onAvatarError"></image>
-        </button>
+      <view class="item-value-wrapper" bindtap="openAvatarPicker">
+        <view class="avatar-button">
+          <image wx:if="{{avatarUrl && !avatarLoadFailed}}" class="avatar-preview" src="{{avatarUrl}}" mode="aspectFill" binderror="onAvatarError"></image>
+          <view wx:else class="avatar-preview avatar-preview--empty"><text>{{avatarLoadFailed ? '暂不可预览' : (avatarLoaded ? '未设置' : '加载中')}}</text></view>
+          <text class="avatar-edit-label">更换</text>
+        </view>
         <text class="item-arrow">›</text>
       </view>
     </view>

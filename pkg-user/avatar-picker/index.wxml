@@ -1,0 +1,43 @@
+<view class="page-shell">
+  <view class="preview-card">
+    <view class="preview-frame">
+      <image wx:if="{{(selectedAvatar || currentAvatar) && !previewLoadFailed}}" class="preview-image" src="{{selectedAvatar || currentAvatar}}" mode="aspectFill" binderror="onPreviewError" />
+      <view wx:else class="preview-empty">{{previewLoadFailed ? '暂时无法预览' : '尚未选择头像'}}</view>
+    </view>
+    <view class="preview-copy">
+      <text class="preview-title">选一张代表你的头像</text>
+      <text class="preview-note">更换后返回资料页，点击“保存”生效</text>
+    </view>
+  </view>
+
+  <view class="section-heading">
+    <view>
+      <text class="section-title">系统头像</text>
+      <text class="section-count">{{avatars.length}} 张可选</text>
+    </view>
+    <text class="section-hint">点击预览，确认后保存</text>
+  </view>
+
+  <scroll-view class="avatar-scroll" scroll-y enhanced show-scrollbar="false">
+    <view class="avatar-grid">
+      <view wx:for="{{avatars}}" wx:key="path" class="avatar-cell {{item.selected ? 'avatar-cell--selected' : ''}}" data-index="{{item.index}}" bindtap="onSelectSystemAvatar">
+        <image class="avatar-option" src="{{item.path}}" mode="aspectFill" lazy-load />
+        <view wx:if="{{item.selected}}" class="selected-mark"><text>✓</text></view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <view class="bottom-panel">
+    <view class="alternate-actions">
+      <button class="alternate-action wechat-action" open-type="chooseAvatar" bindchooseavatar="onChooseWechatAvatar" loading="{{busy}}" disabled="{{busy}}">
+        <text class="action-symbol">微</text>
+        <text>微信头像</text>
+      </button>
+      <button class="alternate-action" bindtap="chooseLocalImage" loading="{{busy}}" disabled="{{busy}}">
+        <text class="action-symbol action-symbol--upload">↑</text>
+        <text>上传图片</text>
+      </button>
+    </view>
+    <button class="confirm-button" bindtap="useSelectedAvatar" disabled="{{!selectedAvatar || busy}}">使用这张头像</button>
+  </view>
+</view>

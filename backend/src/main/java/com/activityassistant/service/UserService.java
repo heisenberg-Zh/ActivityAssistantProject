@@ -21,11 +21,13 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 /**
@@ -46,6 +48,9 @@ public class UserService {
     private final ActivityRepository activityRepository;
     private final RegistrationRepository registrationRepository;
     private final ObjectMapper objectMapper;
+
+    @Value("${app.upload.base-url:https://hdjl-api.openlink.net.cn}")
+    private String publicBaseUrl = "https://hdjl-api.openlink.net.cn";
 
     /**
      * 微信登录
@@ -99,8 +104,9 @@ public class UserService {
                 .id(userId)
                 .openid(openid)
                 .nickname("用户" + userId.substring(1, 7)) // 默认昵称
-                // 默认头像：使用小程序包内存在的静态资源，避免 /default_avatar.png 不存在导致前端空白
-                .avatar("/activityassistant_avatar_01.png")
+                .avatar(randomSystemAvatar())
+                .avatarSource("SYSTEM")
+                .avatarNoticePending(false)
                 .role("user")
                 .build();
 
@@ -148,8 +154,14 @@ public class UserService {
             String avatar = request.getAvatar().trim();
             if (avatar.isEmpty()) {
                 user.setAvatar("");
+                user.setAvatarSource("LEGACY");
             } else if (isValidAvatarUrl(avatar)) {
-                user.setAvatar(avatar);
+                String source = request.getAvatarSource();
+                if ("SYSTEM".equals(source) && !isKnownSystemAvatar(avatar)) {
+                    throw new BusinessException(ErrorCode.INVALID_PARAMETER, "系统头像地址无效");
+                }
+                user.setAvatar("SYSTEM".equals(source) ? toPublicSystemAvatarUrl(avatar) : avatar);
+                user.setAvatarSource(source != null ? source : inferAvatarSource(avatar));
             } else {
                 // 遇到非法头像URL（如 wxfile://tmp... / http://tmp...），按约定忽略该字段，不影响昵称/手机号保存
                 log.warn("忽略非法头像URL，userId={}, avatar={}", userId, avatar);
@@ -173,6 +185,53 @@ public class UserService {
         log.info("用户信息更新成功，userId={}", userId);
 
         return userMapper.toVOWithFullInfo(savedUser);
+    }
+
+    @Transactional
+    public void acknowledgeAvatarNotice(String userId) {
+        User user = getUserById(userId);
+        if (user.isAvatarNoticePending()) {
+            user.setAvatarNoticePending(false);
+            userRepository.save(user);
+        }
+    }
+
+    private String randomSystemAvatar() {
+        int number = ThreadLocalRandom.current().nextInt(1, 11);
+        return publicBaseUrl.replaceAll("/+$", "")
+                + String.format(Locale.ROOT, "/system-avatars/avatar_%03d.jpg", number);
+    }
+
+    private boolean isKnownSystemAvatar(String avatar) {
+        String path = normalizeSystemAvatarPath(avatar);
+        return path.matches("^/system-avatars/avatar_(?:00[1-9]|0[1-5][0-9]|06[0-4])\\.jpg$");
+    }
+
+    private String normalizeSystemAvatarPath(String avatar) {
+        String path = avatar;
+        String base = publicBaseUrl == null ? "" : publicBaseUrl.replaceAll("/+$", "");
+        if (!base.isEmpty() && path.startsWith(base)) {
+            path = path.substring(base.length());
+        }
+        return path.replaceFirst("^/images/system-avatars/", "/system-avatars/");
+    }
+
+    private String toPublicSystemAvatarUrl(String avatar) {
+        String path = normalizeSystemAvatarPath(avatar);
+        if (!path.matches("^/system-avatars/avatar_(?:00[1-9]|0[1-5][0-9]|06[0-4])\\.jpg$")) {
+            return avatar;
+        }
+        return publicBaseUrl.replaceAll("/+$", "") + path;
+    }
+
+    private String inferAvatarSource(String avatar) {
+        if (isKnownSystemAvatar(avatar)) {
+            return "SYSTEM";
+        }
+        if (avatar.startsWith("/uploads/avatars/")) {
+            return "CUSTOM";
+        }
+        return "CUSTOM";
     }
 
     private boolean isValidAvatarUrl(String avatar) {

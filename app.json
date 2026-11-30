@@ -78,7 +78,8 @@
     {
       "root": "pkg-user",
       "pages": [
-        "profile-edit/index"
+        "profile-edit/index",
+        "avatar-picker/index"
       ]
     }
   ],
