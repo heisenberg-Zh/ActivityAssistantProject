@@ -63,10 +63,11 @@ public class StatisticsController {
      */
     @GetMapping("/my")
     @Operation(summary = "获取我的统计", description = "获取当前用户的统计数据")
-    public ApiResponse<UserStatisticsVO> getMyStatistics() {
+    public ApiResponse<UserStatisticsVO> getMyStatistics(
+            @RequestParam(defaultValue = "all") String period) {
         log.info("收到获取我的统计请求");
         String userId = SecurityUtils.getCurrentUserId();
-        UserStatisticsVO statistics = statisticsService.getUserStatistics(userId, userId);
+        UserStatisticsVO statistics = statisticsService.getUserStatistics(userId, userId, period);
         return ApiResponse.success(statistics);
     }
 }

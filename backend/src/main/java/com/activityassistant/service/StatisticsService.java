@@ -4,17 +4,17 @@ import com.activityassistant.dto.response.ActivityStatisticsVO;
 import com.activityassistant.dto.response.UserStatisticsVO;
 import com.activityassistant.exception.BusinessException;
 import com.activityassistant.model.Activity;
-import com.activityassistant.model.Review;
 import com.activityassistant.model.User;
 import com.activityassistant.repository.ActivityRepository;
 import com.activityassistant.repository.CheckinRepository;
 import com.activityassistant.repository.RegistrationRepository;
-import com.activityassistant.repository.ReviewRepository;
+import com.activityassistant.repository.StatisticsQueryRepository;
 import com.activityassistant.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,7 +44,7 @@ public class StatisticsService {
     private UserRepository userRepository;
 
     @Autowired
-    private ReviewRepository reviewRepository;
+    private StatisticsQueryRepository statisticsQueryRepository;
 
     /**
      * 获取活动统计数据
@@ -124,72 +124,38 @@ public class StatisticsService {
      * @return 用户统计数据
      */
     public UserStatisticsVO getUserStatistics(String targetUserId, String currentUserId) {
+        return getUserStatistics(targetUserId, currentUserId, "all");
+    }
+
+    public UserStatisticsVO getUserStatistics(String targetUserId, String currentUserId, String periodKey) {
         log.info("获取用户统计数据，目标用户: {}, 当前用户: {}", targetUserId, currentUserId);
 
         // 1. 验证用户是否存在
         User user = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new BusinessException(NOT_FOUND, "用户不存在"));
 
-        // 2. 统计创建的活动数（包括已删除的）
-        long createdActivities = activityRepository.countByOrganizerId(targetUserId);
+        LocalDateTime now = LocalDateTime.now(StatisticsPeriod.ZONE);
+        StatisticsPeriod period = StatisticsPeriod.resolve(periodKey, now);
+        LocalDateTime start = period.start();
+        LocalDateTime end = period.end();
 
-        // 3. 统计参与的活动数（已通过报名的）
-        long participatedActivities = registrationRepository.countByUserIdAndStatus(targetUserId, "approved");
+        long createdActivities = statisticsQueryRepository.countCreatedActivities(targetUserId, start, end);
+        long participatedActivities = statisticsQueryRepository.countApprovedActivities(targetUserId, start, end);
+        long totalRegistrations = statisticsQueryRepository.countSubmittedRegistrationsForCreatedActivities(targetUserId, start, end);
+        long totalCheckins = statisticsQueryRepository.countCheckins(targetUserId, start, end);
+        long lateCount = statisticsQueryRepository.countLateCheckins(targetUserId, start, end);
+        long invalidCheckinCount = statisticsQueryRepository.countInvalidCheckins(targetUserId, start, end);
+        long totalReviews = statisticsQueryRepository.countReviewsForCreatedActivities(targetUserId, start, end);
+        Double averageRating = statisticsQueryRepository.averageRatingForCreatedActivities(targetUserId, start, end);
 
-        // 4. 统计用户创建的活动收到的总报名数
-        // 获取用户创建的所有活动ID
-        List<Activity> createdActivitiesList = activityRepository.findByOrganizerId(targetUserId);
-        List<String> activityIds = createdActivitiesList.stream()
-                .map(Activity::getId)
-                .toList();
-
-        // 统计这些活动的总报名数
-        long totalRegistrations = 0L;
-        for (String activityId : activityIds) {
-            totalRegistrations += registrationRepository.countByActivityId(activityId);
-        }
-
-        // 5. 统计总签到数
-        long totalCheckins = checkinRepository.countByUserId(targetUserId);
-
-        // 6. 计算签到率（签到数 / 参与活动数）
-        double checkinRate = 0.0;
-        if (participatedActivities > 0) {
-            checkinRate = (double) totalCheckins / participatedActivities * 100;
-            // 保留一位小数
-            checkinRate = Math.round(checkinRate * 10.0) / 10.0;
-        }
-
-        // 7. 统计迟到次数
-        long lateCount = checkinRepository.countByUserIdAndIsLate(targetUserId, true);
-
-        // 8. 统计无效签到次数
-        long invalidCheckinCount = checkinRepository.countByUserIdAndIsValid(targetUserId, false);
-
-        // 9. 统计获得的评价数（作为活动创建者）
-        // 复用上面已获取的 activityIds（避免重复查询/重复定义变量）
-
-        // 统计这些活动收到的评价总数
-        long totalReviews = 0L;
-        double totalRating = 0.0;
-        int ratingCount = 0;
-
-        for (String activityId : activityIds) {
-            List<Review> reviews = reviewRepository.findByActivityIdAndIsDeletedFalseOrderByCreatedAtDesc(activityId);
-            totalReviews += reviews.size();
-            for (Review review : reviews) {
-                if (review.getRating() != null) {
-                    totalRating += review.getRating();
-                    ratingCount++;
-                }
-            }
-        }
-
-        // 计算平均评分
-        Double averageRating = null;
-        if (ratingCount > 0) {
-            averageRating = totalRating / ratingCount;
-            // 保留一位小数
+        // Check-in rate is based on the same cohort of completed activities; invalid check-ins do not count.
+        long eligibleActivities = statisticsQueryRepository.countCompletedApprovedActivities(
+                targetUserId, start, end, now);
+        long checkedInActivities = statisticsQueryRepository.countCheckedInCompletedActivities(
+                targetUserId, start, end, now);
+        double checkinRate = eligibleActivities == 0 ? 0.0 :
+                Math.round((double) checkedInActivities / eligibleActivities * 1000.0) / 10.0;
+        if (averageRating != null) {
             averageRating = Math.round(averageRating * 10.0) / 10.0;
         }
 
@@ -197,6 +163,10 @@ public class StatisticsService {
         return UserStatisticsVO.builder()
                 .userId(targetUserId)
                 .nickname(user.getNickname())
+                .period(period.key())
+                .periodStart(period.start())
+                .periodEnd(period.end())
+                .timeZone(StatisticsPeriod.ZONE.getId())
                 .createdActivities(createdActivities)
                 .participatedActivities(participatedActivities)
                 .totalRegistrations(totalRegistrations)

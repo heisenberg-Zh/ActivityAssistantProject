@@ -3,20 +3,20 @@
 <!-- 游客状态提示 -->
 <view wx:if="{{!isLoggedIn}}" class="guest-container">
   <view class="guest-content">
-    <view class="guest-icon">📊</view>
+    <image class="guest-icon" src="/images/ui-icons-mini/refresh-v2/chart-blue.png" mode="aspectFit" />
     <text class="guest-title">统计数据</text>
     <text class="guest-desc">登录后查看您的活动统计数据</text>
     <view class="guest-features">
       <view class="guest-feature-item">
-        <text class="guest-feature-icon">📅</text>
+        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/calendar-blue.png" mode="aspectFit" />
         <text class="guest-feature-text">查看参加活动记录</text>
       </view>
       <view class="guest-feature-item">
-        <text class="guest-feature-icon">✅</text>
+        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/check-green.png" mode="aspectFit" />
         <text class="guest-feature-text">查看签到统计</text>
       </view>
       <view class="guest-feature-item">
-        <text class="guest-feature-icon">🎉</text>
+        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/flag-blue.png" mode="aspectFit" />
         <text class="guest-feature-text">查看创建活动数据</text>
       </view>
     </view>
@@ -35,21 +35,28 @@
       <view class="pill {{item.active ? 'pill--primary' : ''}}" bindtap="onRangeTap" data-key="{{item.key}}">{{item.label}}</view>
     </block>
   </view>
+  <view wx:if="{{loading}}" class="filter-feedback">正在更新统计数据…</view>
+  <view wx:if="{{loadError}}" class="filter-feedback filter-feedback--error">
+    <text>统计数据更新失败，当前仍显示上次成功结果。</text>
+    <text class="filter-retry" bindtap="retryStatistics">重试</text>
+  </view>
 
   <!-- 已参加的活动 -->
   <view class="section">
     <view class="section-header">
       <view class="header-left">
-        <text class="section-icon">👤</text>
+        <view class="section-icon-tile"><image class="section-icon" src="/images/ui-icons-mini/refresh-v2/users-orange.png" mode="aspectFit" /></view>
         <text class="section-title">已参加的活动</text>
       </view>
     </view>
 
     <!-- 基础统计卡片 -->
     <view class="stats-grid">
-      <block wx:for="{{joinedStats}}" wx:key="label" wx:for-item="stat">
+      <block wx:for="{{joinedStats}}" wx:key="label" wx:for-item="stat" wx:for-index="index">
         <view class="stat-card {{stat.value === 0 || stat.value === '0' ? 'stat-card--empty' : ''}}">
-          <view class="stat-icon" style="background: {{stat.bg}}; color: {{stat.color}};">{{stat.icon}}</view>
+          <view class="stat-icon stat-icon--{{index}}">
+            <image class="stat-icon__image" src="{{stat.icon}}" mode="aspectFit" />
+          </view>
           <text class="stat-value">{{stat.value}}</text>
           <text class="stat-label">{{stat.label}}</text>
         </view>
@@ -67,11 +74,9 @@
     <!-- 操作按钮 -->
     <view class="action-buttons">
       <view class="btn btn--secondary" bindtap="goToJoinedList">
-        <text class="btn-icon">📋</text>
         <text class="btn-text">活动列表</text>
       </view>
       <view class="btn btn--primary" bindtap="goToJoinedDetail">
-        <text class="btn-icon">📊</text>
         <text class="btn-text">统计详情</text>
       </view>
     </view>
@@ -81,16 +86,18 @@
   <view class="section">
     <view class="section-header">
       <view class="header-left">
-        <text class="section-icon">🎯</text>
+        <view class="section-icon-tile"><image class="section-icon" src="/images/ui-icons-mini/refresh-v2/flag-orange.png" mode="aspectFit" /></view>
         <text class="section-title">已创建的活动</text>
       </view>
     </view>
 
     <!-- 基础统计卡片 -->
     <view class="stats-grid">
-      <block wx:for="{{createdStats}}" wx:key="label" wx:for-item="stat">
+      <block wx:for="{{createdStats}}" wx:key="label" wx:for-item="stat" wx:for-index="index">
         <view class="stat-card {{stat.value === 0 || stat.value === '0' ? 'stat-card--empty' : ''}}">
-          <view class="stat-icon" style="background: {{stat.bg}}; color: {{stat.color}};">{{stat.icon}}</view>
+          <view class="stat-icon stat-icon--{{index}}">
+            <image class="stat-icon__image" src="{{stat.icon}}" mode="aspectFit" />
+          </view>
           <text class="stat-value">{{stat.value}}</text>
           <text class="stat-label">{{stat.label}}</text>
         </view>
@@ -108,11 +115,9 @@
     <!-- 操作按钮 -->
     <view class="action-buttons">
       <view class="btn btn--secondary" bindtap="goToCreatedList">
-        <text class="btn-icon">📋</text>
         <text class="btn-text">活动列表</text>
       </view>
       <view wx:if="{{canViewCreatedDetail}}" class="btn btn--primary" bindtap="goToCreatedDetail">
-        <text class="btn-icon">📊</text>
         <text class="btn-text">统计详情</text>
       </view>
     </view>

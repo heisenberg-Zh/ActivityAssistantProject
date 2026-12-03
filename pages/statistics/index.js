@@ -2,6 +2,7 @@
 const { statisticsAPI } = require('../../utils/api.js');
 const { getCreateActivityAccess } = require('../../utils/create-activity-access.js');
 const app = getApp();
+const STAT_ICON_BASE = '/images/ui-icons-mini/refresh-v2/';
 
 Page({
   data: {
@@ -15,6 +16,7 @@ Page({
     joinedStats: [],
     createdStats: [],
     loading: true,
+    loadError: false,
     isLoggedIn: false,
     canCreateActivity: false,
     canViewCreatedDetail: false
@@ -59,54 +61,46 @@ Page({
   },
 
   /**
-   * 加载统计数据（从后端API获取）
-   * 注意：当前后端暂不支持时间范围筛选，获取的是全部时间的统计数据
+   * 加载指定周期的统计数据
    */
-  async loadStatistics() {
+  async loadStatistics(period = this.data.currentRange) {
+    const requestId = (this._statisticsRequestId || 0) + 1;
+    this._statisticsRequestId = requestId;
     try {
       this.setData({ loading: true });
 
-      // 从后端API获取统计数据
-      // 注意：后端API暂不支持timeRange参数，此参数将被忽略
-      const response = await statisticsAPI.getMyStatistics();
+      const response = await statisticsAPI.getMyStatistics(period);
+      if (requestId !== this._statisticsRequestId) return;
 
       if (response && response.data) {
         const data = response.data;
 
         // 计算签到率格式
         const checkinRateValue = data.checkinRate !== undefined
-          ? `${Math.round(data.checkinRate)}%`
+          ? `${Number(data.checkinRate).toFixed(1)}%`
           : '0%';
 
         // 设置已参加活动的统计数据
         const joinedStats = [
           {
-            label: '参加活动数',
+            label: '已通过报名活动数',
             value: data.participatedActivities || 0,
-            icon: '📅',
-            bg: '#dbeafe',
-            color: '#1d4ed8'
+            icon: `${STAT_ICON_BASE}calendar-blue.png`
           },
           {
             label: '签到次数',
             value: data.totalCheckins || 0,
-            icon: '✅',
-            bg: '#dcfce7',
-            color: '#047857'
+            icon: `${STAT_ICON_BASE}check-green.png`
           },
           {
             label: '签到率',
             value: checkinRateValue,
-            icon: '📊',
-            bg: '#fde68a',
-            color: '#b45309'
+            icon: `${STAT_ICON_BASE}trend-gold.png`
           },
           {
             label: '迟到次数',
             value: data.lateCount || 0,
-            icon: '🎯',
-            bg: '#ede9fe',
-            color: '#6d28d9'
+            icon: `${STAT_ICON_BASE}clock-clay.png`
           }
         ];
 
@@ -117,30 +111,22 @@ Page({
           {
             label: '创建活动数',
             value: data.createdActivities || 0,
-            icon: '🎉',
-            bg: '#dbeafe',
-            color: '#1d4ed8'
+            icon: `${STAT_ICON_BASE}flag-blue.png`
           },
           {
             label: '总报名人数',
             value: hasCreatedActivities ? (data.totalRegistrations || 0) : '',
-            icon: '👥',
-            bg: '#dcfce7',
-            color: '#047857'
+            icon: `${STAT_ICON_BASE}users-green.png`
           },
           {
             label: '无效签到',
             value: hasCreatedActivities ? (data.invalidCheckinCount || 0) : '',
-            icon: '📈',
-            bg: '#fde68a',
-            color: '#b45309'
+            icon: `${STAT_ICON_BASE}alert-gold.png`
           },
           {
             label: '获得评价数',
             value: hasCreatedActivities ? (data.totalReviews || 0) : '',
-            icon: '⭐',
-            bg: '#ede9fe',
-            color: '#6d28d9'
+            icon: `${STAT_ICON_BASE}star-clay.png`
           }
         ];
 
@@ -152,9 +138,14 @@ Page({
           console.warn('加载创建活动权限失败:', accessErr);
         }
 
+        if (requestId !== this._statisticsRequestId) return;
+
         this.setData({
           joinedStats,
           createdStats,
+          currentRange: period,
+          ranges: this.data.ranges.map(item => ({ ...item, active: item.key === period })),
+          loadError: false,
           canCreateActivity,
           canViewCreatedDetail: hasCreatedActivities || canCreateActivity,
           loading: false
@@ -163,8 +154,9 @@ Page({
         throw new Error('数据格式错误');
       }
     } catch (error) {
+      if (requestId !== this._statisticsRequestId) return;
       console.error('加载统计数据失败:', error);
-      this.setData({ loading: false });
+      this.setData({ loading: false, loadError: true });
 
       wx.showToast({
         title: '加载统计数据失败',
@@ -176,7 +168,6 @@ Page({
 
   /**
    * 时间筛选器点击事件
-   * 注意：后端暂不支持时间范围筛选，此功能待后续实现
    */
   onRangeTap(e) {
     // 游客模式下不允许操作
@@ -186,25 +177,12 @@ Page({
     }
 
     const key = e.currentTarget.dataset.key;
-    const updated = this.data.ranges.map(item => ({
-      ...item,
-      active: item.key === key
-    }));
+    if (key === this.data.currentRange && !this.data.loadError) return;
+    this.loadStatistics(key);
+  },
 
-    this.setData({
-      ranges: updated,
-      currentRange: key
-    });
-
-    // 暂时提示功能待支持
-    wx.showToast({
-      title: '时间筛选功能待后端支持',
-      icon: 'none',
-      duration: 2000
-    });
-
-    // 注释：等后端支持时间筛选后，取消下面的注释并移除上面的提示
-    // this.loadStatistics();
+  retryStatistics() {
+    if (!this.data.loading) this.loadStatistics(this.data.currentRange);
   },
 
   /**

@@ -1373,12 +1373,20 @@ const statisticsAPI = {
   }),
 
   // 获取我的统计
-  getMyStatistics: (options = {}) => request('/api/statistics/my', {
-    method: 'GET',
-    useCache: true,
-    cacheMaxAge: 2 * 60 * 1000,  // 缓存2分钟
-    ...options
-  })
+  getMyStatistics: (period = 'all', options = {}) => {
+    // Keep the legacy getMyStatistics(options) form used by the profile page.
+    if (period && typeof period === 'object') {
+      options = period;
+      period = 'all';
+    }
+    return request('/api/statistics/my', {
+      method: 'GET',
+      useCache: true,
+      cacheMaxAge: 2 * 60 * 1000,  // 缓存2分钟
+      data: { period },
+      ...options
+    });
+  }
 };
 
 // 评价API

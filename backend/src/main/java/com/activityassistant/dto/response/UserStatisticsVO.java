@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 /**
  * 用户统计视图对象
  *
@@ -26,6 +28,17 @@ public class UserStatisticsVO {
      * 用户昵称
      */
     private String nickname;
+
+    /** Selected statistics period. */
+    private String period;
+
+    /** Inclusive period boundary in Asia/Shanghai; null for all-time. */
+    private LocalDateTime periodStart;
+
+    /** Exclusive period boundary in Asia/Shanghai; null for all-time. */
+    private LocalDateTime periodEnd;
+
+    private String timeZone;
 
     /**
      * 创建的活动数
