@@ -168,7 +168,7 @@ public interface ActivityRepository extends JpaRepository<Activity, String>, Jpa
     Page<Activity> findManagedActivities(@Param("userId") String userId, Pageable pageable);
 
     /**
-     * Export activities created or managed by current user within optional created time range.
+     * Export activities created or managed by current user within optional activity start time range.
      */
     @Query(
             value = """
@@ -179,9 +179,9 @@ public interface ActivityRepository extends JpaRepository<Activity, String>, Jpa
                         a.organizer_id = :userId
                         OR (a.administrators IS NOT NULL AND JSON_CONTAINS(a.administrators, JSON_QUOTE(:userId)))
                       )
-                      AND (:startTime IS NULL OR a.created_at >= :startTime)
-                      AND (:endTime IS NULL OR a.created_at < :endTime)
-                    ORDER BY a.created_at DESC, a.id ASC
+                      AND (:startTime IS NULL OR a.start_time >= :startTime)
+                      AND (:endTime IS NULL OR a.start_time < :endTime)
+                    ORDER BY a.start_time ASC, a.id ASC
                     """,
             nativeQuery = true
     )

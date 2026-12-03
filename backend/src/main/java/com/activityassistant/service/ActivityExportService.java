@@ -16,9 +16,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
@@ -27,6 +30,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -45,7 +49,12 @@ import java.util.stream.Collectors;
 public class ActivityExportService {
 
     private static final DateTimeFormatter FILE_DATE_FORMATTER = DateTimeFormatter.BASIC_ISO_DATE;
-    private static final String[] HEADERS = {
+    private static final DateTimeFormatter TITLE_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy.MM.dd");
+    private static final DateTimeFormatter ACTIVITY_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy年MM月dd日");
+    private static final String[] SUMMARY_HEADERS = {
+            "序号", "活动日期", "参与人数", "参加人员（部门-姓名-场地）"
+    };
+    private static final String[] DETAIL_HEADERS = {
             "活动序号", "活动标题", "报名序号", "报名分组", "所属部门-姓名", "报名状态", "打卡状态"
     };
 
@@ -60,7 +69,7 @@ public class ActivityExportService {
                 .collect(Collectors.groupingBy(Registration::getActivityId));
         Map<String, User> userById = loadUsers(exportData.registrations());
 
-        byte[] content = buildWorkbook(exportData.activities(), registrationsByActivityId, userById);
+        byte[] content = buildSummaryWorkbook(exportData.activities(), registrationsByActivityId, userById, startDate, endDate);
         return new ExportFile(buildFilename(startDate, endDate), content);
     }
 
@@ -84,7 +93,7 @@ public class ActivityExportService {
         List<String> activityIds = activities.stream().map(Activity::getId).collect(Collectors.toList());
         List<Registration> registrations = activityIds.isEmpty()
                 ? Collections.emptyList()
-                : registrationRepository.findExportRegistrationsByActivityIds(activityIds);
+                : registrationRepository.findApprovedExportRegistrationsByActivityIds(activityIds);
         return new ExportData(activities, registrations);
     }
 
@@ -100,13 +109,84 @@ public class ActivityExportService {
                 .collect(Collectors.toMap(User::getId, user -> user));
     }
 
-    private byte[] buildWorkbook(List<Activity> activities,
-                                 Map<String, List<Registration>> registrationsByActivityId,
-                                 Map<String, User> userById) {
+    private byte[] buildSummaryWorkbook(List<Activity> activities,
+                                        Map<String, List<Registration>> registrationsByActivityId,
+                                        Map<String, User> userById,
+                                        LocalDate startDate,
+                                        LocalDate endDate) {
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("活动明细记录表");
+            CellStyle titleStyle = createTitleStyle(workbook);
+            CellStyle headerStyle = createHeaderStyle(workbook);
+            CellStyle wrapStyle = createWrapStyle(workbook);
+
+            Row titleRow = sheet.createRow(0);
+            Cell titleCell = titleRow.createCell(0);
+            titleCell.setCellValue("活动明细记录（" + buildTitleRangeText(startDate, endDate) + "）");
+            titleCell.setCellStyle(titleStyle);
+            sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, SUMMARY_HEADERS.length - 1));
+
+            writeSummaryHeader(sheet, headerStyle);
+
+            int rowIndex = 2;
+            int activityIndex = 1;
+            for (Activity activity : activities) {
+                Map<String, String> groupNameById = parseGroupNames(activity.getGroups());
+                List<Registration> registrations = registrationsByActivityId.getOrDefault(activity.getId(), Collections.emptyList());
+                List<String> participants = new ArrayList<>();
+
+                int participantIndex = 1;
+                for (Registration registration : registrations) {
+                    User user = userById.get(registration.getUserId());
+                    Map<String, String> customData = parseCustomData(registration.getCustomData());
+                    String participant = buildParticipantLine(
+                            participantIndex++,
+                            customData,
+                            registration,
+                            user,
+                            resolveGroupName(groupNameById, registration.getGroupId())
+                    );
+                    if (!isBlank(participant)) {
+                        participants.add(participant);
+                    }
+                }
+
+                Row row = sheet.createRow(rowIndex++);
+                writeCell(row, 0, activityIndex++);
+                writeCell(row, 1, formatActivityDate(activity));
+                writeCell(row, 2, participants.size());
+                Cell participantCell = row.createCell(3);
+                String participantText = String.join("\n", participants);
+                participantCell.setCellValue(participantText);
+                participantCell.setCellStyle(wrapStyle);
+
+                int lineCount = countTextLines(participantText);
+                if (lineCount > 0) {
+                    row.setHeightInPoints(calculateParticipantRowHeight(sheet, lineCount));
+                }
+            }
+
+            sheet.createFreezePane(0, 2);
+            sheet.setColumnWidth(0, 2400);
+            sheet.setColumnWidth(1, 5200);
+            sheet.setColumnWidth(2, 3200);
+            sheet.setColumnWidth(3, 24000);
+
+            workbook.write(outputStream);
+            return outputStream.toByteArray();
+        } catch (IOException e) {
+            log.error("生成活动汇总导出文件失败", e);
+            throw new BusinessException(500, "生成导出文件失败");
+        }
+    }
+
+    private byte[] buildDetailWorkbook(List<Activity> activities,
+                                       Map<String, List<Registration>> registrationsByActivityId,
+                                       Map<String, User> userById) {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("活动报名明细");
             CellStyle headerStyle = createHeaderStyle(workbook);
-            writeHeader(sheet, headerStyle);
+            writeDetailHeader(sheet, headerStyle);
 
             int rowIndex = 1;
             int activityIndex = 1;
@@ -139,7 +219,7 @@ public class ActivityExportService {
                 activityIndex++;
             }
 
-            for (int i = 0; i < HEADERS.length; i++) {
+            for (int i = 0; i < DETAIL_HEADERS.length; i++) {
                 sheet.autoSizeColumn(i);
                 int width = Math.min(Math.max(sheet.getColumnWidth(i) + 1024, 3200), 12000);
                 sheet.setColumnWidth(i, width);
@@ -159,14 +239,42 @@ public class ActivityExportService {
         font.setBold(true);
         CellStyle style = workbook.createCellStyle();
         style.setFont(font);
+        style.setAlignment(HorizontalAlignment.CENTER);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
         return style;
     }
 
-    private void writeHeader(Sheet sheet, CellStyle headerStyle) {
-        Row header = sheet.createRow(0);
-        for (int i = 0; i < HEADERS.length; i++) {
+    private CellStyle createTitleStyle(Workbook workbook) {
+        Font font = workbook.createFont();
+        font.setBold(true);
+        CellStyle style = workbook.createCellStyle();
+        style.setFont(font);
+        style.setAlignment(HorizontalAlignment.CENTER);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        return style;
+    }
+
+    private CellStyle createWrapStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        style.setWrapText(true);
+        style.setVerticalAlignment(VerticalAlignment.TOP);
+        return style;
+    }
+
+    private void writeSummaryHeader(Sheet sheet, CellStyle headerStyle) {
+        Row header = sheet.createRow(1);
+        for (int i = 0; i < SUMMARY_HEADERS.length; i++) {
             Cell cell = header.createCell(i);
-            cell.setCellValue(HEADERS[i]);
+            cell.setCellValue(SUMMARY_HEADERS[i]);
+            cell.setCellStyle(headerStyle);
+        }
+    }
+
+    private void writeDetailHeader(Sheet sheet, CellStyle headerStyle) {
+        Row header = sheet.createRow(0);
+        for (int i = 0; i < DETAIL_HEADERS.length; i++) {
+            Cell cell = header.createCell(i);
+            cell.setCellValue(DETAIL_HEADERS[i]);
             cell.setCellStyle(headerStyle);
         }
     }
@@ -248,6 +356,55 @@ public class ActivityExportService {
         return department + "-" + name;
     }
 
+    private String buildParticipantLine(int index,
+                                        Map<String, String> customData,
+                                        Registration registration,
+                                        User user,
+                                        String groupName) {
+        String department = firstNonBlank(customData.get("custom_2"), customData.get("所属部门"));
+        String name = firstNonBlank(customData.get("custom_1"), customData.get("真实姓名"), registration.getName(), user == null ? null : user.getNickname());
+        String participant = joinNonBlank("-", department, name, groupName);
+        if (isBlank(participant)) {
+            return "";
+        }
+        return index + ". " + participant;
+    }
+
+    private String formatActivityDate(Activity activity) {
+        if (activity == null || activity.getStartTime() == null) {
+            return "";
+        }
+        return ACTIVITY_DATE_FORMATTER.format(activity.getStartTime().toLocalDate());
+    }
+
+    private String joinNonBlank(String delimiter, String... values) {
+        return java.util.Arrays.stream(values)
+                .filter(value -> !isBlank(value))
+                .map(String::trim)
+                .collect(Collectors.joining(delimiter));
+    }
+
+    private int countTextLines(String text) {
+        if (isBlank(text)) {
+            return 0;
+        }
+        return text.split("\\R", -1).length;
+    }
+
+    private float calculateParticipantRowHeight(Sheet sheet, int lineCount) {
+        float defaultHeight = sheet.getDefaultRowHeightInPoints();
+        if (lineCount <= 1) {
+            return defaultHeight;
+        }
+        if (lineCount <= 5) {
+            return Math.max(defaultHeight, lineCount * 15.0f + 2.0f);
+        }
+        if (lineCount <= 15) {
+            return Math.max(defaultHeight, lineCount * 14.2f + 3.0f);
+        }
+        return Math.min(409.0f, Math.max(defaultHeight, lineCount * 13.8f + 6.0f));
+    }
+
     private String formatRegistrationStatus(String status) {
         if (status == null) {
             return "";
@@ -281,18 +438,27 @@ public class ActivityExportService {
 
     private String buildFilename(LocalDate startDate, LocalDate endDate) {
         if (startDate == null && endDate == null) {
-            return "活动报名导出_全部.xlsx";
+            return "activity_summary_all.xlsx";
         }
-        String start = startDate == null ? "开始" : FILE_DATE_FORMATTER.format(startDate);
-        String end = endDate == null ? "至今" : FILE_DATE_FORMATTER.format(endDate);
-        return "活动报名导出_" + start + "_" + end + ".xlsx";
+        String start = startDate == null ? "start" : FILE_DATE_FORMATTER.format(startDate);
+        String end = endDate == null ? "now" : FILE_DATE_FORMATTER.format(endDate);
+        return "activity_summary_" + start + "_" + end + ".xlsx";
+    }
+
+    private String buildTitleRangeText(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null && endDate == null) {
+            return "全部活动";
+        }
+        String start = startDate == null ? "开始" : TITLE_DATE_FORMATTER.format(startDate);
+        String end = endDate == null ? "至今" : TITLE_DATE_FORMATTER.format(endDate);
+        return start + "-" + end;
     }
 
     private String buildRangeText(LocalDate startDate, LocalDate endDate) {
         if (startDate == null && endDate == null) {
             return "全部活动";
         }
-        String start = startDate == null ? "最早活动创建日期" : startDate.toString();
+        String start = startDate == null ? "最早活动开始日期" : startDate.toString();
         String end = endDate == null ? "当前日期" : endDate.toString();
         return start + " 至 " + end;
     }
