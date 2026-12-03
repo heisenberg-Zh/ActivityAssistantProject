@@ -34,6 +34,18 @@
       {
         "type": "folder",
         "value": "backend"
+      },
+      {
+        "type": "folder",
+        "value": "images/ui-icons-extracted"
+      },
+      {
+        "type": "folder",
+        "value": "images/ui-icons"
+      },
+      {
+        "type": "folder",
+        "value": "ui-html"
       }
     ],
     "include": []

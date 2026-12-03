@@ -31,9 +31,11 @@
 }
 
 .search-icon {
-  font-size: 24rpx;
-  color: #6b7280;
+  width: 28rpx;
+  height: 28rpx;
   margin-right: 12rpx;
+  flex: 0 0 28rpx;
+  display: block;
 }
 
 .search-input {
@@ -159,9 +161,18 @@
   flex-shrink: 0;
 }
 
-.activity-type-logo__icon {
-  font-size: 26rpx;
-  line-height: 1;
+.activity-type-logo__image {
+  width: 28rpx;
+  height: 28rpx;
+  display: block;
+}
+
+.activity-card__meta-icon {
+  width: 26rpx;
+  height: 26rpx;
+  margin-right: 8rpx;
+  flex: 0 0 26rpx;
+  display: block;
 }
 
 .activity-unread-dot {

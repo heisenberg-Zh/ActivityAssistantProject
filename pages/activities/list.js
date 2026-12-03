@@ -53,13 +53,13 @@ const parseActivityStartTimeMs = (startTime) => {
 const getTypeVisual = (type) => {
   const t = String(type || '').trim();
   const map = {
-    '聚会': { icon: '🎉', bg: '#fef3c7' },
-    '培训': { icon: '📚', bg: '#dbeafe' },
-    '户外': { icon: '⛰️', bg: '#dcfce7' },
-    '运动': { icon: '🏃', bg: '#fee2e2' },
-    '其他': { icon: '✨', bg: '#f3f4f6' }
+    '聚会': { icon: '/images/ui-icons-mini/refresh-v2/confetti-orange.png', bg: '#fff0e5' },
+    '培训': { icon: '/images/ui-icons-mini/refresh-v2/book-blue.png', bg: '#e8f2ff' },
+    '户外': { icon: '/images/ui-icons-mini/refresh-v2/mountain-green.png', bg: '#e7f6ed' },
+    '运动': { icon: '/images/ui-icons-mini/refresh-v2/ball-clay.png', bg: '#f5eae3' },
+    '其他': { icon: '/images/ui-icons-mini/refresh-v2/sparkles-gray.png', bg: '#edf2ef' }
   };
-  return map[t] || { icon: '✨', bg: '#f3f4f6' };
+  return map[t] || map['其他'];
 };
 
 Page({

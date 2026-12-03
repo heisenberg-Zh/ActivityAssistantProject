@@ -7,15 +7,15 @@ const app = getApp();
 // 统一菜单列表（按需求顺序排列）
 // 注意：消息中心的badge数量会在页面加载时动态更新
 const baseMenuLinks = [
-  { key: 'my-activities', label: '我的活动', icon: '📋', bg: '#93c5fd', color: '#1e3a8a' },
-  { key: 'messages', label: '消息中心', icon: '📬', bg: '#fca5a5', color: '#7f1d1d', badge: '' },
-  { key: 'favorites', label: '我的收藏', icon: '⭐', bg: '#c4b5fd', color: '#4c1d95' },
-  { key: 'data-export', label: '数据导出', icon: '📤', bg: '#99f6e4', color: '#134e4a' },
-  { key: 'feedback', label: '帮助与反馈', icon: '💬', bg: '#fcd34d', color: '#78350f' },
-  { key: 'privacy', label: '隐私政策', icon: '🔒', bg: '#d8b4fe', color: '#581c87' },
+  { key: 'my-activities', label: '我的活动', icon: '/images/ui-icons-mini/refresh-v2/activity-list-blue.png', bg: '#e8f2ff', color: '#3284e8', iconWidth: 36, iconHeight: 36 },
+  { key: 'messages', label: '消息中心', icon: '/images/ui-icons-mini/refresh-v2/messages-orange.png', bg: '#fff0e5', color: '#ef6c2f', badge: '', iconWidth: 40, iconHeight: 32 },
+  { key: 'favorites', label: '我的收藏', icon: '/images/ui-icons-mini/refresh-v2/star-gold.png', bg: '#fff4d8', color: '#bd8218', iconWidth: 36, iconHeight: 36 },
+  { key: 'data-export', label: '数据导出', icon: '/images/ui-icons-mini/refresh-v2/export-green.png', bg: '#e7f6ed', color: '#4aab78', iconWidth: 36, iconHeight: 36 },
+  { key: 'feedback', label: '帮助与反馈', icon: '/images/ui-icons-mini/refresh-v2/help-chat-clay.png', bg: '#f5eae3', color: '#9a6245', iconWidth: 32, iconHeight: 32 },
+  { key: 'privacy', label: '隐私政策', icon: '/images/ui-icons-mini/refresh-v2/shield-check-green.png', bg: '#e7f6ed', color: '#4aab78', iconWidth: 36, iconHeight: 36 },
 ];
 
-const systemAdminMenuItem = { key: 'system-admin', label: '系统管理', icon: '🛡️', bg: '#c7d2fe', color: '#312e81' };
+const systemAdminMenuItem = { key: 'system-admin', label: '系统管理', icon: '/images/ui-icons-mini/refresh-v2/sliders-gray.png', bg: '#edf2ef', color: '#687873', iconWidth: 36, iconHeight: 36 };
 
 const buildMenuLinks = (isSystemAdmin) => {
   const links = baseMenuLinks.map(item => ({ ...item }));
@@ -42,9 +42,9 @@ Page({
     },
     avatarReady: false,
     stats: [
-      { label: '创建活动', value: 0, icon: '🎉', bg: '#93c5fd', color: '#1e3a8a' },
-      { label: '参与活动', value: 0, icon: '📅', bg: '#86efac', color: '#14532d' },
-      { label: '签到率', value: '0%', icon: '✅', bg: '#fca5a5', color: '#7f1d1d' }
+      { label: '创建活动', value: 0, icon: '/images/ui-icons-mini/refresh-v2/flag-orange.png' },
+      { label: '参与活动', value: 0, icon: '/images/ui-icons-mini/refresh-v2/calendar-green.png' },
+      { label: '签到率', value: '0%', icon: '/images/ui-icons-mini/refresh-v2/check-blue.png' }
     ],
     isSystemAdmin: false,
     menuLinks: buildMenuLinks(false),
@@ -172,9 +172,9 @@ Page({
           },
           avatarReady: false,
           stats: [
-            { label: '创建活动', value: '-', icon: '🎉', bg: '#93c5fd', color: '#1e3a8a' },
-            { label: '参与活动', value: '-', icon: '📅', bg: '#86efac', color: '#14532d' },
-            { label: '签到率', value: '-', icon: '✅', bg: '#fca5a5', color: '#7f1d1d' }
+            { label: '创建活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/flag-orange.png' },
+            { label: '参与活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/calendar-green.png' },
+            { label: '签到率', value: '-', icon: '/images/ui-icons-mini/refresh-v2/check-blue.png' }
           ],
           isSystemAdmin: false,
           menuLinks: buildMenuLinks(false),
@@ -269,23 +269,17 @@ Page({
               {
                 label: '创建活动',
                 value: statsData.createdActivities || 0,
-                icon: '🎉',
-                bg: '#93c5fd',
-                color: '#1e3a8a'
+                icon: '/images/ui-icons-mini/refresh-v2/flag-orange.png'
               },
               {
                 label: '参与活动',
                 value: statsData.participatedActivities || 0,
-                icon: '📅',
-                bg: '#86efac',
-                color: '#14532d'
+                icon: '/images/ui-icons-mini/refresh-v2/calendar-green.png'
               },
               {
                 label: '签到率',
                 value: checkinRateValue,
-                icon: '✅',
-                bg: '#fca5a5',
-                color: '#7f1d1d'
+                icon: '/images/ui-icons-mini/refresh-v2/check-blue.png'
               }
             ]
           });
@@ -336,9 +330,9 @@ Page({
           },
           avatarReady: false,
           stats: [
-            { label: '创建活动', value: '-', icon: '🎉', bg: '#93c5fd', color: '#1e3a8a' },
-            { label: '参与活动', value: '-', icon: '📅', bg: '#86efac', color: '#14532d' },
-            { label: '签到率', value: '-', icon: '✅', bg: '#fca5a5', color: '#7f1d1d' }
+            { label: '创建活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/flag-orange.png' },
+            { label: '参与活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/calendar-green.png' },
+            { label: '签到率', value: '-', icon: '/images/ui-icons-mini/refresh-v2/check-blue.png' }
           ]
         });
 
@@ -366,9 +360,9 @@ Page({
           },
           avatarReady: false,
           stats: [
-            { label: '创建活动', value: '-', icon: '🎉', bg: '#93c5fd', color: '#1e3a8a' },
-            { label: '参与活动', value: '-', icon: '📅', bg: '#86efac', color: '#14532d' },
-            { label: '签到率', value: '-', icon: '✅', bg: '#fca5a5', color: '#7f1d1d' }
+            { label: '创建活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/flag-orange.png' },
+            { label: '参与活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/calendar-green.png' },
+            { label: '签到率', value: '-', icon: '/images/ui-icons-mini/refresh-v2/check-blue.png' }
           ]
         });
       }
@@ -404,9 +398,9 @@ Page({
         },
         avatarReady: false,
         stats: [
-          { label: '创建活动', value: 12, icon: '🎉', bg: '#93c5fd', color: '#1e3a8a' },
-          { label: '参与活动', value: 25, icon: '📅', bg: '#86efac', color: '#14532d' },
-          { label: '签到率', value: '95%', icon: '✅', bg: '#fca5a5', color: '#7f1d1d' }
+          { label: '创建活动', value: 12, icon: '/images/ui-icons-mini/refresh-v2/flag-orange.png' },
+          { label: '参与活动', value: 25, icon: '/images/ui-icons-mini/refresh-v2/calendar-green.png' },
+          { label: '签到率', value: '95%', icon: '/images/ui-icons-mini/refresh-v2/check-blue.png' }
         ],
         isSystemAdmin: false,
         menuLinks: buildMenuLinks(false),
@@ -700,9 +694,9 @@ Page({
               },
               avatarReady: false,
               stats: [
-                { label: '创建活动', value: '-', icon: '🎉', bg: '#93c5fd', color: '#1e3a8a' },
-                { label: '参与活动', value: '-', icon: '📅', bg: '#86efac', color: '#14532d' },
-                { label: '签到率', value: '-', icon: '✅', bg: '#fca5a5', color: '#7f1d1d' }
+                { label: '创建活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/flag-orange.png' },
+                { label: '参与活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/calendar-green.png' },
+                { label: '签到率', value: '-', icon: '/images/ui-icons-mini/refresh-v2/check-blue.png' }
               ],
               loading: false
             });

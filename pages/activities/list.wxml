@@ -3,7 +3,7 @@
   <view class="header-section" wx:if="{{!needsLogin}}">
     <view class="search-section">
       <view class="search-box">
-        <text class="search-icon">搜</text>
+        <image class="search-icon" src="/images/ui-icons-mini/refresh-v2/search-gray.png" mode="aspectFit" />
         <input class="search-input" placeholder="搜索活动名称或地点" bindinput="onSearchInput" value="{{keyword}}" />
       </view>
     </view>
@@ -54,8 +54,8 @@
         <view class="card shadow-card activity-card">
           <view class="row-between activity-card__header">
             <view class="row gap-12 activity-card__header-left">
-              <view class="activity-type-logo" style="background: {{item.typeIconBg}};">
-                <text class="activity-type-logo__icon">{{item.typeIcon}}</text>
+              <view class="activity-type-logo" style="background-color: {{item.typeIconBg}};">
+                <image class="activity-type-logo__image" src="{{item.typeIcon}}" mode="aspectFit" />
               </view>
               <view class="badge {{item.statusBadgeClass}}">{{item.status}}</view>
               <view wx:if="{{item.relationTag}}" class="badge badge--dark">{{item.relationTag}}</view>
@@ -70,13 +70,14 @@
             <view class="activity-card__title ellipsis-1 mb-8">{{item.title}}</view>
             <view class="activity-card__desc ellipsis-1 mb-12">{{item.desc ? item.desc : '暂无简介'}}</view>
             <view class="row text-sm text-gray-500 mb-8 activity-card__meta-row">
+              <image class="activity-card__meta-icon" src="/images/ui-icons-mini/refresh-v2/calendar-gray.png" mode="aspectFit" />
               <text>时间：{{item.timeRange ? item.timeRange : '时间待定'}}</text>
             </view>
             <view class="row text-sm text-gray-500 mb-12 activity-card__meta-row">
               <text>地点：{{item.place ? item.place : '地点待定'}}</text>
             </view>
             <view class="row-between mb-12">
-              <text class="text-sm text-gray-600">已报 {{item.joined}} / {{item.total}}</text>
+              <view class="row gap-8 items-center"><image class="activity-card__meta-icon" src="/images/ui-icons-mini/refresh-v2/users-gray.png" mode="aspectFit" /><text class="text-sm text-gray-600">已报 {{item.joined}} / {{item.total}}</text></view>
               <view class="row gap-12">
                 <view
                   wx:if="{{item.showRegisterButton}}"

@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f7f5">
+  <title>活动助手 · 图标视觉提案</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #20313a;
+      --muted: #7b8989;
+      --line: #e6ece8;
+      --canvas: #f4f7f5;
+      --paper: #fff;
+      --well: #f5f8f6;
+      --orange: #ef6c2f;
+      --orange-soft: #fff0e5;
+      --blue: #3284e8;
+      --blue-soft: #e8f2ff;
+      --green: #4aab78;
+      --green-soft: #e7f6ed;
+      --gold: #bd8218;
+      --gold-soft: #fff4d8;
+      --clay: #9a6245;
+      --clay-soft: #f5eae3;
+      --gray: #687873;
+      --gray-soft: #edf2ef;
+      --shadow: 0 18px 52px rgba(30, 57, 45, .075), 0 2px 8px rgba(30, 57, 45, .035);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
+    .page { width: min(1392px, 100%); margin: 0 auto; padding: 48px 34px 72px; }
+    .intro { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: end; margin-bottom: 32px; }
+    .eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; color: var(--orange); font-size: 11px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+    .eyebrow::before { content: ""; width: 22px; height: 2px; border-radius: 2px; background: currentColor; }
+    h1 { margin: 0; font-size: clamp(25px, 3vw, 36px); line-height: 1.18; letter-spacing: -.045em; }
+    .intro-copy { max-width: 720px; margin: 12px 0 0; color: var(--muted); font-size: 14px; line-height: 1.75; }
+    .direction { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; justify-content: end; }
+    .direction span { display: inline-flex; align-items: center; gap: 7px; min-height: 33px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.72); color: #66756f; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .direction i { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); }
+    .direction span:nth-child(2) i { background: var(--green); }
+    .direction span:nth-child(3) i { background: var(--blue); }
+    .screens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+    .board { min-width: 0; }
+    .board-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 2px 11px; }
+    .board-heading h2 { margin: 0; font-size: 15px; font-weight: 750; letter-spacing: -.02em; }
+    .board-heading span { color: #9aa6a1; font-size: 10px; font-weight: 600; letter-spacing: .06em; }
+    .device { position: relative; overflow: hidden; min-height: 755px; border: 7px solid #26353b; border-radius: 29px; background: var(--canvas); box-shadow: var(--shadow); }
+    .device::before { content: ""; position: absolute; z-index: 2; top: 8px; left: 50%; width: 68px; height: 16px; transform: translateX(-50%); border-radius: 999px; background: #26353b; }
+    .statusbar { height: 33px; display: flex; align-items: center; justify-content: space-between; padding: 2px 15px 0; background: #fff; color: #6c7976; font-size: 9px; font-weight: 700; }
+    .status-right { display: flex; align-items: center; gap: 4px; }
+    .signal { width: 11px; height: 8px; border-left: 2px solid #83908c; border-right: 2px solid #83908c; border-top: 2px solid #83908c; border-radius: 2px 2px 0 0; }
+    .battery { width: 15px; height: 8px; border: 1px solid #83908c; border-radius: 2px; position: relative; }
+    .battery::after { content: ""; position: absolute; inset: 1px 3px 1px 1px; background: #83908c; border-radius: 1px; }
+    .nav { padding: 17px 17px 14px; background: #fff; border-bottom: 1px solid #edf1ee; }
+    .nav-title { font-size: 19px; font-weight: 800; letter-spacing: -.04em; }
+    .nav-sub { margin-top: 4px; color: #94a09b; font-size: 10px; }
+    .screen-body { padding: 13px 12px 16px; }
+    .search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 11px; border-radius: 11px; background: #edf2ef; color: #9aa59f; font-size: 10px; }
+    .search svg { width: 15px; height: 15px; color: #77867f; }
+    .filter-row { display: flex; gap: 6px; overflow: hidden; margin: 11px 0 10px; white-space: nowrap; }
+    .filter { flex: 0 0 auto; padding: 7px 10px; border-radius: 999px; background: #e9efeb; color: #6f7e76; font-size: 9px; font-weight: 650; }
+    .filter.active { background: #3984dd; color: #fff; }
+    .activity-card { margin-bottom: 9px; padding: 12px 11px 11px; border: 1px solid #e7ede9; border-radius: 14px; background: #fff; box-shadow: 0 3px 10px rgba(36, 62, 49, .035); }
+    .activity-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .activity-icon { --tone: var(--orange); --wash: var(--orange-soft); }
+    .tile { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 35px; height: 35px; border-radius: 12px; background: var(--wash); color: var(--tone); }
+    .tile svg { width: 20px; height: 20px; }
+    .tile svg, .search svg, .meta-item svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    /* Keep the reference silhouette and its transparent cutouts. */
+    .tile svg.icon-party,
+    .tile svg.icon-party use { fill: currentColor; stroke: none; }
+    .tone-orange { --tone: var(--orange); --wash: var(--orange-soft); }
+    .tone-blue { --tone: var(--blue); --wash: var(--blue-soft); }
+    .tone-green { --tone: var(--green); --wash: var(--green-soft); }
+    .tone-gold { --tone: var(--gold); --wash: var(--gold-soft); }
+    .tone-clay { --tone: var(--clay); --wash: var(--clay-soft); }
+    .tone-gray { --tone: var(--gray); --wash: var(--gray-soft); }
+    .tiny-badge { display: inline-flex; align-items: center; padding: 4px 7px; border-radius: 6px; background: #eaf5ed; color: #49845f; font-size: 8px; font-weight: 700; white-space: nowrap; }
+    .type-label { margin-left: auto; color: #8b9891; font-size: 9px; white-space: nowrap; }
+    .activity-title { overflow: hidden; margin: 9px 0 7px; color: #28363b; font-size: 12px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+    .activity-meta { display: flex; flex-wrap: wrap; gap: 8px 12px; color: #829089; font-size: 9px; }
+    .meta-item { display: inline-flex; align-items: center; gap: 4px; }
+    .meta-item svg { width: 12px; height: 12px; color: #94a19a; }
+    .icon-key { margin-top: 12px; padding: 12px; border: 1px solid #e7ede9; border-radius: 13px; background: rgba(255,255,255,.76); }
+    .key-title { margin: 0 0 9px; color: #6d7c74; font-size: 9px; font-weight: 750; }
+    .key-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px 4px; }
+    .key-item { display: flex; flex-direction: column; align-items: center; gap: 5px; color: #7b8982; font-size: 8px; text-align: center; }
+    .key-item .tile { width: 30px; height: 30px; border-radius: 10px; }
+    .key-item .tile svg { width: 17px; height: 17px; }
+    .range { display: flex; gap: 6px; margin-bottom: 12px; }
+    .range span { padding: 7px 10px; border-radius: 999px; background: #e9efeb; color: #728078; font-size: 9px; font-weight: 650; }
+    .range .selected { background: #3984dd; color: white; }
+    .section-card { margin-bottom: 10px; padding: 12px; border: 1px solid #e6ece8; border-radius: 15px; background: #fff; box-shadow: 0 3px 10px rgba(36,62,49,.03); }
+    .section-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: #23343c; font-size: 12px; font-weight: 800; }
+    .section-title .tile { width: 30px; height: 30px; border-radius: 10px; }
+    .section-title .tile svg { width: 17px; height: 17px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
+    .stat { min-height: 101px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 9px 5px 8px; border-radius: 12px; background: var(--well); text-align: center; }
+    .stat .tile { width: 34px; height: 34px; border-radius: 12px; margin-bottom: 5px; }
+    .stat .tile svg { width: 19px; height: 19px; }
+    .number { color: #23343c; font-size: 19px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1; }
+    .label { margin-top: 4px; color: #87948d; font-size: 8px; line-height: 1.35; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 9px; }
+    .action { min-height: 35px; display: grid; place-items: center; border: 1px solid #e3eae5; border-radius: 10px; background: #fff; color: #5e7067; font-size: 9px; font-weight: 700; }
+    .action.primary { border-color: #3984dd; background: #3984dd; color: white; }
+    .guest-panel { padding: 17px 14px 14px; border: 1px solid #e6ece8; border-radius: 16px; background: #fff; text-align: center; }
+    .guest-mark { width: 58px; height: 58px; display: grid; place-items: center; margin: 0 auto 9px; border-radius: 19px; background: var(--orange-soft); color: var(--orange); }
+    .guest-mark svg { width: 31px; height: 31px; }
+    .guest-panel h3 { margin: 0; color: #263840; font-size: 15px; }
+    .guest-panel p { margin: 5px 0 12px; color: #8c9992; font-size: 9px; }
+    .guest-feature { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 9px; border-radius: 9px; background: #f5f8f6; color: #718078; font-size: 9px; text-align: left; }
+    .guest-feature .tile { width: 25px; height: 25px; border-radius: 8px; }
+    .guest-feature .tile svg { width: 15px; height: 15px; }
+    .login { width: 100%; height: 35px; margin-top: 10px; border: 0; border-radius: 10px; background: #3984dd; color: #fff; font: inherit; font-size: 9px; font-weight: 750; }
+    .profile-head { display: flex; align-items: center; gap: 11px; margin-bottom: 11px; padding: 13px; border: 1px solid #e6ece8; border-radius: 15px; background: #fff; }
+    .avatar-placeholder { width: 47px; height: 47px; display: grid; place-items: center; border-radius: 16px; background: #f5e8dc; color: #a8663d; font-size: 17px; font-weight: 800; }
+    .profile-name { color: #283940; font-size: 12px; font-weight: 800; }
+    .profile-role { margin-top: 4px; color: #89968f; font-size: 9px; }
+    .profile-data { padding: 13px; border: 1px solid #e6ece8; border-radius: 15px; background: #fff; }
+    .profile-data-title { margin-bottom: 10px; color: #293940; font-size: 12px; font-weight: 800; }
+    .profile-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+    .profile-stat { min-height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 3px; border-radius: 11px; background: var(--well); text-align: center; }
+    .profile-stat .tile { width: 33px; height: 33px; border-radius: 11px; margin-bottom: 5px; }
+    .profile-stat .tile svg { width: 18px; height: 18px; }
+    .profile-stat .number { font-size: 17px; }
+    .profile-stat .label { font-size: 8px; }
+    .profile-menu { margin-top: 10px; padding: 3px 13px; border: 1px solid #e6ece8; border-radius: 14px; background: #fff; }
+    .menu-row { display: flex; align-items: center; gap: 9px; min-height: 41px; border-bottom: 1px solid #edf1ee; color: #68776f; font-size: 10px; }
+    .menu-row:last-child { border: 0; }
+    .menu-glyph { --tone: var(--blue); --wash: var(--blue-soft); flex: 0 0 auto; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--wash); color: var(--tone); }
+    .menu-glyph svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    /* Preserve the reference paths and transparent cutouts for these filled icons. */
+    .tile svg.icon-message, .tile svg.icon-message use,
+    .tile svg.icon-feedback, .tile svg.icon-feedback use,
+    .menu-glyph svg.icon-message, .menu-glyph svg.icon-message use,
+    .menu-glyph svg.icon-feedback, .menu-glyph svg.icon-feedback use { fill: currentColor; stroke: none; }
+    .menu-glyph svg.icon-message { width: 20px; height: 16px; }
+    .menu-glyph svg.icon-feedback { width: 16px; height: 16px; }
+    .catalog-cell .tile svg.icon-message { width: 22px; height: 18px; }
+    .catalog-cell .tile svg.icon-feedback { width: 18px; height: 18px; }
+    .menu-glyph.tone-blue { --tone: var(--blue); --wash: var(--blue-soft); }
+    .menu-glyph.tone-orange { --tone: var(--orange); --wash: var(--orange-soft); }
+    .menu-glyph.tone-gold { --tone: var(--gold); --wash: var(--gold-soft); }
+    .menu-glyph.tone-green { --tone: var(--green); --wash: var(--green-soft); }
+    .menu-glyph.tone-clay { --tone: var(--clay); --wash: var(--clay-soft); }
+    .menu-glyph.tone-gray { --tone: var(--gray); --wash: var(--gray-soft); }
+    .menu-row-label { flex: 1; min-width: 0; }
+    .menu-badge { min-width: 18px; padding: 2px 6px; border-radius: 999px; background: #fff0ed; color: #c65c49; font-size: 8px; font-weight: 750; text-align: center; }
+    .menu-note { margin: 8px 2px 0; color: #97a29c; font-size: 8px; line-height: 1.5; }
+    .tabbar { position: absolute; right: 0; bottom: 0; left: 0; height: 48px; display: flex; align-items: center; justify-content: space-around; border-top: 1px solid #e7ece9; background: rgba(255,255,255,.96); color: #8a9690; font-size: 9px; }
+    .tabbar .current { color: var(--orange); font-weight: 750; }
+    .safe { height: 8px; position: absolute; right: 0; bottom: 0; left: 0; background: #fff; }
+    .catalog { margin-top: 28px; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: rgba(255,255,255,.8); box-shadow: var(--shadow); }
+    .catalog-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 16px; }
+    .catalog-head h2 { margin: 0; font-size: 17px; letter-spacing: -.03em; }
+    .catalog-head p { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .catalog-count { padding: 7px 10px; border-radius: 999px; background: var(--orange-soft); color: #ad5429; font-size: 10px; font-weight: 750; white-space: nowrap; }
+    .catalog-grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 9px; }
+    .catalog-cell { min-height: 94px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 9px 5px; border: 1px solid #e9eeeb; border-radius: 13px; background: #fff; color: #6e7d75; font-size: 9px; text-align: center; }
+    .catalog-cell .tile { width: 38px; height: 38px; border-radius: 13px; }
+    .catalog-cell .tile svg { width: 21px; height: 21px; }
+    .principles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
+    .principles span { padding: 7px 10px; border-radius: 8px; background: #f2f6f3; color: #738078; font-size: 9px; }
+    .footnote { margin: 14px 2px 0; color: #89968f; font-size: 10px; line-height: 1.7; }
+    @media (max-width: 1120px) { .screens { grid-template-columns: repeat(2,minmax(0,1fr)); } .board:last-child { grid-column: 1 / -1; } .board:last-child .device { max-width: 430px; } .catalog-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+    @media (max-width: 720px) { .page { padding: 28px 16px 42px; } .intro { grid-template-columns: 1fr; gap: 16px; } .direction { justify-content: start; } .screens { grid-template-columns: 1fr; gap: 23px; } .board:last-child { grid-column: auto; } .device { width: min(100%, 390px); min-height: 755px; margin: 0 auto; } .catalog { padding: 15px 12px; } .catalog-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; } .catalog-cell { min-height: 86px; } .catalog-head { align-items: flex-start; } .catalog-head h2 { font-size: 15px; } }
+    @media (prefers-reduced-motion: no-preference) { .tile { transition: transform .16s ease, filter .16s ease; } .catalog-cell:hover .tile { transform: translateY(-2px); filter: saturate(1.08); } }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.2 4.2"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 20v-1.6a3.4 3.4 0 0 0-3.4-3.4H6.4A3.4 3.4 0 0 0 3 18.4V20"/><circle cx="9.5" cy="7.2" r="3.2"/><path d="M17 11.1a3.2 3.2 0 0 0 0-6.2M17 15h.8a3.2 3.2 0 0 1 3.2 3.2V20"/></symbol>
+    <symbol id="i-confetti" viewBox="0 0 1024 1024"><path d="M422.2976 322.1504L709.1456 605.696a77.7472 77.7472 0 0 1 21.0944 71.0144 87.4496 87.4496 0 0 1-53.1712 63.488L183.2448 941.056c-10.0864 4.1216-20.608 6.144-30.9504 6.144-19.968 0-39.2704-7.4752-53.6064-21.632-21.76-21.504-27.904-54.3488-15.6928-83.6096l203.2128-488.0896a87.936 87.936 0 0 1 64.256-52.5312c26.4704-5.248 53.3504 2.5344 71.8336 20.8128z m381.696 400.2048l22.2208 44.4928c1.5872 3.1488 4.6336 5.376 8.192 5.888l49.6384 7.1168c8.9088 1.28 12.4672 12.0832 6.016 18.304l-35.9168 34.6368a10.6752 10.6752 0 0 0-3.1232 9.5232l8.448 48.8704a10.8288 10.8288 0 0 1-15.744 11.3152l-44.416-23.04a10.9568 10.9568 0 0 0-10.1376 0l-44.3904 23.04a10.8288 10.8288 0 0 1-15.7696-11.3152l8.4736-48.8704a10.6752 10.6752 0 0 0-3.1232-9.5232l-35.9424-34.6368a10.7008 10.7008 0 0 1 6.0416-18.304l49.6384-7.1424a10.8288 10.8288 0 0 0 8.192-5.888l22.1952-44.4672a10.9568 10.9568 0 0 1 19.5072 0zM366.4128 389.9392L174.592 850.4832l465.92-189.5424-274.1248-271.0016zM318.3104 662.016c30.3872 0 55.04 24.3456 55.04 54.3744 0 30.0544-24.6528 54.3744-55.04 54.3744-30.3616 0-55.0144-24.32-55.0144-54.3744 0-30.0288 24.6528-54.3744 55.04-54.3744z m93.5168-156.032l15.5136 31.0528a7.6544 7.6544 0 0 0 5.7088 4.096l34.688 4.992c6.2208 0.896 8.7296 8.448 4.1984 12.8l-25.088 24.1664a7.5008 7.5008 0 0 0-2.176 6.656l5.9136 34.1248a7.5776 7.5776 0 0 1-11.008 7.9104l-31.0272-16.128a7.6544 7.6544 0 0 0-7.04 0l-31.0272 16.128a7.5776 7.5776 0 0 1-11.008-7.936l5.9136-34.0992a7.5008 7.5008 0 0 0-2.176-6.656l-25.088-24.1664a7.4752 7.4752 0 0 1 4.1984-12.8l34.688-4.992a7.6544 7.6544 0 0 0 5.7088-4.096l15.488-31.0528a7.6288 7.6288 0 0 1 13.6192 0z m496.3328-93.9008l3.7376 1.0752c3.9424 1.1776 6.4 2.0736 7.04 2.3296a43.3408 43.3408 0 0 1 25.344 56.192 44.16 44.16 0 0 1-56.4992 25.1648c-7.552-2.6368-72.2688-23.0912-123.5456 38.1184-8.704 10.3936-21.248 15.744-33.92 15.744a44.032 44.032 0 0 1-28.0576-9.984 43.136 43.136 0 0 1-5.8112-61.2608c78.5152-93.6704 178.8416-76.3904 211.712-67.3792z m-135.936-292.9408c24.2944 0 44.0064 19.5072 44.0064 43.52 0 176.4352-142.3616 245.2224-148.4544 248.064-6.0928 2.816-12.5184 4.1728-18.8416 4.1728-16.4352 0-32.256-9.1648-39.7824-24.8576a43.2896 43.2896 0 0 1 20.6848-57.8304c4.608-2.2528 98.3808-49.7152 98.3808-169.5488 0-24.0128 19.6864-43.52 44.0064-43.52z m-222.208 2.688c81.0752 120.192 1.6384 224.6144-1.792 228.992a44.1088 44.1088 0 0 1-34.8672 16.9472c-9.3952 0-18.8416-2.9696-26.8544-9.0624a43.1616 43.1616 0 0 1-8.2176-60.672c4.736-6.4 43.0848-61.824-1.536-127.9488a43.1872 43.1872 0 0 1 12.2368-60.3136 44.2624 44.2624 0 0 1 61.0048 12.032zM185.1392 162.8672c30.3872 0 55.04 24.32 55.04 54.3744 0 30.0288-24.6528 54.3744-55.04 54.3744-30.3872 0-55.0144-24.32-55.0144-54.3744 0-30.0288 24.6272-54.3744 55.04-54.3744z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.2C9.6 4.5 6.4 4.2 3.5 5v13.4c2.9-.8 6.1-.5 8.5 1.2 2.4-1.7 5.6-2 8.5-1.2V5c-2.9-.8-6.1-.5-8.5 1.2Z"/><path d="M12 6.5v13M6.5 9h2M15.5 9h2M6.5 12h2M15.5 12h2"/></symbol>
+    <symbol id="i-mountain" viewBox="0 0 24 24"><path d="m3 19 6.2-11 3.1 5.2 2.1-3.4L21 19H3Z"/><path d="m7 12 2.2 2 2.1-1.5M14.5 12.5l1.3 1.1 1.2-.7"/></symbol>
+    <symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.3 4 1.6 4.1-2.5 3.3-4.3.7M17 5l-3.6 3.1 1 3.8 4 1.8M8.5 20l.9-4.1 4-1.2 3 2.8"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/><path d="M7.5 3.5v4M16.5 3.5v4M3.5 10h17"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.2 2.6 2.6 5.5-5.6"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M7 15l4-4 3 2 5-6"/><path d="M15.5 7H19v3.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M18.6 5.4l1.5-1.5"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4m0 1c4-3 7 3 14 0v10c-7 3-10-3-14 0"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m10.3 4.3-7 12.1A1.8 1.8 0 0 0 4.9 19h14.2a1.8 1.8 0 0 0 1.6-2.6l-7-12.1a1.9 1.9 0 0 0-3.4 0Z"/><path d="M12 9v4M12 16.5h.01"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M7 15l3.4-3.5 2.5 2.2 4.6-5.2"/><path d="M15.5 8.5h2.8v2.8"/></symbol>
+    <symbol id="i-activity-list" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M8 3v3M16 3v3M4 9h16M8 12.5l1.3 1.3 2.4-2.5M14 13h3M8 17h2M14 17h3"/></symbol>
+    <symbol id="i-messages" viewBox="0 0 1365 1024"><path d="M1133.3336263 62h-900C150.83333333 62 83.33333333 129.5 83.33333333 212.00029297v599.99941406C83.33333333 894.5 150.83333333 962 233.3336263 962h900c82.49941406 0 149.99941406-67.5 149.99941406-150.00029297V212.00029297C1283.33304036 129.5 1215.83304036 62 1133.3336263 62z m-900 74.99970703h900c14.99941406 0 22.5 0 29.99970703 7.50058594 0 0 0 7.49970703-7.49970703 7.49970703L735.83333333 572.00029297c-29.99970703 29.99970703-74.99970703 29.99970703-105.00029297 0L203.33304036 152s0-7.49970703-7.49970703-7.49970703c15.00029297-7.50058594 22.5-7.50058594 37.50029297-7.50058594z m-75.00058594 675V212.00029297L465.83333333 519.49970703 158.33304036 819.50029297v-7.50058594z m1050.00029297 0V827L900.83304036 519.49970703 848.33333333 572.00029297l315 315H233.3336263c-7.50058594 0-15.00029297 0-30.00058594-7.50058594L510.83333333 572.00029297l60.00029297 59.99941406c59.99941406 60.00029297 149.99941406 60.00029297 209.99970703 0l112.5-112.5L1208.33333333 212.00029297v599.99941406z"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v11M8 10l4 4 4-4M4 15.5v3A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5v-3"/></symbol>
+    <symbol id="i-help-chat" viewBox="0 0 1024 1024"><path d="M467.433739 0a44.521739 44.521739 0 0 1 5.209044 88.731826L467.433739 89.043478h-311.652174a44.521739 44.521739 0 0 0-44.210087 39.312696L111.259826 133.565217v756.869566a44.521739 44.521739 0 0 0 39.312696 44.210087L155.826087 934.956522h712.214261c22.884174-0.089043 41.71687-17.274435 44.343652-39.357218l0.311652-5.164521v-267.130435a44.521739 44.521739 0 0 1 88.731826-5.209044L1001.73913 623.304348v267.264a133.87687 133.87687 0 0 1-125.729391 133.164522L868.173913 1024h-712.347826a133.565217 133.565217 0 0 1-133.342609-125.729391L22.26087 890.434783V133.565217A133.565217 133.565217 0 0 1 147.945739 0.222609L155.781565 0h311.652174z m508.883478 61.44a59.436522 59.436522 0 0 1 6.678261 91.269565l-450.114782 511.554783-134.90087 48.528695a23.373913 23.373913 0 0 1-19.144348-6.233043v-5.787826L423.802435 578.782609l449.669565-511.109566a74.173217 74.173217 0 0 1 102.845217-6.233043z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h5M13 6h7M4 12h9M17 12h3M4 18h2M10 18h10"/><circle cx="11" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 3 20 6v5.2c0 4.8-3.3 8-8 9.8-4.7-1.8-8-5-8-9.8V6l8-3Z"/><path d="m8.5 12 2.3 2.3 4.8-4.8"/></symbol>
+  </svg>
+  <main class="page">
+    <header class="intro">
+      <div>
+        <p class="eyebrow">Activity Assistant · Icon study 02</p>
+        <h1>让图标回到活动本身</h1>
+        <p class="intro-copy">以运动、相聚和户外活动为线索，统一成清爽的圆角线描；个人中心菜单也沿用同一套笔触与浅色底板。图标保留透明，颜色由底板表达，页面只在需要识别时使用图形。</p>
+      </div>
+      <div class="direction" aria-label="视觉规则"><span><i></i>品牌暖橙</span><span><i></i>自然辅助色</span><span><i></i>统一线描</span></div>
+    </header>
+
+    <section class="screens" aria-label="小程序页面预览">
+      <article class="board">
+        <div class="board-heading"><h2>活动列表</h2><span>ACTIVITY TYPES</span></div>
+        <div class="device">
+          <div class="statusbar"><span>9:41</span><span class="status-right"><span class="signal"></span><span>•••</span><span class="battery"></span></span></div>
+          <div class="nav"><div class="nav-title">活动</div><div class="nav-sub">发现一场喜欢的活动</div></div>
+          <div class="screen-body">
+            <div class="search"><svg><use href="#i-search"/></svg><span>搜索活动名称或地点</span></div>
+            <div class="filter-row"><span class="filter active">全部</span><span class="filter">报名中</span><span class="filter">即将开始</span><span class="filter">运动</span></div>
+            <div class="activity-card">
+              <div class="activity-top"><span class="tile tone-orange"><svg class="icon-party"><use href="#i-confetti"/></svg></span><span class="tiny-badge">报名中</span><span class="type-label">聚会</span></div>
+              <div class="activity-title">周末桌游轻松局</div><div class="activity-meta"><span class="meta-item"><svg><use href="#i-calendar"/></svg>周六 14:00</span><span class="meta-item"><svg><use href="#i-users"/></svg>12 人已报名</span></div>
+            </div>
+            <div class="activity-card">
+              <div class="activity-top"><span class="tile tone-blue"><svg><use href="#i-book"/></svg></span><span class="tiny-badge">报名中</span><span class="type-label">培训</span></div>
+              <div class="activity-title">新手网球基础训练</div><div class="activity-meta"><span class="meta-item"><svg><use href="#i-calendar"/></svg>周日 09:30</span><span class="meta-item"><svg><use href="#i-users"/></svg>8 人已报名</span></div>
+            </div>
+            <div class="activity-card">
+              <div class="activity-top"><span class="tile tone-green"><svg><use href="#i-mountain"/></svg></span><span class="tiny-badge">即将开始</span><span class="type-label">户外</span></div>
+              <div class="activity-title">春日郊野徒步</div><div class="activity-meta"><span class="meta-item"><svg><use href="#i-calendar"/></svg>4 月 20 日</span><span class="meta-item"><svg><use href="#i-users"/></svg>24 人参加</span></div>
+            </div>
+            <div class="icon-key"><p class="key-title">活动类型 · 图标与文字共同识别</p><div class="key-grid">
+              <div class="key-item"><span class="tile tone-orange"><svg class="icon-party"><use href="#i-confetti"/></svg></span>聚会</div>
+              <div class="key-item"><span class="tile tone-blue"><svg><use href="#i-book"/></svg></span>培训</div>
+              <div class="key-item"><span class="tile tone-green"><svg><use href="#i-mountain"/></svg></span>户外</div>
+              <div class="key-item"><span class="tile tone-clay"><svg><use href="#i-ball"/></svg></span>运动</div>
+              <div class="key-item"><span class="tile tone-gray"><svg><use href="#i-sparkles"/></svg></span>其他</div>
+            </div></div>
+          </div>
+          <div class="tabbar"><span>首页</span><span class="current">活动</span><span>统计</span><span>我的</span></div><div class="safe"></div>
+        </div>
+      </article>
+
+      <article class="board">
+        <div class="board-heading"><h2>数据统计</h2><span>STATISTICS</span></div>
+        <div class="device">
+          <div class="statusbar"><span>9:41</span><span class="status-right"><span class="signal"></span><span>•••</span><span class="battery"></span></span></div>
+          <div class="nav"><div class="nav-title">统计</div><div class="nav-sub">看看你的活动足迹</div></div>
+          <div class="screen-body">
+            <div class="range"><span>本周</span><span>本月</span><span class="selected">本年</span><span>全部</span></div>
+            <div class="section-card">
+              <div class="section-title"><span class="tile tone-orange"><svg><use href="#i-users"/></svg></span><span>已参加的活动</span></div>
+              <div class="stats-grid">
+                <div class="stat"><span class="tile tone-blue"><svg><use href="#i-calendar"/></svg></span><strong class="number">12</strong><span class="label">已通过报名活动数</span></div>
+                <div class="stat"><span class="tile tone-green"><svg><use href="#i-check"/></svg></span><strong class="number">9</strong><span class="label">签到次数</span></div>
+                <div class="stat"><span class="tile tone-gold"><svg><use href="#i-trend"/></svg></span><strong class="number">75%</strong><span class="label">签到率</span></div>
+                <div class="stat"><span class="tile tone-clay"><svg><use href="#i-clock"/></svg></span><strong class="number">2</strong><span class="label">迟到次数</span></div>
+              </div>
+              <div class="actions"><div class="action">活动列表</div><div class="action primary">统计详情</div></div>
+            </div>
+            <div class="section-card">
+              <div class="section-title"><span class="tile tone-orange"><svg><use href="#i-flag"/></svg></span><span>已创建的活动</span></div>
+              <div class="stats-grid">
+                <div class="stat"><span class="tile tone-blue"><svg><use href="#i-flag"/></svg></span><strong class="number">4</strong><span class="label">创建活动数</span></div>
+                <div class="stat"><span class="tile tone-green"><svg><use href="#i-users"/></svg></span><strong class="number">38</strong><span class="label">总报名人数</span></div>
+                <div class="stat"><span class="tile tone-gold"><svg><use href="#i-alert"/></svg></span><strong class="number">1</strong><span class="label">无效签到</span></div>
+                <div class="stat"><span class="tile tone-clay"><svg><use href="#i-star"/></svg></span><strong class="number">16</strong><span class="label">获得评价数</span></div>
+              </div>
+              <div class="actions"><div class="action">活动列表</div><div class="action primary">统计详情</div></div>
+            </div>
+          </div>
+          <div class="tabbar"><span>首页</span><span>活动</span><span class="current">统计</span><span>我的</span></div><div class="safe"></div>
+        </div>
+      </article>
+
+      <article class="board">
+        <div class="board-heading"><h2>个人中心 · 我的数据</h2><span>PROFILE DATA</span></div>
+        <div class="device">
+          <div class="statusbar"><span>9:41</span><span class="status-right"><span class="signal"></span><span>•••</span><span class="battery"></span></span></div>
+          <div class="nav"><div class="nav-title">我的</div><div class="nav-sub">个人活动与账户</div></div>
+          <div class="screen-body">
+            <div class="profile-head"><div class="avatar-placeholder">林</div><div><div class="profile-name">林间来客</div><div class="profile-role">活动参与者</div></div></div>
+            <div class="profile-data"><div class="profile-data-title">我的数据</div><div class="profile-grid">
+              <div class="profile-stat"><span class="tile tone-orange"><svg><use href="#i-flag"/></svg></span><strong class="number">4</strong><span class="label">创建活动</span></div>
+              <div class="profile-stat"><span class="tile tone-green"><svg><use href="#i-calendar"/></svg></span><strong class="number">12</strong><span class="label">参与活动</span></div>
+              <div class="profile-stat"><span class="tile tone-blue"><svg><use href="#i-check"/></svg></span><strong class="number">75%</strong><span class="label">签到率</span></div>
+            </div></div>
+            <div class="profile-menu">
+              <div class="menu-row"><span class="menu-glyph tone-blue"><svg><use href="#i-activity-list"/></svg></span><span class="menu-row-label">我的活动</span></div>
+              <div class="menu-row"><span class="menu-glyph tone-orange"><svg class="icon-message"><use href="#i-messages"/></svg></span><span class="menu-row-label">消息中心</span><span class="menu-badge">3</span></div>
+              <div class="menu-row"><span class="menu-glyph tone-gold"><svg><use href="#i-star"/></svg></span><span class="menu-row-label">我的收藏</span></div>
+              <div class="menu-row"><span class="menu-glyph tone-green"><svg><use href="#i-export"/></svg></span><span class="menu-row-label">数据导出</span></div>
+              <div class="menu-row"><span class="menu-glyph tone-clay"><svg class="icon-feedback"><use href="#i-help-chat"/></svg></span><span class="menu-row-label">帮助与反馈</span></div>
+              <div class="menu-row"><span class="menu-glyph tone-gray"><svg><use href="#i-sliders"/></svg></span><span class="menu-row-label">系统管理</span></div>
+              <div class="menu-row"><span class="menu-glyph tone-green"><svg><use href="#i-shield-check"/></svg></span><span class="menu-row-label">隐私政策</span></div>
+            </div>
+            <div class="menu-note">系统管理仅管理员可见；消息未读数量由现有角标展示。</div>
+          </div>
+          <div class="tabbar"><span>首页</span><span>活动</span><span>统计</span><span class="current">我的</span></div><div class="safe"></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="catalog" aria-labelledby="catalog-title">
+      <div class="catalog-head"><div><h2 id="catalog-title">本稿使用的图标语言</h2><p>统一 24 × 24 线性绘制，线端圆润；透明图形由语义色底板承托。按钮保留文字。</p></div><span class="catalog-count">22 项图标用法</span></div>
+      <div class="catalog-grid">
+        <div class="catalog-cell"><span class="tile tone-orange"><svg><use href="#i-users"/></svg></span>参与成员</div>
+        <div class="catalog-cell"><span class="tile tone-orange"><svg><use href="#i-flag"/></svg></span>创建活动</div>
+        <div class="catalog-cell"><span class="tile tone-blue"><svg><use href="#i-calendar"/></svg></span>活动日历</div>
+        <div class="catalog-cell"><span class="tile tone-green"><svg><use href="#i-check"/></svg></span>签到</div>
+        <div class="catalog-cell"><span class="tile tone-gold"><svg><use href="#i-trend"/></svg></span>签到率趋势</div>
+        <div class="catalog-cell"><span class="tile tone-clay"><svg><use href="#i-clock"/></svg></span>迟到</div>
+        <div class="catalog-cell"><span class="tile tone-green"><svg><use href="#i-users"/></svg></span>报名人数</div>
+        <div class="catalog-cell"><span class="tile tone-gold"><svg><use href="#i-alert"/></svg></span>异常提醒</div>
+        <div class="catalog-cell"><span class="tile tone-clay"><svg><use href="#i-star"/></svg></span>评价</div>
+        <div class="catalog-cell"><span class="tile tone-orange"><svg class="icon-party"><use href="#i-confetti"/></svg></span>聚会</div>
+        <div class="catalog-cell"><span class="tile tone-blue"><svg><use href="#i-book"/></svg></span>培训 / 课程</div>
+        <div class="catalog-cell"><span class="tile tone-green"><svg><use href="#i-mountain"/></svg></span>户外</div>
+        <div class="catalog-cell"><span class="tile tone-clay"><svg><use href="#i-ball"/></svg></span>运动</div>
+        <div class="catalog-cell"><span class="tile tone-gray"><svg><use href="#i-sparkles"/></svg></span>其他</div>
+        <div class="catalog-cell"><span class="tile tone-blue"><svg><use href="#i-chart"/></svg></span>统计入口</div>
+        <div class="catalog-cell"><span class="tile tone-blue"><svg><use href="#i-activity-list"/></svg></span>我的活动</div>
+        <div class="catalog-cell"><span class="tile tone-orange"><svg class="icon-message"><use href="#i-messages"/></svg></span>消息中心</div>
+        <div class="catalog-cell"><span class="tile tone-gold"><svg><use href="#i-star"/></svg></span>我的收藏</div>
+        <div class="catalog-cell"><span class="tile tone-green"><svg><use href="#i-export"/></svg></span>数据导出</div>
+        <div class="catalog-cell"><span class="tile tone-clay"><svg class="icon-feedback"><use href="#i-help-chat"/></svg></span>帮助与反馈</div>
+        <div class="catalog-cell"><span class="tile tone-gray"><svg><use href="#i-sliders"/></svg></span>系统管理</div>
+        <div class="catalog-cell"><span class="tile tone-green"><svg><use href="#i-shield-check"/></svg></span>隐私政策</div>
+      </div>
+      <div class="principles"><span>图标透明底</span><span>浅色圆角底板</span><span>图文同时保留，不靠颜色单独传达</span><span>相同语义复用图形</span><span>只调整图标，入口和顺序保持原样</span></div>
+    </section>
+    <p class="footnote">这是视觉提案，不是小程序实装页面。样例活动与统计数据用于展示图标尺寸和上下文；活动列表/统计详情继续为纯文字按钮。个人中心菜单示例包含管理员可见的“系统管理”，其实际显示条件保持现有逻辑；TabBar、头像、菜单名称、排序和跳转行为不在本次图标预览调整范围内。</p>
+  </main>
+</body>
+</html>
