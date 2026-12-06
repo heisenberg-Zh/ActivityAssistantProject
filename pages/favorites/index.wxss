@@ -169,3 +169,5 @@
 .content-section {
   padding: 0 24rpx;
 }
+
+.empty-icon { display: block; width: 88rpx; height: 88rpx; margin: 0 auto 24rpx; }

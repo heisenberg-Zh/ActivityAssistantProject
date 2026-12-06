@@ -115,7 +115,13 @@
 }
 
 .role-icon {
-  font-size: 28rpx;
+  display: block;
+  width: 32rpx;
+  height: 32rpx;
+  flex-shrink: 0;
+  background: #e8f2ff;
+  border-radius: 8rpx;
+  padding: 6rpx;
 }
 
 .role-label {
@@ -180,8 +186,11 @@
 }
 
 .stat-card-icon {
-  font-size: 48rpx;
-  line-height: 1;
+  width: 64rpx;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .stat-card-info {
@@ -261,8 +270,10 @@
 }
 
 .review-icon {
-  font-size: 36rpx;
-  line-height: 1;
+  display: block;
+  width: 36rpx;
+  height: 36rpx;
+  flex-shrink: 0;
 }
 
 .review-title {
@@ -368,16 +379,14 @@
 }
 
 .function-icon-wrapper {
-  width: 96rpx;
-  height: 96rpx;
+  width: 88rpx;
+  height: 88rpx;
   border-radius: 24rpx;
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   z-index: 1;
-  box-shadow: 0 4rpx 16rpx rgba(59, 130, 246, 0.15);
 }
 
 .function-icon {
@@ -644,3 +653,6 @@
   transform: scale(0.98);
   box-shadow: 0 2rpx 8rpx rgba(59, 130, 246, 0.3);
 }
+
+.function-icon-image { display: block; width: 48rpx; height: 48rpx; }
+.stat-card-icon image { display: block; width: 48rpx; height: 48rpx; }

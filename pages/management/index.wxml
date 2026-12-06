@@ -33,7 +33,7 @@
           </view>
         </view>
         <view class="overview-role">
-          <text class="role-icon">{{role === 'creator' ? '👑' : '⭐'}}</text>
+          <image wx:if="{{role === 'creator'}}" class="role-icon" src="/images/ui-icons-mini/refresh-v2/organizer-blue.png" mode="aspectFit" /><image wx:else class="role-icon" src="/images/ui-icons-mini/refresh-v2/admin-blue.png" mode="aspectFit" />
           <text class="role-label">{{role === 'creator' ? '创建者' : '管理员'}}</text>
         </view>
       </view>
@@ -41,7 +41,7 @@
       <!-- 数据统计卡片组 -->
       <view class="stats-cards">
         <view class="stat-card stat-card--primary" bindtap="openUserListModal" data-type="total">
-          <view class="stat-card-icon">👥</view>
+          <view class="stat-card-icon"><image src="/images/ui-icons-mini/refresh-v2/users-orange.png" mode="aspectFit" /></view>
           <view class="stat-card-info">
             <text class="stat-card-value">{{totalRegistrations}}</text>
             <text class="stat-card-label">总报名</text>
@@ -49,7 +49,7 @@
         </view>
 
         <view class="stat-card stat-card--success" bindtap="openUserListModal" data-type="approved">
-          <view class="stat-card-icon">✓</view>
+          <view class="stat-card-icon"><image src="/images/ui-icons-mini/refresh-v2/check-green.png" mode="aspectFit" /></view>
           <view class="stat-card-info">
             <text class="stat-card-value">{{approvedCount}}</text>
             <text class="stat-card-label">已通过</text>
@@ -57,7 +57,7 @@
         </view>
 
         <view class="stat-card stat-card--warning" bindtap="openUserListModal" data-type="pending">
-          <view class="stat-card-icon">⏳</view>
+          <view class="stat-card-icon"><image src="/images/ui-icons-mini/refresh-v2/registration-review-blue.png" mode="aspectFit" /></view>
           <view class="stat-card-info">
             <text class="stat-card-value">{{pendingCount}}</text>
             <text class="stat-card-label">待审核</text>
@@ -67,7 +67,7 @@
         </view>
 
         <view class="stat-card stat-card--info" bindtap="openUserListModal" data-type="administrators">
-          <view class="stat-card-icon">🛡️</view>
+          <view class="stat-card-icon"><image src="/images/ui-icons-mini/refresh-v2/admin-blue.png" mode="aspectFit" /></view>
           <view class="stat-card-info">
             <text class="stat-card-value">{{administrators.length}}</text>
             <text class="stat-card-label">管理员</text>
@@ -79,7 +79,7 @@
       <view wx:if="{{activity.status === '已结束' && reviewStatistics}}" class="review-stats-section">
         <view class="review-stats-row">
           <view class="review-left">
-            <text class="review-icon">⭐</text>
+            <image class="review-icon" src="/images/ui-icons-mini/refresh-v2/star-gold.png" mode="aspectFit" />
             <text class="review-title">活动评价</text>
           </view>
           <view class="review-right">
@@ -111,8 +111,8 @@
           data-creator-only="{{item.creatorOnly}}"
           data-available-when="{{item.availableWhen}}"
         >
-          <view class="function-icon-wrapper">
-            <text class="function-icon">{{item.icon}}</text>
+          <view class="function-icon-wrapper" style="background: {{item.iconBg}};">
+            <image class="function-icon-image" src="{{item.icon}}" mode="aspectFit" />
           </view>
           <text class="function-name">{{item.title}}</text>
           <!-- 仅创建者可见的标识 -->

@@ -336,3 +336,11 @@
   font-size: 28rpx;
   color: #4b5563;
 }
+
+.message-icon-image { display: block; width: 40rpx; height: 40rpx; }
+.guest-icon { display: block; width: 96rpx; height: 96rpx; margin: 0 auto 32rpx; animation: none; }
+.guest-feature-icon { display: block; width: 32rpx; height: 32rpx; flex-shrink: 0; }
+.message-empty-state { display: flex; flex-direction: column; align-items: center; padding: 100rpx 48rpx; gap: 20rpx; }
+.message-empty-icon { display: block; width: 88rpx; height: 88rpx; }
+.message-empty-title { font-size: 30rpx; color: #20313a; font-weight: 600; }
+.message-empty-hint { font-size: 26rpx; color: #7b8989; text-align: center; line-height: 1.6; }

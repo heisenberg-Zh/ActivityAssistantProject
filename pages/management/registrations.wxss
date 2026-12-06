@@ -828,3 +828,11 @@
   background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
   box-shadow: 0 16rpx 30rpx rgba(37, 99, 235, 0.22);
 }
+
+.supplement-tools__title { display: flex; align-items: center; gap: 10rpx; }
+.supplement-tools__icon { display: block; width: 36rpx; height: 36rpx; flex-shrink: 0; }
+.supplement-action--code { color: #3284e8; background: #e8f2ff; }
+.supplement-action__icon-image { display: block; width: 34rpx; height: 34rpx; flex-shrink: 0; }
+.supplement-action--disabled .supplement-action__icon-image { opacity: .35; }
+.supplement-action--disabled { color: #94a3b8; background: #f1f5f9; }
+.empty-icon { display: block; width: 88rpx; height: 88rpx; margin: 0 auto 24rpx; }

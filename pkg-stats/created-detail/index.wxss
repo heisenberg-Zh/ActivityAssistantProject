@@ -130,3 +130,5 @@ ec-canvas {
 .bottom-space {
   height: 40rpx;
 }
+
+.empty-icon { display: block; width: 88rpx; height: 88rpx; margin: 0 auto 24rpx; }

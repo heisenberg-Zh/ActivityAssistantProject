@@ -555,3 +555,8 @@
   background: transparent;
   color: #6b7280;
 }
+
+.organizer-icon { display: block; width: 30rpx; height: 30rpx; flex-shrink: 0; margin-right: 8rpx; padding: 4rpx; border-radius: 8rpx; background: #e8f2ff; }
+.home-activity-meta-icon { display: block; width: 26rpx; height: 26rpx; flex-shrink: 0; margin-right: 8rpx; }
+.home-activity-meta-icon--place { margin-left: 16rpx; }
+.home-activity-count { display: flex; align-items: center; gap: 8rpx; }

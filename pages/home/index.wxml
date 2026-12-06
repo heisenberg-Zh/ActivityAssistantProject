@@ -73,7 +73,7 @@
 
         <!-- 创建人昵称 - 左下角 -->
         <view class="organizer-badge">
-          <text class="organizer-text">👤 {{item.organizerName || '组织者'}}</text>
+          <image class="organizer-icon" src="/images/ui-icons-mini/refresh-v2/organizer-blue.png" mode="aspectFit" /><text class="organizer-text">{{item.organizerName || '组织者'}}</text>
         </view>
 
         <!-- 活动编号 - 右下角 -->
@@ -85,11 +85,13 @@
       <view class="card--pad">
         <text class="text-lg mb-12">{{item.title}}</text>
         <view class="row text-sm mb-12">
+          <image class="home-activity-meta-icon" src="/images/ui-icons-mini/refresh-v2/calendar-gray.png" mode="aspectFit" />
           <text>{{item.date}}</text>
-          <text style="margin-left: 24rpx;">{{item.place}}</text>
+          <image class="home-activity-meta-icon home-activity-meta-icon--place" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" />
+          <text>{{item.place}}</text>
         </view>
         <view class="row-between">
-          <text class="text-sm">已报 {{item.joined}}/{{item.total}} 人</text>
+          <view class="home-activity-count"><image class="home-activity-meta-icon" src="/images/ui-icons-mini/refresh-v2/users-gray.png" mode="aspectFit" /><text class="text-sm">已报 {{item.joined}}/{{item.total}} 人</text></view>
           <view
             class="btn {{item.buttonStyle}} btn--small"
             catchtap="onCardButtonTap"

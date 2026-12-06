@@ -3,25 +3,24 @@
 <!-- 游客状态提示 -->
 <view wx:if="{{!isLoggedIn}}" class="guest-container">
   <view class="guest-content">
-    <view class="guest-icon">??</view>
+    <image class="guest-icon" src="/images/ui-icons-mini/refresh-v2/messages-orange.png" mode="aspectFit" />
     <text class="guest-title">消息中心</text>
     <text class="guest-desc">登录后查看您的消息通知</text>
     <view class="guest-features">
       <view class="guest-feature-item">
-        <text class="guest-feature-icon">??</text>
+        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/messages-orange.png" mode="aspectFit" />
         <text class="guest-feature-text">接收活动与系统通知</text>
       </view>
       <view class="guest-feature-item">
-        <text class="guest-feature-icon">??</text>
+        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/activity-reminder-gold.png" mode="aspectFit" />
         <text class="guest-feature-text">查看活动提醒</text>
       </view>
       <view class="guest-feature-item">
-        <text class="guest-feature-icon">??</text>
+        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/check-green.png" mode="aspectFit" />
         <text class="guest-feature-text">管理消息状态</text>
       </view>
     </view>
     <view class="guest-login-btn" bindtap="goLogin">
-      <text class="guest-login-icon">??</text>
       <text class="guest-login-text">立即登录</text>
     </view>
   </view>
@@ -44,6 +43,8 @@
     </view>
   </view>
 
+  <view wx:if="{{messages.length === 0}}" class="message-empty-state"><image class="message-empty-icon" src="/images/ui-icons-mini/refresh-v2/messages-orange.png" mode="aspectFit" /><text class="message-empty-title">暂无消息</text><text class="message-empty-hint">活动与系统通知会显示在这里</text></view>
+
   <view class="content-section">
     <block wx:for="{{messages}}" wx:key="id">
       <view
@@ -52,7 +53,7 @@
         data-id="{{item.id}}"
       >
         <view class="row gap-16 items-start">
-          <view class="message-icon" style="background: {{item.iconBg}}; color: {{item.iconColor}};">{{item.iconText}}</view>
+          <view class="message-icon" style="background: {{item.iconBg}};"><image class="message-icon-image" src="{{item.iconPath}}" mode="aspectFit" /></view>
           <view class="flex-col message-body">
             <view class="row-between mb-8">
               <view class="row gap-12 items-center message-title-wrap">

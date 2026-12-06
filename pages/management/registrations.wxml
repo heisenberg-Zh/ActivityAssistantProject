@@ -18,7 +18,7 @@
   <view class="supplement-tools">
     <view class="supplement-tools__head">
       <view>
-        <text class="supplement-tools__title">现场补录工具</text>
+        <view class="supplement-tools__title"><image class="supplement-tools__icon" src="/images/ui-icons-mini/refresh-v2/supplement-code-blue.png" mode="aspectFit" /><text>现场补录工具</text></view>
         <text class="supplement-tools__desc">{{canGetSupplementCode ? '用于现场漏报名人员补充登记' : supplementCodeDisabledReason}}</text>
       </view>
       <view class="supplement-tools__count">{{allRegistrations.length}}人</view>
@@ -29,7 +29,7 @@
         <text class="supplement-action__text">手动补录</text>
       </view>
       <view class="supplement-action supplement-action--code {{canGetSupplementCode ? '' : 'supplement-action--disabled'}}" bindtap="getSupplementCode">
-        <text class="supplement-action__icon">#</text>
+        <image class="supplement-action__icon-image" src="/images/ui-icons-mini/refresh-v2/supplement-code-blue.png" mode="aspectFit" />
         <text class="supplement-action__text">{{canGetSupplementCode ? '获取补录码' : '补录码不可用'}}</text>
       </view>
     </view>
@@ -88,7 +88,7 @@
     </view>
 
     <view wx:else class="empty-state">
-      <text class="empty-icon">📋</text>
+      <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/registration-management-blue.png" mode="aspectFit" />
       <text class="empty-text">暂无报名记录</text>
       <text class="empty-hint">当前筛选条件下没有数据</text>
     </view>

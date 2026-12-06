@@ -29,13 +29,13 @@
 
         <view class="group-card-info">
           <view class="group-info-item">
-            <text class="info-icon">💰</text>
+            <image class="group-info-icon" src="/images/ui-icons-mini/refresh-v2/event-fee-orange.png" mode="aspectFit" />
             <text class="info-text">{{group.feeType}} {{group.feeType !== '免费' ? '¥' + group.fee : ''}}</text>
           </view>
         </view>
 
         <view wx:if="{{group.requirements}}" class="group-card-requirements">
-          <text class="requirements-label">⚠️ 报名要求：</text>
+          <view class="requirements-label"><image src="/images/ui-icons-mini/refresh-v2/event-notice-gold.png" mode="aspectFit" />报名要求：</view>
           <text class="requirements-text">{{group.requirements}}</text>
         </view>
 
@@ -63,7 +63,7 @@
     <view class="info-grid">
       <view class="info-grid-item">
         <view class="info-grid-icon info-grid-icon--time">
-          <text class="icon-emoji">🕐</text>
+          <image class="info-grid-icon-image" src="/images/ui-icons-mini/refresh-v2/clock-gray.png" mode="aspectFit" />
         </view>
         <view class="info-grid-content">
           <text class="info-grid-label">活动时间</text>
@@ -74,7 +74,7 @@
 
       <view class="info-grid-item">
         <view class="info-grid-icon info-grid-icon--location">
-          <text class="icon-emoji">📍</text>
+          <image class="info-grid-icon-image" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" />
         </view>
         <view class="info-grid-content">
           <text class="info-grid-label">活动地点</text>
@@ -85,7 +85,7 @@
 
       <view class="info-grid-item">
         <view class="info-grid-icon info-grid-icon--people">
-          <text class="icon-emoji">👥</text>
+          <image class="info-grid-icon-image" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
         </view>
         <view class="info-grid-content">
           <text class="info-grid-label">参与人数</text>
@@ -101,9 +101,9 @@
 
 <!-- 已报名状态提示（如果用户已报名） -->
 <view wx:if="{{!showGroupSelection && isRegistered}}" class="registered-status-section">
-  <view class="registered-status-card">
+  <view class="registered-status-card {{registrationStatus === 'pending' ? 'registered-status-card--pending' : ''}}">
     <view class="status-icon">
-      <text class="icon-emoji">{{registrationStatus === 'pending' ? '⏳' : '✅'}}</text>
+      <image wx:if="{{registrationStatus === 'pending'}}" class="status-icon-image" src="/images/ui-icons-mini/refresh-v2/registration-review-blue.png" mode="aspectFit" /><image wx:else class="status-icon-image" src="/images/ui-icons-mini/refresh-v2/check-green.png" mode="aspectFit" />
     </view>
     <view class="status-content">
       <text class="status-title">{{registrationStatus === 'pending' ? '报名审核中' : '已成功报名'}}</text>
@@ -147,25 +147,25 @@
     <view class="info-cards">
       <!-- 报名要求 -->
       <view wx:if="{{displayRequirements}}" class="info-tip-card info-tip-card--orange">
-        <text class="info-tip-title">⚠️ 报名要求</text>
+        <view class="info-tip-title"><image class="info-tip-icon" src="/images/ui-icons-mini/refresh-v2/event-notice-gold.png" mode="aspectFit" /><text>报名要求</text></view>
         <text class="info-tip-text">{{displayRequirements}}</text>
       </view>
 
       <!-- 活动说明及注意事项 -->
       <view wx:if="{{displayDescription}}" class="info-tip-card info-tip-card--blue">
-        <text class="info-tip-title">📝 活动说明及注意事项</text>
+        <view class="info-tip-title"><image class="info-tip-icon" src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" /><text>活动说明及注意事项</text></view>
         <text class="info-tip-text">{{displayDescription}}</text>
       </view>
 
       <!-- 费用说明 -->
-      <view class="info-tip-card info-tip-card--green">
-        <text class="info-tip-title">💰 费用说明</text>
+      <view class="info-tip-card info-tip-card--fee">
+        <view class="info-tip-title"><image class="info-tip-icon" src="/images/ui-icons-mini/refresh-v2/event-fee-orange.png" mode="aspectFit" /><text>费用说明</text></view>
         <text class="info-tip-text">{{feeInfo}}</text>
       </view>
 
       <!-- 温馨提示 -->
       <view class="info-tip-card info-tip-card--gray">
-        <text class="info-tip-title">📌 温馨提示</text>
+        <view class="info-tip-title"><image class="info-tip-icon" src="/images/ui-icons-mini/refresh-v2/event-notice-gold.png" mode="aspectFit" /><text>温馨提示</text></view>
         <view class="info-tip-list">
           <block wx:for="{{guidelines}}" wx:key="index" wx:for-item="tip">
             <text class="info-tip-item">• {{tip}}</text>

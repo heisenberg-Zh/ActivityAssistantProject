@@ -13,7 +13,7 @@
       disabled="{{disabled}}"
     >
       <view class="picker-input {{dateValue ? '' : 'placeholder'}}">
-        <text class="icon">📅</text>
+        <image class="picker-icon" src="/images/ui-icons-mini/refresh-v2/calendar-gray.png" mode="aspectFit" />
         <text class="value">{{dateValue || '选择日期'}}</text>
       </view>
     </picker>
@@ -26,7 +26,7 @@
       disabled="{{disabled}}"
     >
       <view class="picker-input {{timeValue ? '' : 'placeholder'}}">
-        <text class="icon">🕐</text>
+        <image class="picker-icon" src="/images/ui-icons-mini/refresh-v2/clock-gray.png" mode="aspectFit" />
         <text class="value">{{timeValue || '选择时间'}}</text>
       </view>
     </picker>

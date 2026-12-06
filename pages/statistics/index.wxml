@@ -65,10 +65,10 @@
 
     <!-- 空状态提示 -->
     <view wx:if="{{joinedStats[0].value === 0}}" class="section-tip">
-      <text class="tip-text">✨ 开始参加活动，记录你的精彩瞬间</text>
+      <image class="tip-icon" src="/images/ui-icons-mini/refresh-v2/calendar-green.png" mode="aspectFit" /><text class="tip-text">开始参加活动，记录你的精彩瞬间</text>
     </view>
     <view wx:elif="{{joinedStats[0].value > 0 && joinedStats[0].value < 3}}" class="section-tip">
-      <text class="tip-text">🎯 再接再厉！多参加活动，积累更多经历</text>
+      <image class="tip-icon" src="/images/ui-icons-mini/refresh-v2/trend-gold.png" mode="aspectFit" /><text class="tip-text">再接再厉！多参加活动，积累更多经历</text>
     </view>
 
     <!-- 操作按钮 -->
@@ -106,10 +106,10 @@
 
     <!-- 空状态提示 -->
     <view wx:if="{{createdStats[0].value === 0 && canCreateActivity}}" class="section-tip">
-      <text class="tip-text">🎉 创建你的第一个活动，邀请朋友一起玩</text>
+      <image class="tip-icon" src="/images/ui-icons-mini/refresh-v2/flag-blue.png" mode="aspectFit" /><text class="tip-text">创建你的第一个活动，邀请朋友一起玩</text>
     </view>
     <view wx:elif="{{createdStats[0].value > 0 && createdStats[0].value < 3 && canCreateActivity}}" class="section-tip">
-      <text class="tip-text">💪 继续加油！创建更多精彩活动</text>
+      <image class="tip-icon" src="/images/ui-icons-mini/refresh-v2/trend-gold.png" mode="aspectFit" /><text class="tip-text">继续加油！创建更多精彩活动</text>
     </view>
 
     <!-- 操作按钮 -->

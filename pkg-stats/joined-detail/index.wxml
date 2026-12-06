@@ -27,7 +27,7 @@
       <canvas canvas-id="pie-canvas" id="pie-canvas" style="width: {{canvasWidth}}px; height: {{canvasHeight}}px;"></canvas>
     </view>
     <view wx:else class="empty-state">
-      <text class="empty-icon">📊</text>
+      <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/chart-blue.png" mode="aspectFit" />
       <text class="empty-text">暂无活动数据</text>
       <text class="empty-hint">参加活动后即可查看类型分布</text>
     </view>
@@ -43,7 +43,7 @@
       <canvas canvas-id="bar-canvas" id="bar-canvas" style="width: {{canvasWidth}}px; height: {{canvasHeight}}px;"></canvas>
     </view>
     <view wx:else class="empty-state">
-      <text class="empty-icon">📈</text>
+      <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/trend-gold.png" mode="aspectFit" />
       <text class="empty-text">暂无趋势数据</text>
       <text class="empty-hint">多参加活动，查看你的活跃趋势</text>
       <navigator url="/pages/activities/list" class="empty-action">去看看有什么活动</navigator>

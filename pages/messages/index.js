@@ -141,8 +141,8 @@ Page({
     let category = CATEGORY.system.key;
     let categoryName = CATEGORY.system.name;
 
-    let iconText = '🔔';
-    let iconBg = '#DBEAFE';
+    let iconPath = '/images/ui-icons-mini/refresh-v2/activity-reminder-gold.png';
+    let iconBg = '#fff4d8';
     let iconColor = '#2563eb';
     let subTag = '';
 
@@ -150,32 +150,32 @@ Page({
     if (notif.type === 'publish_success') {
       category = CATEGORY.system.key;
       categoryName = CATEGORY.system.name;
-      iconText = '✅';
-      iconBg = '#DCFCE7';
+      iconPath = '/images/ui-icons-mini/refresh-v2/check-green.png';
+      iconBg = '#e7f6ed';
       iconColor = '#047857';
       subTag = '发布成功';
     } else if (notif.type === 'publish_failed') {
       category = CATEGORY.system.key;
       categoryName = CATEGORY.system.name;
-      iconText = '❌';
-      iconBg = '#FEE2E2';
+      iconPath = '/images/ui-icons-mini/refresh-v2/alert-gold.png';
+      iconBg = '#fff4d8';
       iconColor = '#B91C1C';
       subTag = '发布失败';
     } else if (notif.type && notif.type.startsWith('signup_')) {
       category = CATEGORY.signup.key;
       categoryName = CATEGORY.signup.name;
-      iconText = '📝';
-      iconBg = '#DBEAFE';
+      iconPath = '/images/ui-icons-mini/refresh-v2/registration-review-blue.png';
+      iconBg = '#e8f2ff';
       iconColor = '#2563eb';
 
       if (notif.type === 'signup_approved') {
-        iconText = '✅';
-        iconBg = '#DCFCE7';
+        iconPath = '/images/ui-icons-mini/refresh-v2/check-green.png';
+        iconBg = '#e7f6ed';
         iconColor = '#047857';
         subTag = '审核通过';
       } else if (notif.type === 'signup_rejected') {
-        iconText = '❌';
-        iconBg = '#FEE2E2';
+        iconPath = '/images/ui-icons-mini/refresh-v2/alert-gold.png';
+        iconBg = '#fff4d8';
         iconColor = '#B91C1C';
         subTag = '审核未通过';
       } else {
@@ -184,8 +184,8 @@ Page({
     } else if (notif.type && notif.type.startsWith('manager_')) {
       category = CATEGORY.manager.key;
       categoryName = CATEGORY.manager.name;
-      iconText = '🛡️';
-      iconBg = '#FEF3C7';
+      iconPath = '/images/ui-icons-mini/refresh-v2/admin-blue.png';
+      iconBg = '#e8f2ff';
       iconColor = '#b45309';
 
       if (notif.type === 'manager_signup_closed') subTag = '报名截止';
@@ -195,8 +195,8 @@ Page({
     } else if (notif.type === 'activity_reminder' || (notif.type && notif.type.startsWith('activity_'))) {
       category = CATEGORY.activity.key;
       categoryName = CATEGORY.activity.name;
-      iconText = '📅';
-      iconBg = '#DCFCE7';
+      iconPath = '/images/ui-icons-mini/refresh-v2/calendar-green.png';
+      iconBg = '#e7f6ed';
       iconColor = '#047857';
 
       if (notif.type === 'activity_updated') subTag = '信息更新';
@@ -207,8 +207,8 @@ Page({
     } else if (notif.type === 'system') {
       category = CATEGORY.system.key;
       categoryName = CATEGORY.system.name;
-      iconText = '🔔';
-      iconBg = '#DBEAFE';
+      iconPath = '/images/ui-icons-mini/refresh-v2/activity-reminder-gold.png';
+      iconBg = '#fff4d8';
       iconColor = '#2563eb';
       subTag = '系统通知';
     }
@@ -221,7 +221,7 @@ Page({
       content: notif.content,
       category,
       categoryName,
-      iconText,
+      iconPath,
       iconBg,
       iconColor,
       subTag,

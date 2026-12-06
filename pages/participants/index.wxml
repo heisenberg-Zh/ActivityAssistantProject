@@ -43,7 +43,7 @@
 
   <!-- 空状态 -->
   <view wx:if="{{members.length === 0}}" class="empty-state">
-    <text class="empty-icon">👥</text>
+    <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
     <text class="empty-text">暂无参与者</text>
     <text class="empty-hint">还没有人报名参加这个{{hasGroup ? '分组' : '活动'}}</text>
   </view>

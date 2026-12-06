@@ -30,7 +30,8 @@ Page({
     menuItems: [
       {
         id: 'edit',
-        icon: '✏️',
+        icon: '/images/ui-icons-mini/refresh-v2/edit-blue.png',
+        iconBg: '#e8f2ff',
         title: '编辑活动',
         desc: '修改活动基本信息',
         path: '/pkg-biz/create/index',
@@ -38,7 +39,8 @@ Page({
       },
       {
         id: 'administrators',
-        icon: '👥',
+        icon: '/images/ui-icons-mini/refresh-v2/admin-blue.png',
+        iconBg: '#e8f2ff',
         title: '管理员管理',
         desc: '添加或移除活动管理员',
         path: '/pages/management/administrators',
@@ -46,14 +48,16 @@ Page({
       },
       {
         id: 'registrations',
-        icon: '📋',
+        icon: '/images/ui-icons-mini/refresh-v2/registration-management-blue.png',
+        iconBg: '#e8f2ff',
         title: '报名管理',
         desc: '查看和管理报名用户',
         path: '/pages/management/registrations'
       },
       {
         id: 'reviews',
-        icon: '⭐',
+        icon: '/images/ui-icons-mini/refresh-v2/star-gold.png',
+        iconBg: '#fff4d8',
         title: '评价管理',
         desc: '查看和管理活动评价',
         path: '/pages/management/reviews',
@@ -61,7 +65,8 @@ Page({
       },
       {
         id: 'whitelist',
-        icon: '✅',
+        icon: '/images/ui-icons-mini/refresh-v2/whitelist-green.png',
+        iconBg: '#e7f6ed',
         title: '白名单管理',
         desc: '设置自动通过审核的用户',
         path: '/pages/management/whitelist',
@@ -69,7 +74,8 @@ Page({
       },
       {
         id: 'blacklist',
-        icon: '🚫',
+        icon: '/images/ui-icons-mini/refresh-v2/blacklist-gray.png',
+        iconBg: '#edf2ef',
         title: '黑名单管理',
         desc: '禁止特定用户报名',
         path: '/pages/management/blacklist',

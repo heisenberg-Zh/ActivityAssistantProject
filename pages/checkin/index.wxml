@@ -9,15 +9,15 @@
       </view>
       <view class="activity-info-grid">
         <view class="info-item">
-          <text class="info-icon">📅</text>
+          <image class="info-icon-image" src="/images/ui-icons-mini/refresh-v2/clock-gray.png" mode="aspectFit" />
           <text class="info-text">{{activity.timeRange}}</text>
         </view>
         <view class="info-item">
-          <text class="info-icon">📍</text>
+          <image class="info-icon-image" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" />
           <text class="info-text">{{activity.place}}</text>
         </view>
         <view class="info-item">
-          <text class="info-icon">👥</text>
+          <image class="info-icon-image" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
           <text class="info-text">{{activity.joined}}/{{activity.total}}人</text>
         </view>
       </view>
@@ -29,7 +29,7 @@
     <view class="checkin-status-card {{checked ? 'status-checked' : 'status-unchecked'}}">
       <view class="status-visual">
         <view class="status-circle {{checked ? 'circle-success' : 'circle-pending'}}">
-          <text class="status-icon-text">{{checked ? '✓' : '⏱'}}</text>
+          <image wx:if="{{checked}}" class="status-icon-image" src="/images/ui-icons-mini/refresh-v2/check-green.png" mode="aspectFit" /><image wx:else class="status-icon-image" src="/images/ui-icons-mini/refresh-v2/activity-reminder-gold.png" mode="aspectFit" />
         </view>
         <view class="status-ripple {{checked ? 'ripple-success' : 'ripple-pending'}}"></view>
       </view>
@@ -38,7 +38,7 @@
 
       <block wx:if="{{checked}}">
         <view class="checkin-time-badge">
-          <text class="badge-icon">🕐</text>
+          <image class="badge-icon-image" src="/images/ui-icons-mini/refresh-v2/clock-gray.png" mode="aspectFit" />
           <text class="badge-text">{{checkTime}}</text>
         </view>
       </block>
@@ -63,7 +63,7 @@
 
       <view class="location-visual">
         <view class="location-target">
-          <view class="target-icon">🎯</view>
+          <view class="target-icon"><image class="location-icon-image" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" /></view>
           <view class="target-info">
             <text class="target-label">签到地点</text>
             <text class="target-value">{{activity.place}}</text>
@@ -79,7 +79,7 @@
         </view>
 
         <view class="location-current">
-          <view class="current-icon">📍</view>
+          <view class="current-icon"><image class="location-icon-image" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" /></view>
           <view class="current-info">
             <text class="current-label">当前位置</text>
             <text class="current-value">{{currentLocationText}}</text>
@@ -88,7 +88,6 @@
       </view>
 
       <button class="location-refresh-btn {{loading ? 'location-refresh-btn--loading' : ''}}" bindtap="refreshLocation" disabled="{{loading}}">
-        <text class="refresh-icon">🔄</text>
         <text class="refresh-text">{{loading ? '定位中...' : '重新定位'}}</text>
       </button>
     </view>

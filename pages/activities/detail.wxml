@@ -85,7 +85,7 @@
 
     <view class="info-list">
       <view class="info-item">
-        <view class="info-item__icon" style="background:#DBEAFE; color:#1d4ed8;">🕐</view>
+        <view class="info-item__icon info-item__icon--gray"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/clock-gray.png" mode="aspectFit" /></view>
         <view class="flex-col info-item__body">
           <text class="info-label">活动时间</text>
           <text class="info-value">{{detail.timeRange}}</text>
@@ -93,7 +93,7 @@
         </view>
       </view>
       <view class="info-item" bindtap="openMap">
-        <view class="info-item__icon" style="background:#DCFCE7; color:#047857;">📍</view>
+        <view class="info-item__icon info-item__icon--orange"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" /></view>
         <view class="flex-col info-item__body">
           <text class="info-label">活动地点</text>
           <text class="info-value">{{detail.place}}</text>
@@ -101,7 +101,7 @@
         </view>
       </view>
       <view class="info-item">
-        <view class="info-item__icon" style="background:#FDE68A; color:#B45309;">👥</view>
+        <view class="info-item__icon info-item__icon--green"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" /></view>
         <view class="flex-col info-item__body">
           <text class="info-label">参与人数</text>
           <text class="info-value">{{detail.joined}} / {{detail.total}} 人</text>
@@ -109,7 +109,7 @@
         </view>
       </view>
       <view class="info-item">
-        <view class="info-item__icon" style="background:#FEF3C7; color:#D97706;">🆔</view>
+        <view class="info-item__icon info-item__icon--blue"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/event-number-blue.png" mode="aspectFit" /></view>
         <view class="flex-col info-item__body">
           <text class="info-label">活动编号</text>
           <text class="info-value">{{detail.id}}</text>
@@ -123,7 +123,7 @@
 <!-- 签到提示卡片（已审核通过时显示） -->
 <view class="section" wx:if="{{detail.needCheckin !== false && isApproved && detail.status === '进行中'}}">
   <view class="card shadow-card checkin-notice-card">
-    <view class="checkin-notice-icon">⏰</view>
+    <view class="checkin-notice-icon"><image src="/images/ui-icons-mini/refresh-v2/activity-reminder-gold.png" mode="aspectFit" /></view>
     <view class="checkin-notice-content">
       <text class="checkin-notice-title" wx:if="{{isCheckedIn}}">已签到</text>
       <text class="checkin-notice-title" wx:elif="{{canCheckin}}">签到时间已到</text>
@@ -140,7 +140,7 @@
 <view class="section" wx:if="{{detail.hasGroups && detail.desc}}">
   <view class="card shadow-card activity-desc-card">
     <view class="desc-header">
-      <view class="desc-icon">📋</view>
+      <image class="desc-icon" src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" />
       <text class="desc-title">活动描述</text>
     </view>
     <view class="desc-content">
@@ -180,7 +180,7 @@
     <view wx:if="{{detail.groups[currentGroupIndex]}}" class="group-detail-section">
       <!-- 审核提示 -->
       <view wx:if="{{detail.groups[currentGroupIndex].needReview}}" class="detail-info-card detail-info-card--review">
-        <view class="info-icon">🔍</view>
+        <view class="info-icon info-icon--blue"><image src="/images/ui-icons-mini/refresh-v2/registration-review-blue.png" mode="aspectFit" /></view>
         <view class="info-content">
           <text class="info-label">报名审核</text>
           <text class="info-text">本分组需要审核，报名后请耐心等待组织者审核通过</text>
@@ -188,8 +188,8 @@
       </view>
 
       <!-- 费用信息 -->
-      <view class="detail-info-card detail-info-card--primary">
-        <view class="info-icon">💰</view>
+      <view class="detail-info-card detail-info-card--fee">
+        <view class="info-icon info-icon--orange"><image src="/images/ui-icons-mini/refresh-v2/event-fee-orange.png" mode="aspectFit" /></view>
         <view class="info-content">
           <text class="info-label">活动费用</text>
           <text class="info-value">{{detail.groups[currentGroupIndex].feeType}} {{detail.groups[currentGroupIndex].feeType !== '免费' ? '￥' + detail.groups[currentGroupIndex].fee : ''}}</text>
@@ -197,8 +197,8 @@
       </view>
 
       <!-- 报名要求（随分组切换；若分组无值则回退到顶层 requirements；为空则隐藏） -->
-      <view wx:if="{{detail.groups[currentGroupIndex].requirements || detail.requirements}}" class="detail-info-card detail-info-card--info">
-        <view class="info-icon">📌</view>
+      <view wx:if="{{detail.groups[currentGroupIndex].requirements || detail.requirements}}" class="detail-info-card detail-info-card--notice">
+        <view class="info-icon info-icon--gold"><image src="/images/ui-icons-mini/refresh-v2/event-notice-gold.png" mode="aspectFit" /></view>
         <view class="info-content">
           <text class="info-label">报名要求</text>
           <text class="info-text">{{detail.groups[currentGroupIndex].requirements || detail.requirements}}</text>
@@ -207,7 +207,7 @@
 
       <!-- 活动说明及注意事项（随分组切换；若分组无值则回退到顶层 description；为空则隐藏） -->
       <view wx:if="{{detail.groups[currentGroupIndex].description || detail.description}}" class="detail-info-card detail-info-card--info">
-        <view class="info-icon">📝</view>
+        <view class="info-icon info-icon--blue"><image src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" /></view>
         <view class="info-content">
           <text class="info-label">活动说明及注意事项</text>
           <text class="info-text">{{detail.groups[currentGroupIndex].description || detail.description}}</text>
@@ -221,16 +221,16 @@
 <view class="section" wx:if="{{!detail.hasGroups}}">
   <view class="card shadow-card">
     <!-- 审核提示 -->
-    <view wx:if="{{detail.needReview}}" class="info-item" style="background: #fef3c7; padding: 20rpx; border-radius: 12rpx; border-left: 4rpx solid #f59e0b; margin-bottom: 24rpx;">
-      <view class="info-item__icon" style="background:#FEF3C7; color:#D97706;">🔍</view>
+    <view wx:if="{{detail.needReview}}" class="info-item review-notice">
+      <view class="info-item__icon info-item__icon--blue"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/registration-review-blue.png" mode="aspectFit" /></view>
       <view class="flex-col info-item__body">
-        <text class="info-label" style="color: #92400e;">报名审核</text>
-        <text class="info-value" style="color: #78350f; font-size: 26rpx;">本活动需要审核，报名后请耐心等待组织者审核通过</text>
+        <text class="info-label">报名审核</text>
+        <text class="info-value">本活动需要审核，报名后请耐心等待组织者审核通过</text>
       </view>
     </view>
 
     <view class="info-item">
-      <view class="info-item__icon" style="background:#E0E7FF; color:#4338CA;">💰</view>
+      <view class="info-item__icon info-item__icon--orange"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/event-fee-orange.png" mode="aspectFit" /></view>
       <view class="flex-col info-item__body">
         <text class="info-label">活动费用</text>
         <text class="info-value">{{extra.feeInfo}}</text>
@@ -243,7 +243,7 @@
 <view class="section" wx:if="{{!detail.hasGroups && detail.desc}}">
   <view class="card shadow-card activity-desc-card">
     <view class="desc-header">
-      <view class="desc-icon">📋</view>
+      <image class="desc-icon" src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" />
       <text class="desc-title">活动描述</text>
     </view>
     <view class="desc-content">
@@ -342,7 +342,7 @@
 <view wx:if="{{showSupplementCodeModal}}" class="supplement-code-mask" catchtap="closeSupplementCodeModal">
   <view class="supplement-code-dialog" catchtap="noop">
     <view class="supplement-code-hero">
-      <view class="supplement-code-icon">🎾</view>
+      <view class="supplement-code-icon"><image class="supplement-code-icon-image" src="/images/ui-icons-mini/refresh-v2/supplement-code-blue.png" mode="aspectFit" /></view>
       <view class="supplement-code-title-wrap">
         <text class="supplement-code-title">现场补录</text>
         <text class="supplement-code-subtitle">适用于已到现场但尚未线上报名的成员</text>

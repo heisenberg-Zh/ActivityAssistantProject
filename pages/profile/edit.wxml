@@ -56,9 +56,10 @@
         <view class="modal-close" bindtap="closeNicknameModal">×</view>
       </view>
       <view class="modal-body">
-        <input class="modal-input" value="{{tempNickname}}" maxlength="20" placeholder="请输入昵称" bindinput="onTempNicknameInput" />
+        <input class="modal-input" type="nickname" focus="{{nicknameInputFocused}}" value="{{tempNickname}}" maxlength="20" placeholder="请输入昵称" bindinput="onTempNicknameInput" />
         <text class="input-counter">{{tempNickname.length}}/20</text>
         <button class="nickname-sync-btn" bindtap="syncWechatNickname">同步微信昵称</button>
+        <text class="input-hint">点击“同步微信昵称”后，在输入键盘中确认使用；也可直接手动输入。</text>
       </view>
       <view class="modal-footer">
         <button class="modal-btn cancel" bindtap="closeNicknameModal">取消</button>

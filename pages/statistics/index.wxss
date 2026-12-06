@@ -361,17 +361,23 @@
 
 /* 区块提示 */
 .section-tip {
-  margin-top: 16rpx;
-  margin-bottom: 16rpx;
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  margin: 16rpx 0;
   padding: 20rpx 24rpx;
-  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
-  border-radius: 16rpx;
-  border-left: 4rpx solid #f59e0b;
+  background: #f3f8f5;
+  border: 1rpx solid #e1ece5;
+  border-radius: 20rpx;
 }
 
 .tip-text {
+  flex: 1;
+  min-width: 0;
   font-size: 26rpx;
-  color: #92400e;
+  color: #5f7068;
   line-height: 1.6;
-  font-weight: 500;
+  font-weight: 400;
 }
+
+.tip-icon { display: block; width: 36rpx; height: 36rpx; flex-shrink: 0; margin-top: 3rpx; }

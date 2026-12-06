@@ -74,6 +74,7 @@
               <text>时间：{{item.timeRange ? item.timeRange : '时间待定'}}</text>
             </view>
             <view class="row text-sm text-gray-500 mb-12 activity-card__meta-row">
+              <image class="activity-card__meta-icon" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" />
               <text>地点：{{item.place ? item.place : '地点待定'}}</text>
             </view>
             <view class="row-between mb-12">

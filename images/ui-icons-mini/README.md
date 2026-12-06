@@ -21,4 +21,4 @@ ui-html/icon-refresh-preview.html 的页面示意引用本目录。两个九宫�
 
 ## Refresh v2 icons (integrated)
 
-The mini-program pages now use the assets in `refresh-v2/`, generated from the editable SVG symbols in `images/ui-icons/refresh-v2/` and aligned to `ui-html/icon-refresh-preview-v2.html`. The 28 transparent 96 x 96 PNG color variants total about 64 KiB. Existing legacy PNGs are preserved. Activity metadata reuses calendar/users; category icons, statistics cards, profile data, and menu entries use their semantic color variants.
+The mini-program pages now use the assets in `refresh-v2/`, exported from the approved icon artwork embedded in `ui-html/icon-refresh-preview-v2.html`. The 43 transparent 96 x 96 PNG color variants total about 122 KiB. Fifteen additional scene icons now cover locations, event numbers and fees, signup review and requirements, event descriptions, on-site codes, managers, organizers, registration management, allow/deny lists, activity reminders, and time. Existing legacy PNGs are preserved. Activity metadata reuses calendar/users; category icons, statistics cards, profile data, and menu entries use their semantic color variants.

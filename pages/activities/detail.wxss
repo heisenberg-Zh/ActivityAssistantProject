@@ -420,7 +420,16 @@
 
 .info-list { display: flex; flex-direction: column; gap: 24rpx; }
 .info-item { display: flex; align-items: flex-start; padding: 20rpx; background: #F9FAFB; border-radius: 16rpx; }
-.info-item__icon { width: 80rpx; height: 80rpx; border-radius: 20rpx; display: flex; align-items: center; justify-content: center; font-size: 36rpx; margin-right: 16rpx; flex-shrink: 0; }
+.info-item__icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 16rpx;
+  flex-shrink: 0;
+}
 .info-item__body { gap: 8rpx; flex: 1; }
 
 /* 信息标签和值的样式 */
@@ -779,27 +788,24 @@
 /* 签到提示卡片 */
 .checkin-notice-card {
   display: flex;
-  align-items: center;
-  gap: 20rpx;
+  align-items: flex-start;
+  gap: 16rpx;
   padding: 24rpx;
-  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
-  border-left: 4rpx solid #10b981;
-  animation: pulse-border 2s ease-in-out infinite;
+  background: #f3f8f5;
+  border: 1rpx solid #e1ece5;
 }
 
-@keyframes pulse-border {
-  0%, 100% {
-    border-left-color: #10b981;
-  }
-  50% {
-    border-left-color: #059669;
-  }
-}
+
 
 .checkin-notice-icon {
-  font-size: 56rpx;
+  width: 64rpx;
+  height: 64rpx;
+  background: #fff4d8;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  line-height: 1;
 }
 
 .checkin-notice-content {
@@ -818,8 +824,8 @@
 
 .checkin-notice-text {
   font-size: 26rpx;
-  color: #065f46;
-  line-height: 1.5;
+  color: #5f7068;
+  line-height: 1.6;
 }
 
 .checkin-notice-card .btn {
@@ -873,9 +879,10 @@
   display: flex;
   align-items: flex-start;
   gap: 16rpx;
-  padding: 20rpx;
-  border-radius: 16rpx;
-  border-left: 4rpx solid;
+  padding: 22rpx;
+  border-radius: 20rpx;
+  background: #f6f9fc;
+  border: 1rpx solid #e5edf5;
 }
 
 .detail-info-card--primary {
@@ -889,18 +896,22 @@
 }
 
 .detail-info-card--info {
-  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-  border-left-color: #10b981;
+  background: #f4f8fd;
+  border-color: #e3edf8;
 }
 
 .detail-info-card--review {
-  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
-  border-left-color: #f59e0b;
+  background: #f4f8fd;
+  border-color: #e3edf8;
 }
 
 .info-icon {
-  font-size: 36rpx;
-  line-height: 1;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
@@ -931,8 +942,8 @@
 
 /* 活动描述卡片样式 */
 .activity-desc-card {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  border-left: 4rpx solid #3b82f6;
+  background: #f4f8fd;
+  border: 1rpx solid #e3edf8;
   padding: 28rpx 32rpx;
   overflow: hidden;
 }
@@ -945,9 +956,9 @@
 }
 
 .desc-icon {
-  font-size: 44rpx;
-  line-height: 1;
-  filter: drop-shadow(0 2rpx 8rpx rgba(59, 130, 246, 0.3));
+  width: 44rpx;
+  height: 44rpx;
+  flex-shrink: 0;
 }
 
 .desc-title {
@@ -972,4 +983,24 @@
   word-wrap: break-word;
   white-space: pre-wrap;
   display: block;
+}
+
+/* 与确认稿一致的透明线性图标及语义底板 */
+.info-item__icon-image { display: block; width: 40rpx; height: 40rpx; }
+.info-item__icon--blue, .info-icon--blue { background: #e8f2ff; }
+.info-item__icon--orange, .info-icon--orange { background: #fff0e5; }
+.info-item__icon--green { background: #e7f6ed; }
+.info-item__icon--gray { background: #edf2ef; }
+.info-icon--gold { background: #fff4d8; }
+.info-icon image, .checkin-notice-icon image { display: block; width: 40rpx; height: 40rpx; }
+.info-content, .checkin-notice-content { min-width: 0; word-break: break-word; }
+.detail-info-card--fee { background: #fff9f4; border-color: #f3e5d8; }
+.detail-info-card--notice { background: #fffcf4; border-color: #efe7d1; }
+.review-notice { padding: 22rpx; border-radius: 20rpx; background: #f4f8fd; border: 1rpx solid #e3edf8; margin-bottom: 24rpx; }
+.review-notice .info-value { color: #5f7068; font-size: 26rpx; font-weight: 400; line-height: 1.6; }
+.supplement-code-icon { background: #e8f2ff; box-shadow: none; }
+.supplement-code-icon-image { display: block; width: 48rpx; height: 48rpx; }
+@media (max-width: 360px) {
+  .checkin-notice-card { flex-wrap: wrap; }
+  .checkin-notice-card .btn { margin-left: 80rpx; }
 }

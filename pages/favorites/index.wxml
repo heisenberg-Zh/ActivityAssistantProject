@@ -31,7 +31,7 @@
 <view wx:else class="page-container">
   <!-- 空状态 -->
   <view wx:if="{{favoriteActivities.length === 0}}" class="empty-state">
-    <text class="empty-icon">⭐</text>
+    <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/star-gold.png" mode="aspectFit" />
     <text class="empty-title">暂无收藏活动</text>
     <text class="empty-hint">快去发现有趣的活动吧～</text>
     <navigator url="/pages/activities/list" open-type="switchTab" class="btn btn--primary empty-btn">浏览活动</navigator>

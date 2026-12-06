@@ -63,3 +63,5 @@ picker[disabled] .picker-input {
   background: #f3f4f6;
   opacity: 0.6;
 }
+
+.picker-icon { display: block; width: 32rpx; height: 32rpx; flex-shrink: 0; }
