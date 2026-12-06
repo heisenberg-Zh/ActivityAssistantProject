@@ -24,6 +24,7 @@ Page({
     phoneNoticeConsentOk: false,
     phoneConfirmDisabled: false,
     tempNickname: '',
+    nicknameInputFocused: false,
     tempPhone: ''
   },
 
@@ -249,7 +250,8 @@ Page({
   editNickname() {
     this.setData({
       showNicknameModal: true,
-      tempNickname: this.data.nickname
+      tempNickname: this.data.nickname,
+      nicknameInputFocused: false
     });
   },
 
@@ -258,7 +260,21 @@ Page({
    */
   closeNicknameModal() {
     this.setData({
-      showNicknameModal: false
+      showNicknameModal: false,
+      nicknameInputFocused: false
+    });
+  },
+
+  /**
+   * 打开微信昵称输入流程，由用户在系统键盘中确认使用微信昵称
+   */
+  syncWechatNickname() {
+    this.setData({ nicknameInputFocused: false }, () => {
+      setTimeout(() => {
+        if (this.data.showNicknameModal) {
+          this.setData({ nicknameInputFocused: true });
+        }
+      }, 100);
     });
   },
 
@@ -269,42 +285,6 @@ Page({
     this.setData({
       tempNickname: e.detail.value
     });
-  },
-
-  /**
-   * 同步微信昵称（需要用户主动点击触发）
-   */
-  async syncWechatNickname() {
-    try {
-      const res = await new Promise((resolve, reject) => {
-        wx.getUserProfile({
-          desc: '用于同步你的微信昵称到个人资料',
-          success: resolve,
-          fail: reject
-        });
-      });
-
-      const nickName = res && res.userInfo ? (res.userInfo.nickName || '') : '';
-      const cleaned = String(nickName || '').trim();
-      if (!cleaned) {
-        wx.showToast({ title: '未获取到微信昵称', icon: 'none' });
-        return;
-      }
-
-      // 微信可能返回脱敏昵称（如“微信用户”），此时不应覆盖用户已填写/已保存的昵称
-      if (cleaned === '微信用户') {
-        wx.showToast({ title: '微信未返回真实昵称，请手动填写', icon: 'none' });
-        return;
-      }
-
-      this.setData({
-        tempNickname: cleaned
-      });
-    } catch (err) {
-      // 用户拒绝/取消 或 接口不可用
-      console.warn('同步微信昵称失败:', err);
-      wx.showToast({ title: '同步失败，请稍后重试', icon: 'none' });
-    }
   },
 
   /**
@@ -324,6 +304,7 @@ Page({
     this.setData({
       nickname,
       showNicknameModal: false,
+      nicknameInputFocused: false,
       hasChanges: true
     });
   },
