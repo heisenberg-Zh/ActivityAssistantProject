@@ -27,6 +27,21 @@
 .toolbar-left { justify-content: flex-start; }
 .toolbar-right { justify-content: flex-end; }
 
+.toolbar-back {
+  width: 56rpx;
+  height: 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999rpx;
+  background: transparent;
+}
+
+.toolbar-back:active {
+  background: rgba(31, 41, 55, 0.08);
+  transform: scale(0.94);
+}
+
 .toolbar-center {
   flex: 1;
   text-align: center;

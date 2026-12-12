@@ -243,19 +243,24 @@ page {
 
 /* 返回按钮特殊样式 - 类似系统原生风格 */
 .icon-btn--back {
-  background: #f3f4f6;
-  border: 1rpx solid #e5e7eb;
+  margin-left: -16rpx;
+  background: transparent;
+  border: 0;
 }
 
 .icon-btn--back:active {
-  background: #e5e7eb;
+  background: rgba(31, 41, 55, 0.08);
 }
 
 .back-icon {
+  display: block;
+  width: 14rpx;
+  height: 14rpx;
+  box-sizing: border-box;
+  border-left: 3rpx solid currentColor;
+  border-bottom: 3rpx solid currentColor;
   color: #1f2937;
-  font-size: 36rpx;
-  font-weight: 300;
-  line-height: 1;
+  transform: translateX(3rpx) rotate(45deg);
 }
 
 .icon-dot {
