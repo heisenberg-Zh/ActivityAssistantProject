@@ -433,6 +433,11 @@ function transformResponse(data, url) {
   if (!data) return data;
 
   try {
+    // Export history has its own snapshot DTO and must bypass activity-page adaptation.
+    if (url.includes('/api/activities/export/history')) {
+      return data;
+    }
+
     // 活动相关接口
     if (url.includes('/api/activities') || url.includes('/api/admin/activities')) {
       // 数组数据

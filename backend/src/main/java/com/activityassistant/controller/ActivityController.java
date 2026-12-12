@@ -5,6 +5,7 @@ import com.activityassistant.dto.request.CreateActivityRequest;
 import com.activityassistant.dto.request.HomeActivityQueryRequest;
 import com.activityassistant.dto.request.UpdateActivityRequest;
 import com.activityassistant.dto.response.ActivityExportSummaryVO;
+import com.activityassistant.dto.response.ActivityExportHistoryPageVO;
 import com.activityassistant.dto.response.ActivityVO;
 import com.activityassistant.dto.response.ApiResponse;
 import com.activityassistant.security.SecurityUtils;
@@ -189,5 +190,14 @@ public class ActivityController {
         String userId = SecurityUtils.getCurrentUserId();
         ActivityExportSummaryVO summary = activityExportService.getExportSummary(userId, startDate, endDate);
         return ApiResponse.success(summary);
+    }
+
+    @GetMapping("/export/history")
+    public ApiResponse<ActivityExportHistoryPageVO> getExportHistory(
+            @RequestParam(defaultValue = "0") Integer page,
+            @RequestParam(defaultValue = "5") Integer size) {
+        String userId = SecurityUtils.getCurrentUserId();
+        ActivityExportHistoryPageVO history = activityExportService.getExportHistory(userId, page, size);
+        return ApiResponse.success(history);
     }
 }

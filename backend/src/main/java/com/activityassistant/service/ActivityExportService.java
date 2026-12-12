@@ -2,10 +2,15 @@ package com.activityassistant.service;
 
 import com.activityassistant.exception.BusinessException;
 import com.activityassistant.dto.response.ActivityExportSummaryVO;
+import com.activityassistant.dto.response.ActivityExportHistoryActivityVO;
+import com.activityassistant.dto.response.ActivityExportHistoryPageVO;
+import com.activityassistant.dto.response.ActivityExportHistoryVO;
 import com.activityassistant.model.Activity;
+import com.activityassistant.model.ActivityExportHistory;
 import com.activityassistant.model.Registration;
 import com.activityassistant.model.User;
 import com.activityassistant.repository.ActivityRepository;
+import com.activityassistant.repository.ActivityExportHistoryRepository;
 import com.activityassistant.repository.RegistrationRepository;
 import com.activityassistant.repository.UserRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -29,6 +34,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,6 +45,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 /**
  * Activity registration export service.
@@ -59,6 +68,7 @@ public class ActivityExportService {
     };
 
     private final ActivityRepository activityRepository;
+    private final ActivityExportHistoryRepository exportHistoryRepository;
     private final RegistrationRepository registrationRepository;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
@@ -70,7 +80,87 @@ public class ActivityExportService {
         Map<String, User> userById = loadUsers(exportData.registrations());
 
         byte[] content = buildSummaryWorkbook(exportData.activities(), registrationsByActivityId, userById, startDate, endDate);
+        recordExportHistory(userId, startDate, endDate, exportData, registrationsByActivityId);
         return new ExportFile(buildFilename(startDate, endDate), content);
+    }
+
+    public ActivityExportHistoryPageVO getExportHistory(String userId, int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 20);
+        Page<ActivityExportHistory> historyPage = exportHistoryRepository
+                .findByUserIdOrderByExportedAtDescIdDesc(userId,
+                        PageRequest.of(safePage, safeSize, Sort.unsorted()));
+        List<ActivityExportHistoryVO> records = historyPage.getContent().stream()
+                .map(this::toHistoryVO)
+                .collect(Collectors.toList());
+        String continuationStartDate = exportHistoryRepository
+                .findFirstByUserIdOrderByExportedAtDescIdDesc(userId)
+                .map(history -> history.getEffectiveEndDate().plusDays(1).toString())
+                .orElse(null);
+        return ActivityExportHistoryPageVO.builder()
+                .content(records)
+                .page(safePage)
+                .size(safeSize)
+                .totalElements(historyPage.getTotalElements())
+                .totalPages(historyPage.getTotalPages())
+                .hasNext(historyPage.hasNext())
+                .continuationStartDate(continuationStartDate)
+                .build();
+    }
+
+    private void recordExportHistory(String userId,
+                                     LocalDate startDate,
+                                     LocalDate endDate,
+                                     ExportData exportData,
+                                     Map<String, List<Registration>> registrationsByActivityId) {
+        List<ActivityExportHistoryActivityVO> activitySnapshots = exportData.activities().stream()
+                .map(activity -> ActivityExportHistoryActivityVO.builder()
+                        .activityId(activity.getId())
+                        .title(activity.getTitle())
+                        .activityDate(activity.getStartTime() == null ? null : activity.getStartTime().toLocalDate())
+                        .registrationCount(registrationsByActivityId.getOrDefault(activity.getId(), Collections.emptyList()).size())
+                        .build())
+                .collect(Collectors.toList());
+        LocalDate effectiveEndDate = endDate == null
+                ? LocalDate.now(ZoneId.of("Asia/Shanghai"))
+                : endDate;
+        try {
+            exportHistoryRepository.save(ActivityExportHistory.builder()
+                    .userId(userId)
+                    .startDate(startDate)
+                    .endDate(endDate)
+                    .effectiveEndDate(effectiveEndDate)
+                    .rangeText(buildRangeText(startDate, endDate))
+                    .activityCount(exportData.activities().size())
+                    .registrationCount(exportData.registrations().size())
+                    .activitySnapshotJson(objectMapper.writeValueAsString(activitySnapshots))
+                    .build());
+        } catch (Exception e) {
+            log.error("保存活动导出记录失败", e);
+            throw new BusinessException(500, "导出记录保存失败，请稍后重试");
+        }
+    }
+
+    private ActivityExportHistoryVO toHistoryVO(ActivityExportHistory history) {
+        List<ActivityExportHistoryActivityVO> activities;
+        try {
+            activities = objectMapper.readValue(history.getActivitySnapshotJson(),
+                    new TypeReference<List<ActivityExportHistoryActivityVO>>() {});
+        } catch (Exception e) {
+            log.warn("解析活动导出记录快照失败, id={}", history.getId(), e);
+            activities = Collections.emptyList();
+        }
+        return ActivityExportHistoryVO.builder()
+                .id(history.getId())
+                .startDate(history.getStartDate() == null ? null : history.getStartDate().toString())
+                .endDate(history.getEndDate() == null ? null : history.getEndDate().toString())
+                .effectiveEndDate(history.getEffectiveEndDate())
+                .rangeText(history.getRangeText())
+                .activityCount(history.getActivityCount())
+                .registrationCount(history.getRegistrationCount())
+                .activityList(activities)
+                .exportedAt(history.getExportedAt())
+                .build();
     }
 
     public ActivityExportSummaryVO getExportSummary(String userId, LocalDate startDate, LocalDate endDate) {

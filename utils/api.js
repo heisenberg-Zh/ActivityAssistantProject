@@ -1237,6 +1237,13 @@ const activityAPI = {
     showLoading: false
   }),
 
+  getExportHistory: (params = {}) => request('/api/activities/export/history', {
+    method: 'GET',
+    data: params,
+    useCache: false,
+    showLoading: false
+  }),
+
   exportActivities: (params = {}) => downloadFileWithAuth('/api/activities/export', params),
 
   // 创建活动（显示loading，增加超时时间）

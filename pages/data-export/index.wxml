@@ -3,14 +3,14 @@
     <view class="hero-mark">📤</view>
     <view class="hero-copy">
       <text class="hero-title">活动报名数据导出</text>
-      <text class="hero-desc">导出我发起和我管理的活动报名明细，文件将以 Excel 形式打开。</text>
+      <text class="hero-desc">按活动开始日期导出我发起和我管理的活动。生成文件即时下载，不在服务器留存。</text>
     </view>
   </view>
 
   <view class="section-card shadow-card">
     <view class="section-head">
       <text class="section-title">导出范围</text>
-      <text class="section-subtitle">默认不限制日期</text>
+      <text class="section-subtitle">仅本人可查看导出记录</text>
     </view>
 
     <view class="rule-list">
@@ -20,11 +20,11 @@
       </view>
       <view class="rule-item">
         <text class="rule-dot"></text>
-        <text class="rule-text">筛选依据：活动创建时间</text>
+        <text class="rule-text">筛选依据：活动开始日期（起止日期均包含）</text>
       </view>
       <view class="rule-item">
         <text class="rule-dot"></text>
-        <text class="rule-text">报名状态：全部保留</text>
+        <text class="rule-text">报名记录：仅统计已通过报名</text>
       </view>
     </view>
   </view>
@@ -51,6 +51,15 @@
       </picker>
     </view>
 
+    <view class="continuation-card">
+      <view class="continuation-copy">
+        <text class="continuation-title">接续上次导出</text>
+        <text class="continuation-desc" wx:if="{{continuationStartDate}}">从 {{continuationStartDate}} 开始，结束日期由你选择</text>
+        <text class="continuation-desc" wx:else>导出过记录后，可从上次截至日期的次日继续</text>
+      </view>
+      <switch color="#0f766e" checked="{{continueFromLast}}" disabled="{{!continuationStartDate || exporting}}" bindchange="onContinuationChange" />
+    </view>
+
     <view class="action-row">
       <button class="action-btn action-btn--primary" loading="{{exporting}}" disabled="{{exporting}}" bindtap="exportExcel">
         {{exporting ? '导出中...' : '导出 Excel'}}
@@ -59,8 +68,63 @@
     </view>
   </view>
 
+  <view class="section-card history-card shadow-card" wx:if="{{isLoggedIn}}">
+    <view class="section-head history-head">
+      <view>
+        <text class="section-title">最近导出</text>
+        <text class="history-caption">仅显示你本人生成的记录</text>
+      </view>
+      <text class="history-count" wx:if="{{historyTotal}}">{{historyTotal}} 条记录</text>
+    </view>
+
+    <view class="history-state" wx:if="{{historyLoading && !historyRecords.length}}">
+      <view class="history-spinner"></view>
+      <text>正在读取导出记录…</text>
+    </view>
+    <view class="history-empty" wx:elif="{{!historyError && !historyRecords.length}}">
+      <view class="history-empty-mark">↗</view>
+      <text class="history-empty-title">还没有导出记录</text>
+      <text class="history-empty-desc">完成一次数据导出后，记录会显示在这里</text>
+    </view>
+    <view class="history-error" wx:elif="{{historyError && !historyRecords.length}}">
+      <text>暂时无法读取记录，请检查网络后重试</text>
+      <text class="history-retry" bindtap="retryHistoryLoad">重试</text>
+    </view>
+
+    <view class="history-list" wx:if="{{historyRecords.length}}">
+      <view class="history-item" wx:for="{{historyRecords}}" wx:key="id">
+        <view class="history-item-top" bindtap="toggleHistoryDetails" data-id="{{item.id}}">
+          <view class="history-date-mark"><text>导出</text></view>
+          <view class="history-main">
+            <text class="history-time">{{item.exportedAt}}</text>
+            <text class="history-range">{{item.rangeText}}</text>
+            <view class="history-stats">
+              <text>{{item.activityCount}} 场活动</text>
+              <text class="history-stat-separator">·</text>
+              <text>{{item.registrationCount}} 条已通过报名</text>
+            </view>
+          </view>
+          <text class="history-chevron {{expandedHistoryId === item.id ? 'is-open' : ''}}">⌄</text>
+        </view>
+        <view class="history-details" wx:if="{{expandedHistoryId === item.id}}">
+          <view class="activity-snapshot" wx:for="{{item.activityList}}" wx:for-item="activity" wx:key="activityId">
+            <view class="snapshot-copy">
+              <text class="snapshot-title">{{activity.title}}</text>
+              <text class="snapshot-date">{{activity.activityDate || '日期未设置'}}</text>
+            </view>
+            <text class="snapshot-count">{{activity.registrationCount}} 条报名</text>
+          </view>
+          <text class="history-no-activities" wx:if="{{!item.activityList.length}}">该记录没有活动清单</text>
+          <button class="history-repeat" catchtap="repeatExportHistory" data-id="{{item.id}}" disabled="{{exporting}}">按此范围重新导出</button>
+        </view>
+      </view>
+      <view class="history-error history-inline-error" wx:if="{{historyError}}">读取更多记录失败，请稍后重试</view>
+      <button class="history-more" wx:if="{{historyHasMore}}" loading="{{historyLoading}}" disabled="{{historyLoading}}" bindtap="loadMoreHistory">{{historyLoading ? '加载中…' : '加载更多记录'}}</button>
+    </view>
+  </view>
+
   <view class="hint-card">
     <text class="hint-title">使用提示</text>
-    <text class="hint-text">文件打开后，可通过右上角菜单转发或保存。导出文件不会长期保存在服务器。</text>
+    <text class="hint-text">记录只包含导出范围、数量和活动清单，不包含报名人员明细。重新导出时会按当前数据和权限重新生成文件。</text>
   </view>
 </view>
