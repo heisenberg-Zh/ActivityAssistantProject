@@ -124,6 +124,8 @@ Page({
     this.setData({ isLoggedIn });
 
     if (!isLoggedIn) {
+      this._activitiesGeneration = (this._activitiesGeneration || 0) + 1;
+      wx.hideLoading();
       this.setData({ list: [], display: [] });
       return;
     }
@@ -132,6 +134,9 @@ Page({
   },
 
   async loadActivities() {
+    const generation = (this._activitiesGeneration || 0) + 1;
+    this._activitiesGeneration = generation;
+    const currentUserId = app.globalData.currentUserId || '';
     try {
       wx.showLoading({ title: '加载中...' });
 
@@ -168,6 +173,8 @@ Page({
         activityAPI.getManagedActivities({ page: 0, size: 200 }),
         registrationAPI.getMyRegistrations({ page: 0, size: 300 })
       ]);
+
+      if (generation !== this._activitiesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
 
       const [createdRes, managedRes, registrationsRes] = settled.map((r) => {
         if (r.status === 'fulfilled') return r.value;
@@ -214,6 +221,8 @@ Page({
         }
       }));
 
+      if (generation !== this._activitiesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
+
       const joinedItems = joinedItemsRaw
         .filter(Boolean)
         .filter(item => !createdIds.has(item.id) && !managedIds.has(item.id));
@@ -224,6 +233,8 @@ Page({
       this.applyFilters();
       wx.hideLoading();
     } catch (err) {
+      if (generation !== this._activitiesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
+      if (err && err.type === 'SESSION_CHANGED') return;
       wx.hideLoading();
       console.error('加载我的活动失败:', err);
       wx.showToast({ title: err?.message || '加载失败，请稍后重试', icon: 'none' });

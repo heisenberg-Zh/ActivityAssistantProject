@@ -195,7 +195,7 @@ const requestWithRetry = async (requestFn, options = {}) => {
     console.error(`[Request] 请求最终失败 (尝试 ${attemptCount} 次):`, error);
 
     // 显示错误提示
-    if (config.showError) {
+    if (config.showError && errorType !== 'SESSION_CHANGED') {
       wx.showToast({
         title: errorMessage,
         icon: 'none',

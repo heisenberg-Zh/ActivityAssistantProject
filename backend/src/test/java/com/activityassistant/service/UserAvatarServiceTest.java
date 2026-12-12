@@ -26,7 +26,7 @@ import static org.mockito.Mockito.*;
 class UserAvatarServiceTest {
 
     @Mock private UserRepository userRepository;
-    @Spy private UserMapper userMapper = new UserMapper();
+    @Spy private UserMapper userMapper = new UserMapper(new AvatarUrlResolver("https://hdjl-api.openlink.net.cn"));
     @Mock private WeChatService weChatService;
     @Mock private JwtUtil jwtUtil;
     @Mock private ActivityRepository activityRepository;
@@ -104,5 +104,16 @@ class UserAvatarServiceTest {
 
         assertFalse(user.isAvatarNoticePending());
         verify(userRepository).save(user);
+    }
+
+    @Test
+    void profileMarksUnrecoverableLegacyAvatarForTheOwner() {
+        User user = User.builder().id("u1").nickname("用户一")
+                .avatar("https://aap.hngsj.com/uploads/avatar/old.jpg").build();
+
+        var profile = userMapper.toVOWithFullInfo(user);
+
+        assertTrue(profile.getAvatarRefreshRequired());
+        assertEquals("", profile.getAvatar());
     }
 }

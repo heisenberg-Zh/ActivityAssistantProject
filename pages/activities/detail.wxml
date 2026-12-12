@@ -19,7 +19,7 @@
 </view>
 
 <!-- 正常活动详情页面 -->
-<view wx:else>
+<view wx:else class="activity-detail-page">
 <view class="detail-header">
   <text class="detail-title">{{detail.title}}</text>
   <view class="favorite-icon {{isFavorited ? 'favorite-icon--active' : ''}}" bindtap="toggleFavorite">
@@ -274,7 +274,7 @@
       <block wx:for="{{members}}" wx:key="id" wx:for-item="item" wx:for-index="idx">
         <view wx:if="{{idx < 8}}" class="participants-avatar-item">
           <!-- 优先显示用户真实头像，否则显示首字母头像 -->
-          <image wx:if="{{item.avatar}}" src="{{item.avatar}}" mode="cover" class="participants-avatar-img" />
+          <image wx:if="{{item.avatar}}" src="{{item.avatar}}" mode="cover" class="participants-avatar-img" binderror="onMemberAvatarError" data-index="{{idx}}" />
           <view wx:else class="participants-avatar-initial" style="background: {{item.bgColor}}">
             <text class="initial-text">{{item.initial}}</text>
           </view>

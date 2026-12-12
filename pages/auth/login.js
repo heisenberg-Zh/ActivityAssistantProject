@@ -1,6 +1,7 @@
 // pages/auth/login.js
 const { API_CONFIG } = require('../../utils/config.js');
 const { setSecureStorage } = require('../../utils/security.js');
+const { clearRequestCache } = require('../../utils/api.js');
 const app = getApp();
 
 const PRIVACY_CONSENT_KEY = 'privacyConsent';
@@ -11,7 +12,8 @@ Page({
   data: {
     canLogin: true,
     isDev: false,  // 生产环境：禁用开发模式登录
-    privacyConsent: false
+    privacyConsent: false,
+    statusBarHeight: 0
   },
 
   ensurePrivacyConsent() {
@@ -123,6 +125,9 @@ Page({
     };
 
     // 保存mock数据
+    clearRequestCache();
+    app._authGeneration = (app._authGeneration || 0) + 1;
+    wx.removeStorageSync('manualLogout');
     wx.setStorageSync('token', mockToken);
     wx.setStorageSync('isLoggedIn', true);
 
@@ -354,6 +359,12 @@ Page({
   saveLoginInfo(loginData) {
     const { token, userInfo } = loginData;  // 修正：后端返回 userInfo 而不是 user
 
+    // 新登录可能属于另一账号，先清掉上一个会话留下的响应缓存。
+    clearRequestCache();
+
+    app._authGeneration = (app._authGeneration || 0) + 1;
+    wx.removeStorageSync('manualLogout');
+
     console.log('保存用户信息:', {
       userId: userInfo.id,  // 修正：后端返回 id 而不是 userId
       nickname: userInfo.nickname
@@ -407,6 +418,16 @@ Page({
    * 生命周期函数--监听页面加载
    */
   onLoad(options) {
+    let statusBarHeight = app.globalData.statusBarHeight || 0;
+    try {
+      if (!statusBarHeight && wx.getWindowInfo) {
+        statusBarHeight = wx.getWindowInfo().statusBarHeight || 0;
+      }
+    } catch (err) {
+      console.warn('读取状态栏高度失败，使用默认位置:', err);
+    }
+    this.setData({ statusBarHeight });
+
     // 初始化隐私协议同意状态（仅在版本未变更时记住勾选）
     try {
       const stored = wx.getStorageSync(PRIVACY_CONSENT_KEY);

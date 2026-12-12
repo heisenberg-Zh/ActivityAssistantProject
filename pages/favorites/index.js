@@ -28,6 +28,8 @@ Page({
     this.setData({ isLoggedIn });
 
     if (!isLoggedIn) {
+      this._favoritesGeneration = (this._favoritesGeneration || 0) + 1;
+      wx.hideLoading();
       // 游客模式：显示游客提示，不加载数据
       console.log('👤 游客模式：我的收藏页面显示游客状态');
       this.setData({
@@ -42,14 +44,17 @@ Page({
 
   // 加载收藏列表（从后端API获取）
   async loadFavorites() {
+    const generation = (this._favoritesGeneration || 0) + 1;
+    this._favoritesGeneration = generation;
+    const currentUserId = app.globalData.currentUserId || '';
     try {
       this.setData({ loading: true });
       wx.showLoading({ title: '加载中...' });
 
-      const currentUserId = app.globalData.currentUserId || null;
-
       // 从后端API获取收藏列表
       const result = await favoriteAPI.getMyFavorites({ page: 0, size: 100 });
+
+      if (generation !== this._favoritesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
 
       if (result.code !== 0) {
         throw new Error(result.message || '获取收藏列表失败');
@@ -101,6 +106,8 @@ Page({
 
       wx.hideLoading();
     } catch (error) {
+      if (generation !== this._favoritesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
+      if (error && error.type === 'SESSION_CHANGED') return;
       console.error('加载收藏列表失败:', error);
       this.setData({ loading: false });
       wx.hideLoading();

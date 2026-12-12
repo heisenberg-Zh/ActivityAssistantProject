@@ -17,6 +17,7 @@ const { checkActivityViewPermission } = require('../../utils/activity-helper.js'
 const { checkManagementPermission } = require('../../utils/activity-management-helper.js');
 const { getActivityImage } = require('../../utils/default-images.js');
 const { markActivityRead } = require('../../utils/activity-read.js');
+const { clearRequestCache } = require('../../utils/api.js');
 const app = getApp();
 
 // 状态到CSS类名的映射
@@ -92,6 +93,14 @@ Page({
     if (this.data.organizer && this.data.organizer.avatar) {
       this.setData({ 'organizer.avatar': '' });
     }
+  },
+
+  onMemberAvatarError(e) {
+    const index = Number(e.currentTarget.dataset.index);
+    if (!Number.isInteger(index) || index < 0 || index >= this.data.members.length) return;
+    const members = this.data.members.slice();
+    members[index] = { ...members[index], avatar: '' };
+    this.setData({ members });
   },
 
   noop() {},
@@ -235,12 +244,35 @@ Page({
 
   onShow() {
     if (this.data.id && this.data.hasLoadedOnce && !this.data.loading) {
+      const currentUserId = app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '';
+      if (this._loadedUserId !== currentUserId) {
+        clearRequestCache();
+        this._sessionGeneration = (this._sessionGeneration || 0) + 1;
+        this.setData({
+          loading: true,
+          hasLoadedOnce: false,
+          hasPermission: true,
+          detail: {},
+          organizer: {},
+          members: [],
+          allRegistrations: [],
+          isRegistered: false,
+          isCheckedIn: false,
+          canManage: false,
+          managementRole: '',
+          isFavorited: false
+        });
+      }
       this.loadActivityDetail(this.data.id);
     }
   },
 
   // 加载活动详情
   async loadActivityDetail(id) {
+    const generation = (this._sessionGeneration || 0) + 1;
+    this._sessionGeneration = generation;
+    const requestToken = wx.getStorageSync('token') || '';
+    const requestUserId = app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '';
     try {
       wx.showLoading({ title: '加载中...' });
 
@@ -305,6 +337,16 @@ Page({
         activityAPI.getDetail(id, detailParams),
         registrationAPI.getByActivity(id, { page: 0, size: 100 })
       ]);
+
+      if (generation !== this._sessionGeneration) {
+        wx.hideLoading();
+        return;
+      }
+      if ((wx.getStorageSync('token') || '') !== requestToken || (app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '') !== requestUserId) {
+        this.setData({ loading: false, hasLoadedOnce: false, detail: {}, organizer: {}, members: [], allRegistrations: [], isRegistered: false, isCheckedIn: false, canManage: false, isFavorited: false });
+        wx.hideLoading();
+        return;
+      }
 
       // 检查API响应
       if (detailResult.code !== 0) {
@@ -682,10 +724,16 @@ Page({
         isFavorited, // 是否已收藏
         loading: false
       });
+      this._loadedUserId = requestUserId;
 
       wx.hideLoading();
     } catch (err) {
       wx.hideLoading();
+      if (generation !== this._sessionGeneration) return;
+      if ((wx.getStorageSync('token') || '') !== requestToken || (app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '') !== requestUserId) {
+        this.setData({ loading: false, hasLoadedOnce: false, detail: {}, organizer: {}, members: [], allRegistrations: [], isRegistered: false, isCheckedIn: false, canManage: false, isFavorited: false });
+        return;
+      }
       console.error('加载活动详情失败:', err);
 
       const message = (err && err.message) ? String(err.message) : '加载失败';

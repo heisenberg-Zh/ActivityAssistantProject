@@ -34,6 +34,8 @@ Page({
     this.setData({ isLoggedIn });
 
     if (!isLoggedIn) {
+      this._messagesGeneration = (this._messagesGeneration || 0) + 1;
+      wx.hideLoading();
       // 游客模式：显示游客提示，不加载消息
       console.log('👤 游客模式：消息中心页面显示游客状态');
       this.setData({
@@ -48,6 +50,9 @@ Page({
 
   // 加载消息列表（从后端API获取）
   async loadMessages() {
+    const generation = (this._messagesGeneration || 0) + 1;
+    this._messagesGeneration = generation;
+    const currentUserId = app.globalData.currentUserId || '';
     let loadingShown = false;
     try {
       wx.showLoading({ title: '加载中...' });
@@ -55,6 +60,8 @@ Page({
 
       // 从后端API获取消息列表
       const result = await messageAPI.getMyMessages({ page: 0, size: 100 });
+
+      if (generation !== this._messagesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
 
       if (result.code !== 0) {
         throw new Error(result.message || '获取消息列表失败');
@@ -94,6 +101,8 @@ Page({
         loadingShown = false;
       }
     } catch (error) {
+      if (generation !== this._messagesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
+      if (error && error.type === 'SESSION_CHANGED') return;
       console.error('加载消息列表失败:', error);
 
       // 确保隐藏loading

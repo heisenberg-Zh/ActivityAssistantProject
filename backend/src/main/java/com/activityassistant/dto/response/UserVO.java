@@ -39,6 +39,9 @@ public class UserVO {
     @Schema(description = "是否需要展示头像升级提示")
     private Boolean avatarNoticePending;
 
+    @Schema(description = "旧头像地址已失效，提示本人重新设置头像")
+    private Boolean avatarRefreshRequired;
+
     @Schema(description = "手机号（脱敏）", example = "138****8000")
     private String phone;
 

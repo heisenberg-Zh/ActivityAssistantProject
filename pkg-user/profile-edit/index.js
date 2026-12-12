@@ -1,6 +1,6 @@
 // pages/profile/edit.js
 const { userAPI, uploadAPI } = require('../../utils/api.js');
-const { fixImageUrl } = require('../../utils/formatter.js');
+const { fixImageUrl, isLegacyAvatarUrl } = require('../../utils/formatter.js');
 const { getSecureStorage, setSecureStorage } = require('../../utils/security.js');
 const { requestCache } = require('../../utils/request-manager.js');
 const { hasValidConsent: hasPhoneNoticeConsent, setConsent: setPhoneNoticeConsent } = require('../utils/phone-notice-consent.js');
@@ -11,6 +11,7 @@ Page({
     avatarUrl: '',
     avatarUrlRaw: '', // 保存用：不带缓存参数的URL
     avatarSource: 'LEGACY',
+    avatarRefreshRequired: false,
     avatarLoaded: false,
     avatarLoadFailed: false,
     nickname: '',
@@ -97,7 +98,8 @@ Page({
           app.globalData.currentUserId = resolvedUserId;
           app.globalData.isLoggedIn = true;
         }
-        let rawAvatarUrl = (userData.avatar || '').split('?')[0];
+        const legacyAvatar = isLegacyAvatarUrl(userData.avatar);
+        let rawAvatarUrl = legacyAvatar ? '' : (userData.avatar || '').split('?')[0];
         if (rawAvatarUrl.startsWith('wxfile://') || rawAvatarUrl.startsWith('http://tmp/')) {
           rawAvatarUrl = '';
         }
@@ -105,6 +107,7 @@ Page({
           avatarUrl: rawAvatarUrl ? fixImageUrl(rawAvatarUrl) : '',
           avatarUrlRaw: rawAvatarUrl,
           avatarSource: userData.avatarSource || 'LEGACY',
+          avatarRefreshRequired: userData.avatarRefreshRequired === true || legacyAvatar,
           avatarLoaded: true,
           avatarLoadFailed: false,
           nickname: userData.nickname || '',
@@ -120,7 +123,8 @@ Page({
         // 如果API失败，从本地存储获取基本信息（兼容加密和普通存储）
         const userInfo = getSecureStorage('userInfo') || wx.getStorageSync('userInfo') || {};
         const userId = getSecureStorage('currentUserId') || wx.getStorageSync('currentUserId') || '';
-        let rawAvatarUrl = (userInfo.avatarUrl || '').split('?')[0];
+        const legacyAvatar = isLegacyAvatarUrl(userInfo.avatarUrl);
+        let rawAvatarUrl = legacyAvatar ? '' : (userInfo.avatarUrl || '').split('?')[0];
         if (rawAvatarUrl.startsWith('wxfile://') || rawAvatarUrl.startsWith('http://tmp/')) {
           rawAvatarUrl = '';
         }
@@ -128,6 +132,7 @@ Page({
           avatarUrl: rawAvatarUrl ? fixImageUrl(rawAvatarUrl) : '',
           avatarUrlRaw: rawAvatarUrl,
           avatarSource: userInfo.avatarSource || 'LEGACY',
+          avatarRefreshRequired: userInfo.avatarRefreshRequired === true || legacyAvatar,
           avatarLoaded: true,
           avatarLoadFailed: false,
           nickname: userInfo.nickName || '',
@@ -145,7 +150,8 @@ Page({
       // 降级处理：从本地存储获取（兼容加密和普通存储）
       const userInfo = getSecureStorage('userInfo') || wx.getStorageSync('userInfo') || {};
       const userId = getSecureStorage('currentUserId') || wx.getStorageSync('currentUserId') || '';
-      let rawAvatarUrl = (userInfo.avatarUrl || '').split('?')[0];
+      const legacyAvatar = isLegacyAvatarUrl(userInfo.avatarUrl);
+      let rawAvatarUrl = legacyAvatar ? '' : (userInfo.avatarUrl || '').split('?')[0];
       if (rawAvatarUrl.startsWith('wxfile://') || rawAvatarUrl.startsWith('http://tmp/')) {
         rawAvatarUrl = '';
       }
@@ -153,6 +159,7 @@ Page({
         avatarUrl: rawAvatarUrl ? fixImageUrl(rawAvatarUrl) : '',
         avatarUrlRaw: rawAvatarUrl,
         avatarSource: userInfo.avatarSource || 'LEGACY',
+        avatarRefreshRequired: userInfo.avatarRefreshRequired === true || legacyAvatar,
         avatarLoaded: true,
         avatarLoadFailed: false,
         nickname: userInfo.nickName || '',
@@ -253,7 +260,8 @@ Page({
         const channel = res.eventChannel;
         channel.emit('avatarPickerInit', {
           avatar: fixImageUrl(this.data.avatarUrlRaw || this.data.avatarUrl),
-          source: this.data.avatarSource
+          source: this.data.avatarSource,
+          avatarRefreshRequired: this.data.avatarRefreshRequired
         });
         channel.on('avatarPicked', (selection) => {
           if (!selection || !selection.avatar) return;
@@ -549,6 +557,7 @@ Page({
           nickName: result.data.nickname,
           avatarUrl: result.data.avatar,
           avatarSource: result.data.avatarSource || avatarSource,
+          avatarRefreshRequired: result.data.avatarRefreshRequired === true || isLegacyAvatarUrl(result.data.avatar),
           id: result.data.id,
           phone: result.data.phone || ''
         };
@@ -585,6 +594,7 @@ Page({
         app.globalData.avatarUpdateTime = Date.now();
 
         this.setData({
+          avatarRefreshRequired: result.data.avatarRefreshRequired === true || isLegacyAvatarUrl(result.data.avatar),
           originalPhone: result.data.phone || '',
           phoneDirty: false,
           hasChanges: false

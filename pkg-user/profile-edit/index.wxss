@@ -7,6 +7,22 @@
   padding-bottom: 200rpx;
 }
 
+.avatar-refresh-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin: 20rpx 24rpx 0;
+  padding: 22rpx 24rpx;
+  border: 1rpx solid #f2dfb7;
+  border-radius: 18rpx;
+  background: #fffaf0;
+}
+.avatar-refresh-copy { display: flex; flex: 1; flex-direction: column; gap: 6rpx; }
+.avatar-refresh-title { color: #72521d; font-size: 27rpx; font-weight: 600; }
+.avatar-refresh-text { color: #806d4c; font-size: 23rpx; line-height: 1.5; }
+.avatar-refresh-action { flex: none; color: #8a641e; font-size: 24rpx; }
+
 /* ===== 列表布局 ===== */
 .profile-list {
   background: #ffffff;

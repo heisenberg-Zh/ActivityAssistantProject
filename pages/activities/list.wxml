@@ -34,14 +34,14 @@
     </view>
   </view>
 
-  <view class="content-section">
-    <view wx:if="{{needsLogin}}" class="empty-state">
-      <view class="empty-state__title">登录后查看活动</view>
-      <view class="empty-state__desc">登录后可查看公开活动，以及与你相关的私密活动（创建/管理/白名单/已报名）。</view>
-      <view class="empty-state__actions">
-        <view class="btn btn--primary" catchtap="goLogin">去登录</view>
-        <view class="btn btn--secondary" catchtap="goHome">去首页</view>
+  <view class="content-section {{needsLogin ? 'content-section--guest' : ''}}">
+    <view wx:if="{{needsLogin}}" class="empty-state empty-state--guest">
+      <view class="guest-activity-icon">
+        <image src="/images/ui-icons-mini/refresh-v2/activity-list-blue.png" mode="aspectFit" />
       </view>
+      <view class="empty-state__title">登录后查看活动</view>
+      <view class="empty-state__desc">登录后可查看公开活动及你有权限访问的活动。</view>
+      <view class="guest-login-button" catchtap="goLogin">立即登录</view>
     </view>
 
     <view wx:elif="{{!loading && filtered.length === 0}}" class="empty-state">

@@ -3,7 +3,7 @@
 /* ==================== 基础容器 ==================== */
 .login-container {
   min-height: 100vh;
-  background: linear-gradient(160deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+  background: linear-gradient(160deg, #1f5d78 0%, #287f88 54%, #6a9b82 100%);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -16,7 +16,7 @@
 .decoration-sphere {
   position: absolute;
   border-radius: 50%;
-  opacity: 0.15;
+  opacity: 0.1;
   filter: blur(60rpx);
   pointer-events: none;
 }
@@ -27,7 +27,7 @@
   background: radial-gradient(circle, rgba(255, 255, 255, 0.8) 0%, transparent 70%);
   top: -200rpx;
   right: -100rpx;
-  animation: float-sphere-1 20s ease-in-out infinite;
+  animation: none;
 }
 
 .decoration-sphere--bottom {
@@ -36,7 +36,7 @@
   background: radial-gradient(circle, rgba(255, 255, 255, 0.6) 0%, transparent 70%);
   bottom: -150rpx;
   left: -100rpx;
-  animation: float-sphere-2 18s ease-in-out infinite;
+  animation: none;
 }
 
 @keyframes float-sphere-1 {
@@ -52,33 +52,32 @@
 /* ==================== 返回按钮（重新设计） ==================== */
 .back-button {
   position: fixed;
-  top: 40rpx;
-  left: 32rpx;
+  left: 0;
   z-index: 1000;
-  width: 72rpx;
-  height: 72rpx;
+  width: 88rpx;
+  height: 88rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.25);
+  background: transparent;
   border-radius: 50%;
-  backdrop-filter: blur(20rpx);
-  border: 2rpx solid rgba(255, 255, 255, 0.4);
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.15);
   transition: all 0.3s ease;
 }
 
 .back-button:active {
   transform: scale(0.92);
-  background: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .back-arrow {
-  font-size: 40rpx;
-  font-weight: bold;
+  display: block;
+  width: 14rpx;
+  height: 14rpx;
+  box-sizing: border-box;
+  border-left: 3rpx solid currentColor;
+  border-bottom: 3rpx solid currentColor;
   color: #ffffff;
-  line-height: 1;
-  text-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.2);
+  transform: translateX(3rpx) rotate(45deg);
 }
 
 /* ==================== 内容区域 ==================== */
@@ -97,12 +96,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-bottom: 100rpx;
+  margin-bottom: 64rpx;
 }
 
 .logo-wrapper {
   position: relative;
-  margin-bottom: 48rpx;
+  margin-bottom: 32rpx;
 }
 
 /* 圆形透明遮罩 + logo 图片 */
@@ -119,7 +118,7 @@
   overflow: hidden;
   position: relative;
   z-index: 2;
-  animation: float-logo 3s ease-in-out infinite;
+  animation: none;
 }
 
 .logo-image {
@@ -143,7 +142,8 @@
   background: radial-gradient(circle, rgba(255, 255, 255, 0.4) 0%, transparent 70%);
   border-radius: 50%;
   filter: blur(40rpx);
-  animation: glow-pulse 3s ease-in-out infinite;
+  opacity: 0.3;
+  animation: none;
 }
 
 @keyframes glow-pulse {
@@ -173,7 +173,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 14rpx;
-  margin-bottom: 100rpx;
+  margin-bottom: 64rpx;
   padding: 0 28rpx;
 }
 
@@ -186,29 +186,25 @@
   border-radius: 18rpx;
   backdrop-filter: blur(20rpx);
   border: 1rpx solid rgba(255, 255, 255, 0.2);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.feature-card:active {
-  transform: translateY(-4rpx);
-  background: rgba(255, 255, 255, 0.18);
-  box-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.15);
+  box-shadow: 0 8rpx 24rpx rgba(14, 50, 59, 0.08);
 }
 
 .feature-icon-wrapper {
-  width: 64rpx;
-  height: 64rpx;
+  width: 72rpx;
+  height: 72rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   background: rgba(255, 255, 255, 0.2);
   border-radius: 50%;
-  margin-bottom: 10rpx;
+  margin-bottom: 12rpx;
   border: 2rpx solid rgba(255, 255, 255, 0.3);
 }
 
-.feature-icon {
-  font-size: 34rpx;
+.feature-icon-image {
+  display: block;
+  width: 44rpx;
+  height: 44rpx;
 }
 
 .feature-title {
@@ -289,15 +285,10 @@
   z-index: 2;
 }
 
-.wechat-icon {
-  font-size: 36rpx;
-  margin-right: 12rpx;
-}
-
 .btn-text {
   font-size: 32rpx;
   font-weight: 700;
-  color: #667eea;
+  color: #28766f;
   letter-spacing: 2rpx;
 }
 

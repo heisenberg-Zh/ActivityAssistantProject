@@ -20,6 +20,8 @@
             src="{{member.avatar}}"
             mode="cover"
             class="member-avatar-img"
+            binderror="onMemberAvatarError"
+            data-index="{{index}}"
           />
           <view wx:else class="member-avatar-placeholder" style="background: {{member.bgColor}};">
             <text class="avatar-initial">{{member.initial}}</text>

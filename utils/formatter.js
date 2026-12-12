@@ -212,6 +212,8 @@ const getNameInitial = (name) => {
   return name.charAt(0).toUpperCase();
 };
 
+const isLegacyAvatarUrl = (value) => /^https?:\/\/aap\.hngsj\.com(?::\d+)?(?:\/|$)/i.test(String(value || '').trim());
+
 // 格式化文件大小
 const formatFileSize = (bytes) => {
   if (bytes === 0) return '0 B';
@@ -349,6 +351,7 @@ module.exports = {
   formatNumber,
   getAvatarColor,
   getNameInitial,
+  isLegacyAvatarUrl,
   formatFileSize,
   formatActivityType,
   objectToQueryString,

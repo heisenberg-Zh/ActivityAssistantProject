@@ -2,6 +2,7 @@
 const { sanitizeInput, escapeHtml } = require('./security.js');
 const { requestWithRetry, NetworkErrorType, requestCache } = require('./request-manager.js');
 const { transformResponse, transformRequest } = require('./data-adapter.js');
+const { activities, participants, registrations, checkinRecords } = require('./mock.js');
 
 // 模拟网络延迟
 const delay = (ms = 500) => new Promise(resolve => setTimeout(resolve, ms));
@@ -11,6 +12,11 @@ const request = async (url, options = {}) => {
   // 从全局配置获取useMock设置
   const app = getApp();
   const globalUseMock = app?.globalData?.useMock !== undefined ? app.globalData.useMock : false;
+  const requestToken = wx.getStorageSync('token') || '';
+  const authGeneration = app?._authGeneration || 0;
+  const isCurrentSession = () => (wx.getStorageSync('token') || '') === requestToken
+    && (getApp()?._authGeneration || 0) === authGeneration;
+  const sessionChangedError = () => ({ type: 'SESSION_CHANGED', message: '登录状态已变化' });
 
   const {
     method = 'GET',
@@ -28,6 +34,7 @@ const request = async (url, options = {}) => {
   // Mock模式
   if (mock) {
     await delay(300);
+    if (!isCurrentSession()) throw sessionChangedError();
     return mockRequest(url, method, data);
   }
 
@@ -54,6 +61,10 @@ const request = async (url, options = {}) => {
   // 创建请求函数
   const requestFn = () => {
     return new Promise((resolve, reject) => {
+      if (!isCurrentSession()) {
+        reject(sessionChangedError());
+        return;
+      }
       const app = getApp();
       const apiBase = app?.globalData?.apiBase || '';
       const transformedData = transformRequest(cleanedData, url, method);
@@ -68,6 +79,10 @@ const request = async (url, options = {}) => {
         },
         timeout,
         success: (res) => {
+          if (!isCurrentSession()) {
+            reject(sessionChangedError());
+            return;
+          }
           if (res.statusCode === 200) {
             try {
               let result = res.data;
@@ -116,6 +131,10 @@ const request = async (url, options = {}) => {
           }
         },
         fail: (err) => {
+          if (!isCurrentSession()) {
+            reject(sessionChangedError());
+            return;
+          }
           console.error('Request fail:', err);
           reject({
             type: NetworkErrorType.REQUEST_FAIL,
@@ -137,6 +156,7 @@ const request = async (url, options = {}) => {
     });
     return result;
   } catch (error) {
+    if (!isCurrentSession()) throw sessionChangedError();
     // 处理401错误 - 尝试静默登录后重试
     if (error.type === 'AUTH_EXPIRED' && error.needRetry && _retry401) {
       console.log('🔄 检测到401错误，尝试静默登录后重试...');
@@ -212,8 +232,12 @@ const downloadFileWithAuth = (url, params = {}) => {
 
 const ACTIVITY_LIST_DIRTY_KEY = 'activity_list_dirty';
 
-const clearActivityCaches = () => {
+const clearRequestCache = () => {
   requestCache.clear();
+};
+
+const clearActivityCaches = () => {
+  clearRequestCache();
 };
 
 const invalidateActivityCaches = () => {
@@ -464,13 +488,97 @@ const mockRequest = (url, method, data) => {
 
   // 签到相关接口
   if (url === '/api/checkins' && method === 'POST') {
+    const currentUserId = getApp()?.globalData?.currentUserId || wx.getStorageSync('currentUserId');
+    const registration = registrations.find(r => r.activityId === data.activityId && r.userId === currentUserId && r.status === 'approved');
     const newCheckin = {
       id: 'c' + (checkinRecords.length + 1),
       ...data,
+      userId: currentUserId,
+      registrationId: registration?.id || '',
+      isLate: false,
+      isValid: true,
+      distance: 0,
       checkinTime: new Date().toISOString()
     };
     checkinRecords.push(newCheckin);
     return { code: 0, data: newCheckin, message: '签到成功' };
+  }
+
+  if (url.startsWith('/api/checkins/my/activity/')) {
+    const activityId = url.split('/').pop();
+    const currentUserId = getApp()?.globalData?.currentUserId || wx.getStorageSync('currentUserId');
+    const registration = registrations.find(r => r.activityId === activityId && r.userId === currentUserId);
+    const checkin = registration ? checkinRecords.find(c => c.registrationId === registration.id) : null;
+    return {
+      code: 0,
+      data: {
+        activityId,
+        registrationId: registration?.status === 'approved' ? registration.id : null,
+        hasApprovedRegistration: registration?.status === 'approved',
+        checked: Boolean(registration?.status === 'approved' && checkin),
+        checkinTime: checkin?.checkinTime || null,
+        isLate: checkin?.isLate ?? null,
+        isValid: checkin?.isValid ?? null,
+        distance: checkin?.distance ?? null
+      },
+      message: 'success'
+    };
+  }
+
+  if (url.startsWith('/api/checkins/activity/') && url.endsWith('/overview')) {
+    const activityId = url.split('/')[4];
+    const activity = activities.find(item => item.id === activityId) || {};
+    const approved = registrations.filter(item => item.activityId === activityId && item.status === 'approved');
+    const rows = approved.map(registration => {
+      const checkin = checkinRecords.find(item => item.registrationId === registration.id);
+      const user = participants.find(item => item.id === registration.userId) || {};
+      return { registration, checkin, user };
+    });
+    const checkedCount = rows.filter(row => row.checkin).length;
+    const uncheckedCount = rows.length - checkedCount;
+    const lateCount = rows.filter(row => row.checkin?.isLate).length;
+    const outOfRangeCount = rows.filter(row => row.checkin?.isValid === false).length;
+    const filter = data.status || 'all';
+    const filtered = rows.filter(row => {
+      if (filter === 'unchecked') return !row.checkin;
+      if (filter === 'late') return Boolean(row.checkin?.isLate);
+      if (filter === 'out_of_range') return row.checkin?.isValid === false;
+      return true;
+    });
+    const page = Number(data.page || 0);
+    const size = Number(data.size || 20);
+    const content = filtered.slice(page * size, (page + 1) * size).map(({ registration, checkin, user }) => ({
+      registrationId: registration.id,
+      userId: registration.userId,
+      registrationName: registration.name,
+      userNickname: user.nickname,
+      userAvatar: user.avatar,
+      checkinTime: checkin?.checkinTime || null,
+      isLate: checkin?.isLate || false,
+      isValid: checkin ? checkin.isValid : null,
+      distance: checkin?.distance ?? null
+    }));
+    const totalPages = Math.ceil(filtered.length / size);
+    return {
+      code: 0,
+      data: {
+        activityId,
+        activityTitle: activity.title || '',
+        activityStatus: activity.status || '',
+        startTime: activity.startTime || null,
+        endTime: activity.endTime || null,
+        needCheckin: activity.needCheckin !== false,
+        locationVerificationConfigured: activity.latitude !== null && activity.latitude !== undefined && activity.longitude !== null && activity.longitude !== undefined,
+        checkinRadius: activity.checkinRadius || 500,
+        approvedCount: rows.length,
+        checkedCount,
+        uncheckedCount,
+        lateCount,
+        outOfRangeCount,
+        participants: { content, number: page, size, totalElements: filtered.length, totalPages, hasNext: page + 1 < totalPages }
+      },
+      message: 'success'
+    };
   }
 
   if (url.startsWith('/api/checkins/activity/')) {
@@ -1078,7 +1186,7 @@ const activityAPI = {
   getList: (params = {}) => request('/api/activities', {
     method: 'GET',
     data: params,  // 支持 type, status, keyword, page, size, sort 等参数
-    useCache: true,
+    useCache: params.isPublic === true,
     cacheMaxAge: 3 * 60 * 1000, // 缓存3分钟
     showLoading: false
   }),
@@ -1087,8 +1195,7 @@ const activityAPI = {
   getDetail: (id, params = {}) => request(`/api/activities/${id}`, {
     method: 'GET',
     data: params,
-    useCache: true,
-    cacheMaxAge: 5 * 60 * 1000, // 缓存5分钟
+    useCache: false, // 活动详情可能包含按当前用户权限计算的字段，不跨会话复用
     showLoading: false
   }),
 
@@ -1111,8 +1218,7 @@ const activityAPI = {
   getMyActivities: (params = {}) => request('/api/activities/my-activities', {
     method: 'GET',
     data: params,  // 支持分页参数
-    useCache: true,
-    cacheMaxAge: 2 * 60 * 1000,
+    useCache: false,
     showLoading: false
   }),
 
@@ -1120,8 +1226,7 @@ const activityAPI = {
   getManagedActivities: (params = {}) => request('/api/activities/managed-activities', {
     method: 'GET',
     data: params,
-    useCache: true,
-    cacheMaxAge: 2 * 60 * 1000,
+    useCache: false,
     showLoading: false
   }),
 
@@ -1296,16 +1401,27 @@ const checkinAPI = {
   getMyCheckins: (params = {}) => request('/api/checkins/my', {
     method: 'GET',
     data: params,  // 支持分页参数
-    useCache: true,
-    cacheMaxAge: 1 * 60 * 1000 // 缓存1分钟
+    useCache: false
   }),
 
   // 获取活动签到列表
   getByActivity: (activityId, params = {}) => request(`/api/checkins/activity/${activityId}`, {
     method: 'GET',
     data: params,  // 支持分页参数
-    useCache: true,
-    cacheMaxAge: 1 * 60 * 1000 // 缓存1分钟
+    useCache: false // 活动签到名单按权限返回，不跨用户缓存
+  }),
+
+  // 只获取当前登录用户本人在指定活动中的状态
+  getMyActivityStatus: (activityId) => request(`/api/checkins/my/activity/${activityId}`, {
+    method: 'GET',
+    useCache: false
+  }),
+
+  // 活动发起人/管理员的签到管理概览与分页名单
+  getManagementOverview: (activityId, params = {}) => request(`/api/checkins/activity/${activityId}/overview`, {
+    method: 'GET',
+    data: params,
+    useCache: false
   })
 };
 
@@ -1361,15 +1477,13 @@ const statisticsAPI = {
   // 获取活动统计
   getActivityStatistics: (activityId) => request(`/api/statistics/activities/${activityId}`, {
     method: 'GET',
-    useCache: true,
-    cacheMaxAge: 2 * 60 * 1000  // 缓存2分钟
+    useCache: false // 活动统计可能受私密活动权限影响，不跨账号复用
   }),
 
   // 获取用户统计
   getUserStatistics: (userId) => request(`/api/statistics/users/${userId}`, {
     method: 'GET',
-    useCache: true,
-    cacheMaxAge: 5 * 60 * 1000  // 缓存5分钟
+    useCache: false
   }),
 
   // 获取我的统计
@@ -1381,10 +1495,9 @@ const statisticsAPI = {
     }
     return request('/api/statistics/my', {
       method: 'GET',
-      useCache: true,
-      cacheMaxAge: 2 * 60 * 1000,  // 缓存2分钟
       data: { period },
-      ...options
+      ...options,
+      useCache: false
     });
   }
 };
@@ -1828,6 +1941,7 @@ const uploadAPI = {
 
 module.exports = {
   request,
+  clearRequestCache,
   activityAPI,
   registrationAPI,
   checkinAPI,

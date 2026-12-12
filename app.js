@@ -195,6 +195,8 @@ App({
    * 3. 微信登录态有效，自动续期
    */
   async silentLogin() {
+    if (wx.getStorageSync('manualLogout') === true) return;
+    const authGeneration = this._authGeneration || 0;
     try {
       console.log('🔐 开始静默登录检查...');
 
@@ -212,6 +214,7 @@ App({
       console.log('💡 检查微信登录态...');
       wx.checkSession({
         success: async () => {
+          if (authGeneration !== (this._authGeneration || 0) || wx.getStorageSync('manualLogout') === true) return;
           console.log('✅ 微信登录态有效，Token可继续使用');
           // 微信登录态有效，Token也可以继续使用
           this.globalData.isLoggedIn = true;
@@ -232,6 +235,7 @@ App({
    * 避免频繁刷新，使用节流机制
    */
   async checkAndRefreshLogin() {
+    if (wx.getStorageSync('manualLogout') === true) return;
     try {
       // 节流：距离上次检查少于30秒，跳过
       const now = Date.now();
@@ -267,11 +271,13 @@ App({
    * 核心逻辑：调用wx.login获取code，然后调用后端登录接口
    */
   async performSilentLogin() {
+    if (wx.getStorageSync('manualLogout') === true) return;
     if (this._silentLoginPromise) {
       console.log('🔁 复用进行中的静默登录请求');
       return this._silentLoginPromise;
     }
 
+    const authGeneration = this._authGeneration || 0;
     this._silentLoginPromise = (async () => {
     try {
       console.log('🔄 执行静默登录...');
@@ -283,8 +289,12 @@ App({
       // 第二步：调用后端登录API
       const response = await this.callLoginAPI(code);
 
+      // 用户已退出或主动重新登录时，丢弃此前静默登录的结果。
+      if (authGeneration !== (this._authGeneration || 0) || wx.getStorageSync('manualLogout') === true) return;
+
       if (response.code === 0 && response.data) {
         const { token, userInfo } = response.data;
+        require('./utils/api.js').clearRequestCache();
 
         // 第三步：保存登录信息
         wx.setStorageSync('token', token);
@@ -370,7 +380,10 @@ App({
   },
 
   // 清除用户信息
-  clearUserInfo() {
+  clearUserInfo({ manual = false } = {}) {
+    this._authGeneration = (this._authGeneration || 0) + 1;
+    require('./utils/api.js').clearRequestCache();
+    if (manual) wx.setStorageSync('manualLogout', true);
     this.globalData.userInfo = null;
     this.globalData.isLoggedIn = false;
     this.globalData.currentUserId = null;

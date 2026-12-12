@@ -116,6 +116,12 @@ Page({
 
   // 每次显示页面时刷新数据
   async onShow() {
+    const isLoggedIn = app.checkLoginStatus();
+    const currentUserId = isLoggedIn ? (app.globalData.currentUserId || '') : '';
+    if (this._lastSessionUserId !== undefined && this._lastSessionUserId !== currentUserId) {
+      this._activityLoadGeneration = (this._activityLoadGeneration || 0) + 1;
+      this.setData({ list: [], enrichedActivities: [], loading: true });
+    }
     await this.refreshCreateActivityAccess();
     activityAPI.consumeActivityListDirty && activityAPI.consumeActivityListDirty();
     await this.loadActivities();
@@ -155,6 +161,8 @@ Page({
 
   // 加载活动数据
   async loadActivities() {
+    const generation = (this._activityLoadGeneration || 0) + 1;
+    this._activityLoadGeneration = generation;
     try {
       wx.showLoading({ title: '加载中...' });
 
@@ -264,15 +272,30 @@ Page({
         return shouldShowInHome(activity);
       });
 
+      const stillLoggedIn = app.checkLoginStatus();
+      const stillCurrentUserId = stillLoggedIn ? (app.globalData.currentUserId || '') : '';
+      if (generation !== this._activityLoadGeneration) return;
+      if (stillLoggedIn !== isLoggedIn || stillCurrentUserId !== (currentUserId || '')) {
+        wx.hideLoading();
+        this.setData({ list: [], enrichedActivities: [], loading: false });
+        return;
+      }
+
       this.setData({
         list: validActivities,
         enrichedActivities: validActivities,
         loading: false
       });
+      this._lastSessionUserId = currentUserId || '';
 
       wx.hideLoading();
     } catch (err) {
+      if (generation !== this._activityLoadGeneration) return;
       wx.hideLoading();
+      if (err && err.type === 'SESSION_CHANGED') {
+        this.setData({ list: [], enrichedActivities: [], loading: false });
+        return;
+      }
       console.error('加载活动数据失败:', err);
       wx.showToast({
         title: err.message || '加载失败，请稍后重试',

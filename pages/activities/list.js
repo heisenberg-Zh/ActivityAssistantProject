@@ -89,14 +89,19 @@ Page({
   },
 
   async onShow() {
-    if (app.checkLoginStatus() && this.data.needsLogin) {
+    const isLoggedIn = app.checkLoginStatus();
+    if (!isLoggedIn) {
+      this.setNeedsLogin();
+      return;
+    }
+
+    const currentUserId = app.globalData.currentUserId || '';
+    if (this.data.needsLogin || this._loadedUserId !== currentUserId) {
       await this.initAndLoad({ resetAdminPaging: true });
       return;
     }
 
-    if (app.checkLoginStatus() && !this.data.needsLogin) {
-      this.refreshReadFlags();
-    }
+    this.refreshReadFlags();
   },
 
   async onPullDownRefresh() {
@@ -111,11 +116,23 @@ Page({
   },
 
   setNeedsLogin() {
+    this._sessionGeneration = (this._sessionGeneration || 0) + 1;
+    this._loadedUserId = '';
+    wx.hideLoading();
     this.setData({
       needsLogin: true,
+      isSystemAdmin: false,
+      keyword: '',
+      activeStatus: 'all',
+      activeType: 'all',
+      statusFilters: buildFilters(STATUS_FILTER_OPTIONS_USER, 'all'),
+      typeFilters: buildFilters(TYPE_FILTER_OPTIONS, 'all'),
       loading: false,
       list: [],
-      filtered: []
+      filtered: [],
+      adminPage: 0,
+      adminHasMore: true,
+      adminLoadingMore: false
     });
   },
 
@@ -126,7 +143,11 @@ Page({
       return;
     }
 
-    this.setData({ needsLogin: false, loading: true });
+    const generation = (this._sessionGeneration || 0) + 1;
+    this._sessionGeneration = generation;
+    const currentUserId = app.globalData.currentUserId || '';
+    this._loadedUserId = currentUserId;
+    this.setData({ needsLogin: false, loading: true, list: [], filtered: [], isSystemAdmin: false });
 
     let isSystemAdmin = false;
     try {
@@ -135,6 +156,8 @@ Page({
     } catch (e) {
       isSystemAdmin = false;
     }
+
+    if (generation !== this._sessionGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
 
     const statusOptions = isSystemAdmin ? STATUS_FILTER_OPTIONS_ADMIN : STATUS_FILTER_OPTIONS_USER;
 
@@ -158,17 +181,17 @@ Page({
     this.setData(nextData);
 
     if (isSystemAdmin) {
-      await this.loadSystemAdminActivities({ append: false });
+      await this.loadSystemAdminActivities({ append: false, generation, currentUserId });
     } else {
-      await this.loadUserActivities();
+      await this.loadUserActivities(generation, currentUserId);
     }
   },
 
-  async loadUserActivities() {
+  async loadUserActivities(generation = this._sessionGeneration, currentUserId = app.globalData.currentUserId || '') {
     try {
       wx.showLoading({ title: '加载中...' });
 
-      const currentUserId = app.globalData.currentUserId || null;
+      currentUserId = currentUserId || null;
 
       const settled = await Promise.allSettled([
         activityAPI.getList({
@@ -281,6 +304,8 @@ Page({
         return bTime - aTime;
       });
 
+      if (generation !== this._sessionGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== (currentUserId || '')) return;
+
       this.setData({
         list: enriched,
         loading: false
@@ -291,6 +316,8 @@ Page({
     } catch (err) {
       wx.hideLoading();
       console.error('加载活动数据失败:', err);
+      if (generation !== this._sessionGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== (currentUserId || '')) return;
+      if (err && err.type === 'SESSION_CHANGED') return;
       wx.showToast({
         title: err.message || '加载失败，请稍后重试',
         icon: 'none',
@@ -300,7 +327,7 @@ Page({
     }
   },
 
-  async loadSystemAdminActivities({ append }) {
+  async loadSystemAdminActivities({ append, generation = this._sessionGeneration, currentUserId = app.globalData.currentUserId || '' }) {
     try {
       if (append) {
         this.setData({ adminLoadingMore: true });
@@ -322,6 +349,8 @@ Page({
       if (!res || res.code !== 0) {
         throw new Error(res?.message || '获取活动列表失败');
       }
+
+      if (generation !== this._sessionGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== (currentUserId || '')) return;
 
       const pageData = res.data || {};
       const content = pageData.content || pageData || [];
@@ -384,6 +413,8 @@ Page({
     } catch (err) {
       wx.hideLoading();
       console.error('加载系统活动数据失败:', err);
+      if (generation !== this._sessionGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
+      if (err && err.type === 'SESSION_CHANGED') return;
       wx.showToast({
         title: err.message || '加载失败，请稍后重试',
         icon: 'none',

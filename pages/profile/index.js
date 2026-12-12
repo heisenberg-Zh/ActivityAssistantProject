@@ -1,7 +1,7 @@
 // pages/profile/index.js
-const { userAPI, statisticsAPI, feedbackAPI, adminAPI } = require('../../utils/api.js');
+const { userAPI, statisticsAPI, feedbackAPI, adminAPI, clearRequestCache } = require('../../utils/api.js');
 const { sanitizeInput } = require('../../utils/security.js');
-const { fixImageUrl } = require('../../utils/formatter.js');
+const { fixImageUrl, isLegacyAvatarUrl } = require('../../utils/formatter.js');
 const app = getApp();
 
 // 统一菜单列表（按需求顺序排列）
@@ -41,6 +41,8 @@ Page({
       avatarUrl: '' // 添加头像URL字段
     },
     avatarReady: false,
+    guestAvatarError: false,
+    avatarRefreshRequired: false,
     stats: [
       { label: '创建活动', value: 0, icon: '/images/ui-icons-mini/refresh-v2/flag-orange.png' },
       { label: '参与活动', value: 0, icon: '/images/ui-icons-mini/refresh-v2/calendar-green.png' },
@@ -68,6 +70,23 @@ Page({
    * 生命周期函数--监听页面显示
    */
   onShow() {
+    const activeUserId = app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '';
+    if (this.data.user.id && this.data.user.id !== activeUserId) {
+      this.setData({
+        avatarRefreshRequired: false,
+        guestAvatarError: false,
+        user: { name: '游客', role: '登录后查看个人活动与数据', id: '', tagline: '', initial: '游', avatarUrl: '' },
+        avatarReady: false,
+        stats: [
+          { label: '创建活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/flag-orange.png' },
+          { label: '参与活动', value: '-', icon: '/images/ui-icons-mini/refresh-v2/calendar-green.png' },
+          { label: '签到率', value: '-', icon: '/images/ui-icons-mini/refresh-v2/check-blue.png' }
+        ],
+        isSystemAdmin: false,
+        menuLinks: buildMenuLinks(false)
+      });
+    }
+
     // 首次进入页面时，onLoad 已经触发过一次加载，这里跳过一次避免重复请求
     if (this._skipNextOnShowReload) {
       this._skipNextOnShowReload = false;
@@ -97,6 +116,7 @@ Page({
   prepareAvatarDisplay(avatarUrl) {
     this._avatarLoadTaskId = (this._avatarLoadTaskId || 0) + 1;
     const taskId = this._avatarLoadTaskId;
+    const requestToken = wx.getStorageSync('token');
 
     if (!avatarUrl) {
       this.setData({
@@ -117,7 +137,7 @@ Page({
     wx.getImageInfo({
       src: avatarUrl,
       success: (res) => {
-        if (taskId !== this._avatarLoadTaskId) {
+        if (taskId !== this._avatarLoadTaskId || !app.checkLoginStatus() || wx.getStorageSync('token') !== requestToken) {
           return;
         }
 
@@ -127,7 +147,7 @@ Page({
         });
       },
       fail: (err) => {
-        if (taskId !== this._avatarLoadTaskId) {
+        if (taskId !== this._avatarLoadTaskId || !app.checkLoginStatus() || wx.getStorageSync('token') !== requestToken) {
           return;
         }
 
@@ -145,10 +165,14 @@ Page({
    */
   async loadUserData() {
     if (this._loadingUserData) {
+      const currentUserId = app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '';
+      if ((this._activeRequestUserId || '') !== currentUserId) this._reloadUserDataAfterLoad = true;
       return;
     }
 
     this._loadingUserData = true;
+    let requestToken = '';
+    let requestUserId = '';
 
     try {
       this.setData({ loading: true });
@@ -160,11 +184,14 @@ Page({
 
       // 如果没有 token 且未登录，显示游客状态
       if (!token || !isLoggedIn) {
+        this._activeRequestUserId = '';
         console.log('👤 游客模式：显示游客状态');
         this.setData({
+          guestAvatarError: false,
+          avatarRefreshRequired: false,
           user: {
             name: '游客',
-            role: '点击登录按钮登录',
+            role: '登录后查看个人活动与数据',
             id: '',
             tagline: '',
             initial: '游',
@@ -182,6 +209,10 @@ Page({
         });
         return;
       }
+
+      requestToken = token;
+      requestUserId = app.globalData.currentUserId || '';
+      this._activeRequestUserId = requestUserId;
 
       // 检查是否是Mock token（离线模式）
       const isMockMode = token.startsWith('mock_token_');
@@ -207,6 +238,8 @@ Page({
         const profileRes = await userAPI.getProfile();
         const [statsRes, adminRes] = await Promise.all([statsPromise, adminPromise]);
 
+        if (!app.checkLoginStatus() || wx.getStorageSync('token') !== requestToken || (app.globalData.currentUserId || '') !== requestUserId) return;
+
         const isSystemAdmin = adminRes && adminRes.code === 0 && adminRes.data && adminRes.data.systemAdmin === true;
         this.setData({
           isSystemAdmin,
@@ -216,12 +249,14 @@ Page({
         // 处理用户信息
         if (profileRes && profileRes.data) {
           const userData = profileRes.data;
+          const legacyAvatar = isLegacyAvatarUrl(userData.avatar);
+          this.setData({ avatarRefreshRequired: userData.avatarRefreshRequired === true || legacyAvatar });
           this.maybeShowAvatarUpgradePrompt(userData);
           // 对用户输入数据进行安全清理
           const userName = sanitizeInput(userData.nickname || '用户', { maxLength: 50 });
 
           // 处理头像URL：如果为空则使用默认头像
-          let avatarUrl = userData.avatar || '';
+          let avatarUrl = legacyAvatar ? '' : (userData.avatar || '');
 
           // 调试日志
           console.log('后端返回的头像URL:', avatarUrl);
@@ -288,6 +323,8 @@ Page({
 
       this.setData({ loading: false });
     } catch (error) {
+      const currentApp = getApp();
+      if (requestToken && (!currentApp.checkLoginStatus() || wx.getStorageSync('token') !== requestToken || (currentApp.globalData.currentUserId || '') !== requestUserId)) return;
       console.error('加载用户数据失败:', error);
       this.setData({ loading: false });
 
@@ -320,9 +357,11 @@ Page({
 
         // 显示游客状态
         this.setData({
+          guestAvatarError: false,
+          avatarRefreshRequired: false,
           user: {
             name: '游客',
-            role: '点击登录按钮登录',
+            role: '登录后查看个人活动与数据',
             id: '',
             tagline: '',
             initial: '游',
@@ -350,9 +389,11 @@ Page({
 
         // 设置游客状态
         this.setData({
+          guestAvatarError: false,
+          avatarRefreshRequired: false,
           user: {
             name: '游客',
-            role: '点击登录按钮登录',
+            role: '登录后查看个人活动与数据',
             id: '',
             tagline: '',
             initial: '游',
@@ -368,6 +409,10 @@ Page({
       }
     } finally {
       this._loadingUserData = false;
+      if (this._reloadUserDataAfterLoad) {
+        this._reloadUserDataAfterLoad = false;
+        setTimeout(() => this.loadUserData(), 0);
+      }
     }
   },
 
@@ -419,8 +464,8 @@ Page({
    * 加载未读消息数量（从后端API获取）
    */
   async loadUnreadMessageCount() {
+    const token = wx.getStorageSync('token');
     try {
-      const token = wx.getStorageSync('token');
       const isLoggedIn = app.checkLoginStatus && app.checkLoginStatus();
       if (!token || !isLoggedIn) {
         const updatedMenuLinks = this.data.menuLinks.map(item => {
@@ -437,6 +482,8 @@ Page({
 
       // 从后端API获取消息列表
       const result = await messageAPI.getMyMessages({ page: 0, size: 100 });
+
+      if (!app.checkLoginStatus() || wx.getStorageSync('token') !== token) return;
 
       if (result.code === 0 && result.data) {
         // 兼容多种后端数据格式
@@ -469,6 +516,7 @@ Page({
         console.log(`📬 未读消息数量: ${unreadCount}`);
       }
     } catch (err) {
+      if (!app.checkLoginStatus() || wx.getStorageSync('token') !== token) return;
       console.error('加载未读消息数量失败:', err);
       // 失败时清空徽章
       const updatedMenuLinks = this.data.menuLinks.map(item => {
@@ -543,6 +591,7 @@ Page({
   },
 
   maybeShowAvatarUpgradePrompt(userData) {
+    if (userData && (userData.avatarRefreshRequired === true || isLegacyAvatarUrl(userData.avatar))) return;
     if (!userData || userData.avatarNoticePending !== true || this._avatarUpgradePromptShown) return;
     this._avatarUpgradePromptShown = true;
     wx.showModal({
@@ -657,7 +706,9 @@ Page({
 
           // 清除用户信息和登录状态
           const app = getApp();
-          app.clearUserInfo();
+          clearRequestCache();
+          app.clearUserInfo({ manual: true });
+          this._avatarLoadTaskId = (this._avatarLoadTaskId || 0) + 1;
 
           // 清除token
           wx.removeStorageSync('token');
@@ -682,11 +733,17 @@ Page({
           });
 
           // 刷新当前页面，显示游客状态（不跳转）
-          setTimeout(() => {
-            this.setData({
+          this.setData({
+              isSystemAdmin: false,
+              menuLinks: buildMenuLinks(false),
+              showFeedbackModal: false,
+              feedbackContent: '',
+              feedbackCount: 0,
+              guestAvatarError: false,
+              avatarRefreshRequired: false,
               user: {
                 name: '游客',
-                role: '点击登录按钮登录',
+                role: '登录后查看个人活动与数据',
                 id: '',
                 tagline: '',
                 initial: '游',
@@ -699,8 +756,7 @@ Page({
                 { label: '签到率', value: '-', icon: '/images/ui-icons-mini/refresh-v2/check-blue.png' }
               ],
               loading: false
-            });
-          }, 500);
+          });
         }
       }
     });
@@ -727,5 +783,9 @@ Page({
         'user.avatarUrl': ''
       });
     }
+  },
+
+  onGuestAvatarError() {
+    this.setData({ guestAvatarError: true });
   }
 });

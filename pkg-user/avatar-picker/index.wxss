@@ -12,6 +12,20 @@ page {
   padding: 24rpx 28rpx 0;
 }
 
+.avatar-refresh-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  flex: none;
+  margin-bottom: 18rpx;
+  padding: 18rpx 22rpx;
+  border: 1rpx solid #f2dfb7;
+  border-radius: 16rpx;
+  background: #fffaf0;
+}
+.avatar-refresh-title { color: #72521d; font-size: 25rpx; font-weight: 600; }
+.avatar-refresh-text { color: #806d4c; font-size: 22rpx; line-height: 1.45; }
+
 .preview-card {
   display: flex;
   align-items: center;

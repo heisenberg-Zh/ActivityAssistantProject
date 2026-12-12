@@ -45,6 +45,7 @@ Page({
     this.setData({ isLoggedIn });
 
     if (!isLoggedIn) {
+      this._statisticsRequestId = (this._statisticsRequestId || 0) + 1;
       // 游客模式：显示游客提示，不加载数据
       console.log('👤 游客模式：统计页面显示游客状态');
       this.setData({
@@ -66,11 +67,12 @@ Page({
   async loadStatistics(period = this.data.currentRange) {
     const requestId = (this._statisticsRequestId || 0) + 1;
     this._statisticsRequestId = requestId;
+    const currentUserId = app.globalData.currentUserId || '';
     try {
       this.setData({ loading: true });
 
       const response = await statisticsAPI.getMyStatistics(period);
-      if (requestId !== this._statisticsRequestId) return;
+      if (requestId !== this._statisticsRequestId || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
 
       if (response && response.data) {
         const data = response.data;
@@ -138,7 +140,7 @@ Page({
           console.warn('加载创建活动权限失败:', accessErr);
         }
 
-        if (requestId !== this._statisticsRequestId) return;
+        if (requestId !== this._statisticsRequestId || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
 
         this.setData({
           joinedStats,
@@ -154,7 +156,8 @@ Page({
         throw new Error('数据格式错误');
       }
     } catch (error) {
-      if (requestId !== this._statisticsRequestId) return;
+      if (requestId !== this._statisticsRequestId || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
+      if (error && error.type === 'SESSION_CHANGED') return;
       console.error('加载统计数据失败:', error);
       this.setData({ loading: false, loadError: true });
 

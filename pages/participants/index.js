@@ -107,6 +107,14 @@ Page({
     }
   },
 
+  onMemberAvatarError(e) {
+    const index = Number(e.currentTarget.dataset.index);
+    if (!Number.isInteger(index) || index < 0 || index >= this.data.members.length) return;
+    const members = this.data.members.slice();
+    members[index] = { ...members[index], avatar: '' };
+    this.setData({ members });
+  },
+
   // 返回
   goBack() {
     const pages = getCurrentPages();

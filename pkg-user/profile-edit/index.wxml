@@ -1,5 +1,12 @@
 <!-- pages/profile/edit.wxml -->
 <view class="container">
+  <view wx:if="{{avatarRefreshRequired}}" class="avatar-refresh-notice" bindtap="openAvatarPicker">
+    <view class="avatar-refresh-copy">
+      <text class="avatar-refresh-title">原头像已失效</text>
+      <text class="avatar-refresh-text">请选择系统头像、微信头像，或重新上传一张图片。</text>
+    </view>
+    <text class="avatar-refresh-action">去更换 ›</text>
+  </view>
   <view class="profile-list">
     <!-- 头像 -->
     <view class="list-item">

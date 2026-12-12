@@ -1,4 +1,8 @@
 <view class="page-shell">
+  <view wx:if="{{avatarRefreshRequired}}" class="avatar-refresh-notice">
+    <text class="avatar-refresh-title">原头像已失效</text>
+    <text class="avatar-refresh-text">选好头像并返回后，记得在资料页点击“保存”完成更换。</text>
+  </view>
   <view class="preview-card">
     <view class="preview-frame">
       <image wx:if="{{(selectedAvatar || currentAvatar) && !previewLoadFailed}}" class="preview-image" src="{{selectedAvatar || currentAvatar}}" mode="aspectFill" binderror="onPreviewError" />

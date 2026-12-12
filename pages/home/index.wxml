@@ -73,7 +73,7 @@
 
         <!-- 创建人昵称 - 左下角 -->
         <view class="organizer-badge">
-          <image class="organizer-icon" src="/images/ui-icons-mini/refresh-v2/organizer-blue.png" mode="aspectFit" /><text class="organizer-text">{{item.organizerName || '组织者'}}</text>
+          <image class="organizer-icon" src="/images/ui-icons-mini/refresh-v2/organizer-white.png" mode="aspectFit" /><text class="organizer-text">{{item.organizerName || '组织者'}}</text>
         </view>
 
         <!-- 活动编号 - 右下角 -->

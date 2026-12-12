@@ -10,6 +10,7 @@ Page({
     avatars: [],
     currentAvatar: '',
     currentSource: 'LEGACY',
+    avatarRefreshRequired: false,
     selectedAvatar: '',
     selectedIndex: -1,
     previewLoadFailed: false,
@@ -31,6 +32,7 @@ Page({
       this.setData({
         currentAvatar: avatar,
         currentSource: profile && profile.source ? profile.source : 'LEGACY',
+        avatarRefreshRequired: profile && profile.avatarRefreshRequired === true,
         selectedAvatar: selectedIndex >= 0 ? avatars[selectedIndex].path : '',
         selectedIndex,
         previewLoadFailed: false,
