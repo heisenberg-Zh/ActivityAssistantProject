@@ -1,0 +1,112 @@
+<view class="checkins-page">
+  <view class="top-bar top-bar--fixed" style="padding-top: {{statusBarHeight}}px;">
+    <view class="top-bar__group">
+      <view class="icon-btn icon-btn--back" bindtap="goBack"><view class="back-icon"></view></view>
+      <text class="text-lg checkins-nav-title">签到管理</text>
+    </view>
+    <view wx:if="{{!activity || activity.needCheckin !== false}}" class="refresh-action" bindtap="onRefresh">刷新</view>
+  </view>
+
+  <scroll-view class="checkins-scroll" style="top: {{navBarHeight}}px;" scroll-y enable-back-to-top show-scrollbar="{{false}}" bindscrolltolower="onLoadMore" lower-threshold="120" refresher-enabled refresher-triggered="{{refreshing}}" bindrefresherrefresh="onRefresh">
+    <view wx:if="{{initialLoading && !activity}}" class="page-message">
+      <view class="loading-mark"></view>
+      <text>正在整理签到信息</text>
+    </view>
+
+    <view wx:elif="{{hasError && !activity}}" class="page-message">
+      <text class="message-title">签到信息暂时无法加载</text>
+      <text class="message-description">请检查网络连接后重试</text>
+      <view class="retry-button" bindtap="retry">重新加载</view>
+    </view>
+
+    <block wx:elif="{{activity}}">
+      <view wx:if="{{activity.needCheckin === false}}" class="disabled-note">
+        <text class="disabled-note__title">本活动未开启签到</text>
+        <text class="disabled-note__desc">创建活动时未启用签到，本页不提供签到名单、统计或位置核验。</text>
+      </view>
+
+      <block wx:else>
+        <view class="activity-card">
+          <view class="activity-card__eyebrow">活动签到</view>
+          <text class="activity-title">{{activity.activityTitle}}</text>
+          <view class="activity-meta">
+            <text>{{activity.startTimeText}}</text>
+            <text class="radius-pill">签到范围 {{activity.checkinRadius || 0}} 米</text>
+          </view>
+        </view>
+
+        <view class="summary-card">
+          <view class="summary-main">
+            <view class="summary-cell">
+              <text class="summary-value">{{activity.approvedCount || 0}}</text>
+              <text class="summary-label">已通过报名</text>
+            </view>
+            <view class="summary-divider"></view>
+            <view class="summary-cell">
+              <text class="summary-value summary-value--green">{{activity.checkedCount || 0}}</text>
+              <text class="summary-label">已提交签到</text>
+            </view>
+            <view class="summary-divider"></view>
+            <view class="summary-cell summary-cell--attention" bindtap="switchFilter" data-filter="unchecked">
+              <text class="summary-value summary-value--amber">{{activity.uncheckedCount || 0}}</text>
+              <text class="summary-label">未记录签到</text>
+            </view>
+          </view>
+          <view class="summary-footnote">
+            <text>迟到 {{activity.lateCount || 0}}</text>
+            <text class="footnote-dot">·</text>
+            <text>位置异常 {{activity.outOfRangeCount || 0}}</text>
+            <text class="footnote-hint">两类状态可能重叠</text>
+          </view>
+        </view>
+
+        <scroll-view class="filter-scroll" scroll-x show-scrollbar="{{false}}">
+          <view class="filter-row">
+            <view wx:for="{{filters}}" wx:key="key" class="filter-chip {{filter === item.key ? 'filter-chip--active' : ''}}" bindtap="switchFilter" data-filter="{{item.key}}">
+              <text>{{item.label}}</text><text class="filter-count">{{item.count}}</text>
+            </view>
+          </view>
+        </scroll-view>
+
+        <view wx:if="{{participants.length}}" class="participant-list">
+          <view wx:for="{{participants}}" wx:key="registrationId" class="participant-card">
+            <view class="participant-avatar-wrap">
+              <image wx:if="{{item.avatar}}" class="participant-avatar" src="{{item.avatar}}" mode="aspectFill" binderror="onAvatarError" data-index="{{index}}" />
+              <view wx:else class="participant-avatar participant-avatar--fallback" style="background: {{item.avatarColor}}">{{item.initial}}</view>
+            </view>
+            <view class="participant-body">
+              <view class="participant-heading">
+                <text class="participant-name">{{item.name}}</text>
+                <view class="status-pill status-pill--{{item.statusClass}}">{{item.statusText}}</view>
+              </view>
+              <view wx:if="{{item.visibleFields.length}}" class="participant-fields">
+                <view wx:for="{{item.visibleFields}}" wx:key="id" wx:for-item="field" class="participant-field">
+                  <text class="participant-field__label">{{field.label}}</text>
+                  <text class="participant-field__value">{{field.value}}</text>
+                </view>
+              </view>
+              <view wx:if="{{item.hasCheckin}}" class="participant-detail">
+                <text wx:if="{{item.timeText}}">{{item.timeText}} 签到</text>
+                <text>{{item.locationText}}</text>
+                <view wx:if="{{item.lateText}}" class="mini-tag mini-tag--amber">{{item.lateText}}</view>
+              </view>
+              <text wx:else class="participant-detail participant-detail--muted">{{item.locationText}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view wx:elif="{{!initialLoading}}" class="empty-state">
+          <view class="empty-mark">✓</view>
+          <text class="empty-title">当前筛选下暂无人员</text>
+          <text class="empty-description">试试切换其他签到状态</text>
+        </view>
+
+        <view wx:if="{{hasError && participants.length}}" class="load-error" bindtap="retry">更新失败，点击重试</view>
+        <view wx:if="{{loadingMore}}" class="list-footnote">正在加载更多…</view>
+        <view wx:elif="{{participants.length && !hasMore}}" class="list-footnote">已显示全部人员</view>
+        <view class="privacy-footnote">位置与签到状态仅向本活动发起人和管理员展示。未记录签到不代表缺席，位置异常仅供核实。</view>
+      </block>
+    </block>
+    <view class="scroll-bottom-space"></view>
+  </scroll-view>
+</view>

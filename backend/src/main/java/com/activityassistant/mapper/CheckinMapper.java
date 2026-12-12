@@ -8,6 +8,7 @@ import com.activityassistant.model.User;
 import com.activityassistant.repository.ActivityRepository;
 import com.activityassistant.repository.RegistrationRepository;
 import com.activityassistant.repository.UserRepository;
+import com.activityassistant.service.AvatarUrlResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +29,9 @@ public class CheckinMapper {
 
     @Autowired
     private RegistrationRepository registrationRepository;
+
+    @Autowired
+    private AvatarUrlResolver avatarUrlResolver;
 
     /**
      * Checkin转CheckinVO
@@ -66,7 +70,7 @@ public class CheckinMapper {
         // 设置用户信息
         if (user != null) {
             builder.userNickname(user.getNickname())
-                    .userAvatar(user.getAvatar());
+                    .userAvatar(avatarUrlResolver.toDisplayUrl(user.getAvatar()));
         }
 
         // 设置活动信息

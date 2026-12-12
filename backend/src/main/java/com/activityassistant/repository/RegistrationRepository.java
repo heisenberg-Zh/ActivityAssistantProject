@@ -84,6 +84,67 @@ public interface RegistrationRepository extends JpaRepository<Registration, Stri
      */
     Page<Registration> findByActivityIdAndStatus(String activityId, String status, Pageable pageable);
 
+    /** 查询签到管理名单：仅包含已通过报名，并按真实签到记录筛选。 */
+    @Query("""
+            SELECT r
+            FROM Registration r
+            WHERE r.activityId = :activityId
+              AND r.status = 'approved'
+              AND (
+                :checkinFilter = 'all'
+                OR (:checkinFilter = 'unchecked' AND NOT EXISTS (
+                    SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId
+                ))
+                OR (:checkinFilter = 'late' AND EXISTS (
+                    SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.isLate = true
+                ))
+                OR (:checkinFilter = 'out_of_range' AND EXISTS (
+                    SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.isValid = false
+                ))
+              )
+            """)
+    Page<Registration> findCheckinManagementPage(
+            @Param("activityId") String activityId,
+            @Param("checkinFilter") String checkinFilter,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT COUNT(r)
+            FROM Registration r
+            WHERE r.activityId = :activityId
+              AND r.status = 'approved'
+              AND EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId)
+            """)
+    long countApprovedWithCheckin(@Param("activityId") String activityId);
+
+    @Query("""
+            SELECT COUNT(r)
+            FROM Registration r
+            WHERE r.activityId = :activityId
+              AND r.status = 'approved'
+              AND NOT EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId)
+            """)
+    long countApprovedWithoutCheckin(@Param("activityId") String activityId);
+
+    @Query("""
+            SELECT COUNT(r)
+            FROM Registration r
+            WHERE r.activityId = :activityId
+              AND r.status = 'approved'
+              AND EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.isLate = true)
+            """)
+    long countApprovedLateCheckins(@Param("activityId") String activityId);
+
+    @Query("""
+            SELECT COUNT(r)
+            FROM Registration r
+            WHERE r.activityId = :activityId
+              AND r.status = 'approved'
+              AND EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.isValid = false)
+            """)
+    long countApprovedOutOfRangeCheckins(@Param("activityId") String activityId);
+
     /**
      * Query all registrations for export by activity IDs.
      */

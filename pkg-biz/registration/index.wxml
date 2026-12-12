@@ -213,7 +213,8 @@
     <view class="participants-row-reg" wx:if="{{participants.length > 0}}">
       <block wx:for="{{participants}}" wx:key="id" wx:for-item="item" wx:for-index="idx">
         <view wx:if="{{idx < 8}}" class="participants-avatar-item-reg">
-          <image src="{{item.avatar}}" mode="cover" class="participants-avatar-img-reg" />
+          <image wx:if="{{item.avatar}}" src="{{item.avatar}}" mode="cover" class="participants-avatar-img-reg" binderror="onParticipantAvatarError" data-index="{{idx}}" />
+          <view wx:else class="participants-avatar-fallback-reg"><text>{{item.initial}}</text></view>
         </view>
       </block>
       <!-- 如果超过8个，显示更多提示 -->

@@ -8,6 +8,7 @@ import com.activityassistant.model.User;
 import com.activityassistant.repository.ActivityRepository;
 import com.activityassistant.repository.UserRepository;
 import com.activityassistant.service.IdGeneratorService;
+import com.activityassistant.service.AvatarUrlResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +29,9 @@ public class RegistrationMapper {
 
     @Autowired
     private IdGeneratorService idGeneratorService;
+
+    @Autowired
+    private AvatarUrlResolver avatarUrlResolver;
 
     /**
      * Registration转RegistrationVO（默认包含敏感信息）
@@ -65,7 +69,7 @@ public class RegistrationMapper {
 
         if (user != null) {
             builder.userNickname(user.getNickname())
-                    .userAvatar(user.getAvatar());
+                    .userAvatar(avatarUrlResolver.toDisplayUrl(user.getAvatar()));
         }
 
         if (activity != null) {

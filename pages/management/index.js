@@ -30,58 +30,71 @@ Page({
     menuItems: [
       {
         id: 'edit',
-        icon: '/images/ui-icons-mini/refresh-v2/edit-blue.png',
-        iconBg: '#e8f2ff',
+        icon: '/images/ui-icons-mini/refresh-v2/management-edit-blue.png',
+        iconBg: '#eaf2ff',
         title: '编辑活动',
         desc: '修改活动基本信息',
         path: '/pkg-biz/create/index',
         availableWhen: ['进行中', '即将开始', '报名中'] // 已结束的活动不可编辑
       },
       {
+        id: 'registrations',
+        icon: '/images/ui-icons-mini/refresh-v2/management-registration-teal.png',
+        iconBg: '#eaf5f5',
+        title: '报名管理',
+        desc: '查看和管理报名用户',
+        path: '/pages/management/registrations'
+      },
+      {
+        id: 'checkins',
+        icon: '/images/ui-icons-mini/refresh-v2/location-orange.png',
+        iconBg: '#fff4e5',
+        title: '签到管理',
+        desc: '查看报名人员签到与位置核验状态',
+        path: '/pages/management/checkins/index',
+        requiresCheckin: true
+      },
+      {
+        id: 'lists',
+        icon: '/images/ui-icons-mini/refresh-v2/management-lists-slate.png',
+        iconBg: '#f0f3f5',
+        title: '名单管理',
+        desc: '管理活动报名黑白名单',
+        availableWhen: ['进行中', '即将开始', '报名中'] // 已结束的活动不需要黑名单
+      },
+      {
         id: 'administrators',
-        icon: '/images/ui-icons-mini/refresh-v2/admin-blue.png',
-        iconBg: '#e8f2ff',
+        icon: '/images/ui-icons-mini/refresh-v2/management-admin-violet.png',
+        iconBg: '#f0edff',
         title: '管理员管理',
         desc: '添加或移除活动管理员',
         path: '/pages/management/administrators',
         creatorOnly: true // 仅创建者可见
       },
       {
-        id: 'registrations',
-        icon: '/images/ui-icons-mini/refresh-v2/registration-management-blue.png',
-        iconBg: '#e8f2ff',
-        title: '报名管理',
-        desc: '查看和管理报名用户',
-        path: '/pages/management/registrations'
-      },
-      {
         id: 'reviews',
         icon: '/images/ui-icons-mini/refresh-v2/star-gold.png',
-        iconBg: '#fff4d8',
+        iconBg: '#fff5de',
         title: '评价管理',
         desc: '查看和管理活动评价',
         path: '/pages/management/reviews',
         availableWhen: ['已结束'] // 仅已结束的活动显示
-      },
-      {
-        id: 'whitelist',
-        icon: '/images/ui-icons-mini/refresh-v2/whitelist-green.png',
-        iconBg: '#e7f6ed',
-        title: '白名单管理',
-        desc: '设置自动通过审核的用户',
-        path: '/pages/management/whitelist',
-        availableWhen: ['进行中', '即将开始', '报名中'] // 已结束的活动不需要白名单
-      },
-      {
-        id: 'blacklist',
-        icon: '/images/ui-icons-mini/refresh-v2/blacklist-gray.png',
-        iconBg: '#edf2ef',
-        title: '黑名单管理',
-        desc: '禁止特定用户报名',
-        path: '/pages/management/blacklist',
-        availableWhen: ['进行中', '即将开始', '报名中'] // 已结束的活动不需要黑名单
       }
-    ]
+    ],
+    visibleMenuItems: []
+  },
+
+  getVisibleMenuItems(activity, role) {
+    const visibleItems = this.data.menuItems.filter(item => {
+      const checkinAvailable = !item.requiresCheckin || activity.needCheckin !== false;
+      const roleAvailable = !item.creatorOnly || role === 'creator';
+      return checkinAvailable && roleAvailable;
+    });
+
+    return visibleItems.map((item, index) => ({
+      ...item,
+      centerInLastRow: visibleItems.length % 2 === 1 && index === visibleItems.length - 1
+    }));
   },
 
   onLoad(query) {
@@ -275,6 +288,7 @@ Page({
         ...activity,
         status: calculateActivityStatus(activity)  // 动态计算活动状态
       };
+      const visibleMenuItems = this.getVisibleMenuItems(enrichedActivity, permission.role);
 
       // 如果活动已结束，加载评价统计数据
       let reviewStatistics = null;
@@ -293,6 +307,7 @@ Page({
 
       this.setData({
         activity: enrichedActivity,
+        visibleMenuItems,
         hasPermission: true,
         role: permission.role,
         administrators,
@@ -334,6 +349,21 @@ Page({
         content: `此功能仅在活动状态为"${availableWhen.join('、')}"时可用。\n\n当前活动状态：${activity.status}`,
         showCancel: false,
         confirmText: '我知道了'
+      });
+      return;
+    }
+
+    // 名单管理先选择类型，再进入现有的名单页面
+    if (id === 'lists') {
+      wx.showActionSheet({
+        itemList: ['黑名单管理', '白名单管理'],
+        itemColor: '#3b82f6',
+        success: (result) => {
+          const listPath = result.tapIndex === 0
+            ? '/pages/management/blacklist'
+            : '/pages/management/whitelist';
+          wx.navigateTo({ url: `${listPath}?id=${activityId}` });
+        }
       });
       return;
     }

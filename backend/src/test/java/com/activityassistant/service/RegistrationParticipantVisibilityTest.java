@@ -1,6 +1,7 @@
 package com.activityassistant.service;
 
 import com.activityassistant.mapper.RegistrationMapper;
+import com.activityassistant.service.AvatarUrlResolver;
 import com.activityassistant.model.Activity;
 import com.activityassistant.model.Registration;
 import com.activityassistant.model.User;
@@ -39,6 +40,10 @@ class RegistrationParticipantVisibilityTest {
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(registrationService, "objectMapper", objectMapper);
+        ReflectionTestUtils.setField(registrationService, "avatarUrlResolver",
+                new AvatarUrlResolver("https://hdjl-api.openlink.net.cn"));
+        ReflectionTestUtils.setField(registrationService, "participantVisibleFieldsResolver",
+                new ParticipantVisibleFieldsResolver(objectMapper));
     }
 
     @Test
@@ -92,6 +97,23 @@ class RegistrationParticipantVisibilityTest {
         var result = registrationService.getActivityParticipants("activity-1", "member-1");
 
         assertEquals("https://hdjl-api.openlink.net.cn/system-avatars/avatar_001.jpg", result.get(0).getAvatar());
+    }
+
+    @Test
+    void legacyHostAvatarIsOmittedFromParticipantResponse() {
+        Activity activity = activity("[]");
+        Registration registration = registration("{}");
+        when(activityRepository.findByIdAndIsDeletedFalse("activity-1")).thenReturn(Optional.of(activity));
+        when(registrationRepository.existsByActivityIdAndUserIdAndStatus("activity-1", "member-1", "approved"))
+                .thenReturn(true);
+        when(registrationRepository.findByActivityIdAndStatus(anyString(), anyString(), any()))
+                .thenReturn(new PageImpl<>(List.of(registration)));
+        when(userRepository.findAllById(any())).thenReturn(List.of(User.builder().id("member-1")
+                .avatar("https://aap.hngsj.com/uploads/avatar/old.jpg").build()));
+
+        var result = registrationService.getActivityParticipants("activity-1", "member-1");
+
+        assertEquals("", result.get(0).getAvatar());
     }
 
     private void stubList(Activity activity, Registration registration, String viewerId, boolean approvedMember) {

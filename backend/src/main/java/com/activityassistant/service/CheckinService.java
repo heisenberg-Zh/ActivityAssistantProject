@@ -1,21 +1,30 @@
 package com.activityassistant.service;
 
 import com.activityassistant.dto.request.CreateCheckinRequest;
+import com.activityassistant.dto.response.CheckinManagementOverviewVO;
+import com.activityassistant.dto.response.CheckinManagementParticipantVO;
 import com.activityassistant.dto.response.CheckinVO;
+import com.activityassistant.dto.response.MyActivityCheckinStatusVO;
 import com.activityassistant.exception.BusinessException;
 import com.activityassistant.mapper.CheckinMapper;
 import com.activityassistant.model.Activity;
 import com.activityassistant.model.Checkin;
 import com.activityassistant.model.Registration;
+import com.activityassistant.model.User;
 import com.activityassistant.repository.ActivityRepository;
 import com.activityassistant.repository.CheckinRepository;
 import com.activityassistant.repository.RegistrationRepository;
+import com.activityassistant.repository.UserRepository;
+import com.activityassistant.service.AvatarUrlResolver;
 import com.activityassistant.util.ActivityStatusUtils;
 import com.activityassistant.util.DistanceUtil;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -24,7 +33,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.UUID;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.activityassistant.constant.ErrorCode.*;
 
@@ -52,6 +66,18 @@ public class CheckinService {
 
     @Autowired
     private IdGeneratorService idGeneratorService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AvatarUrlResolver avatarUrlResolver;
+
+    @Autowired
+    private ParticipantVisibleFieldsResolver participantVisibleFieldsResolver;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     /**
      * 创建签到（GPS位置验证）
@@ -170,6 +196,27 @@ public class CheckinService {
         return checkinMapper.toVO(savedCheckin);
     }
 
+    /** 查询当前用户本人在指定活动中的签到状态。 */
+    public MyActivityCheckinStatusVO getMyActivityCheckinStatus(String activityId, String userId) {
+        Activity activity = activityRepository.findById(activityId)
+                .orElseThrow(() -> new BusinessException(NOT_FOUND, "活动不存在"));
+        Registration registration = registrationRepository.findByActivityIdAndUserId(activityId, userId).orElse(null);
+        boolean approved = registration != null && "approved".equals(registration.getStatus());
+        Checkin checkin = approved
+                ? checkinRepository.findByActivityIdAndUserId(activityId, userId).orElse(null)
+                : null;
+        return MyActivityCheckinStatusVO.builder()
+                .activityId(activity.getId())
+                .registrationId(approved ? registration.getId() : null)
+                .hasApprovedRegistration(approved)
+                .checked(checkin != null)
+                .checkinTime(checkin != null ? checkin.getCheckinTime() : null)
+                .isLate(checkin != null ? checkin.getIsLate() : null)
+                .isValid(checkin != null ? checkin.getIsValid() : null)
+                .distance(checkin != null ? checkin.getDistance() : null)
+                .build();
+    }
+
     /**
      * 查询活动的签到记录（组织者/管理员）
      *
@@ -186,9 +233,8 @@ public class CheckinService {
         Activity activity = activityRepository.findById(activityId)
                 .orElseThrow(() -> new BusinessException(NOT_FOUND, "活动不存在"));
 
-        // 2. 验证权限（只有组织者和管理员可以查看）
-        if (!activity.getOrganizerId().equals(userId)) {
-            // TODO: 检查是否为管理员（需要解析administrators JSON）
+        // 2. 验证权限（活动发起人或本活动管理员）
+        if (!isActivityManager(activity, userId)) {
             throw new BusinessException(PERMISSION_DENIED, "无权查看此活动的签到记录");
         }
 
@@ -197,7 +243,80 @@ public class CheckinService {
         Page<Checkin> checkinPage = checkinRepository.findByActivityId(activityId, pageable);
 
         // 4. 转换为VO
-        return checkinPage.map(checkinMapper::toVO);
+        return checkinPage.map(checkin -> toManagerSafeVO(checkin));
+    }
+
+    /** 获取管理者签到概览和已通过报名人员的筛选名单。 */
+    public CheckinManagementOverviewVO getActivityCheckinOverview(
+            String activityId, String filter, Integer page, Integer size, String userId) {
+        Activity activity = activityRepository.findById(activityId)
+                .orElseThrow(() -> new BusinessException(NOT_FOUND, "活动不存在"));
+        if (!isActivityManager(activity, userId)) {
+            throw new BusinessException(PERMISSION_DENIED, "无权查看此活动的签到管理信息");
+        }
+
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "registeredAt").and(Sort.by(Sort.Direction.ASC, "id")));
+        if (Boolean.FALSE.equals(activity.getNeedCheckin())) {
+            return CheckinManagementOverviewVO.builder()
+                    .activityId(activity.getId())
+                    .activityTitle(activity.getTitle())
+                    .activityStatus(ActivityStatusUtils.getActivityStatusText(activity))
+                    .startTime(activity.getStartTime())
+                    .endTime(activity.getEndTime())
+                    .needCheckin(false)
+                    .participants(new PageImpl<>(Collections.emptyList(), pageable, 0))
+                    .build();
+        }
+
+        org.springframework.data.domain.Page<Registration> registrationPage =
+                registrationRepository.findCheckinManagementPage(activityId, filter, pageable);
+
+        List<String> registrationIds = registrationPage.getContent().stream()
+                .map(Registration::getId).filter(id -> id != null && !id.isBlank()).toList();
+        List<String> userIds = registrationPage.getContent().stream()
+                .map(Registration::getUserId).filter(id -> id != null && !id.isBlank()).distinct().toList();
+        Map<String, Checkin> checkinsByRegistrationId = registrationIds.isEmpty() ? Collections.emptyMap()
+                : checkinRepository.findByActivityIdAndRegistrationIdIn(activityId, registrationIds).stream()
+                    .collect(Collectors.toMap(Checkin::getRegistrationId, Function.identity(), (first, ignored) -> first));
+        Map<String, User> usersById = userIds.isEmpty() ? Collections.emptyMap()
+                : userRepository.findAllById(userIds).stream().collect(Collectors.toMap(User::getId, Function.identity()));
+
+        List<CheckinManagementParticipantVO> participants = registrationPage.getContent().stream().map(registration -> {
+            Checkin checkin = checkinsByRegistrationId.get(registration.getId());
+            User user = usersById.get(registration.getUserId());
+            return CheckinManagementParticipantVO.builder()
+                    .registrationId(registration.getId())
+                    .userId(registration.getUserId())
+                    .registrationName(registration.getName())
+                    .visibleFields(participantVisibleFieldsResolver.resolve(activity, registration))
+                    .userNickname(user != null ? user.getNickname() : null)
+                    .userAvatar(user != null ? avatarUrlResolver.toDisplayUrl(user.getAvatar()) : "")
+                    .checkinTime(checkin != null ? checkin.getCheckinTime() : null)
+                    .isLate(checkin != null && Boolean.TRUE.equals(checkin.getIsLate()))
+                    .isValid(checkin != null ? checkin.getIsValid() : null)
+                    .distance(checkin != null ? checkin.getDistance() : null)
+                    .build();
+        }).toList();
+
+        org.springframework.data.domain.Page<CheckinManagementParticipantVO> participantPage = new PageImpl<>(
+                participants, pageable, registrationPage.getTotalElements());
+        long approved = registrationRepository.countByActivityIdAndStatus(activityId, "approved");
+        return CheckinManagementOverviewVO.builder()
+                .activityId(activity.getId())
+                .activityTitle(activity.getTitle())
+                .activityStatus(ActivityStatusUtils.getActivityStatusText(activity))
+                .startTime(activity.getStartTime())
+                .endTime(activity.getEndTime())
+                .needCheckin(activity.getNeedCheckin())
+                .locationVerificationConfigured(activity.getLatitude() != null && activity.getLongitude() != null)
+                .checkinRadius(activity.getCheckinRadius())
+                .approvedCount(approved)
+                .checkedCount(registrationRepository.countApprovedWithCheckin(activityId))
+                .uncheckedCount(registrationRepository.countApprovedWithoutCheckin(activityId))
+                .lateCount(registrationRepository.countApprovedLateCheckins(activityId))
+                .outOfRangeCount(registrationRepository.countApprovedOutOfRangeCheckins(activityId))
+                .participants(participantPage)
+                .build();
     }
 
     /**
@@ -234,15 +353,37 @@ public class CheckinService {
                 .orElseThrow(() -> new BusinessException(NOT_FOUND, "签到记录不存在"));
 
         // 验证权限（只有本人或组织者可以查看）
-        if (!checkin.getUserId().equals(userId)) {
+        boolean isOwner = checkin.getUserId().equals(userId);
+        if (!isOwner) {
             Activity activity = activityRepository.findById(checkin.getActivityId())
                     .orElseThrow(() -> new BusinessException(NOT_FOUND, "活动不存在"));
-            if (!activity.getOrganizerId().equals(userId)) {
-                // TODO: 检查是否为管理员
+            if (!isActivityManager(activity, userId)) {
                 throw new BusinessException(PERMISSION_DENIED, "无权查看此签到记录");
             }
         }
 
-        return checkinMapper.toVO(checkin);
+        return isOwner ? checkinMapper.toVO(checkin) : toManagerSafeVO(checkin);
+    }
+
+    private CheckinVO toManagerSafeVO(Checkin checkin) {
+        CheckinVO vo = checkinMapper.toVO(checkin);
+        vo.setLatitude(null);
+        vo.setLongitude(null);
+        vo.setAddress(null);
+        return vo;
+    }
+
+    private boolean isActivityManager(Activity activity, String userId) {
+        if (activity == null || userId == null || userId.isBlank()) return false;
+        if (userId.equals(activity.getOrganizerId())) return true;
+        String administrators = activity.getAdministrators();
+        if (administrators == null || administrators.isBlank() || "null".equals(administrators.trim())) return false;
+        try {
+            Set<String> administratorIds = objectMapper.readValue(administrators, new TypeReference<>() {});
+            return administratorIds != null && administratorIds.contains(userId);
+        } catch (Exception exception) {
+            log.warn("解析活动管理员列表失败，activityId={}", activity.getId());
+            return false;
+        }
     }
 }

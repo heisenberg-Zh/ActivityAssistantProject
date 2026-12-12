@@ -39,6 +39,8 @@ import static com.activityassistant.constant.ErrorCode.*;
 @RequiredArgsConstructor
 public class ActivityManagementService {
 
+    private final AvatarUrlResolver avatarUrlResolver;
+
     private final ActivityRepository activityRepository;
     private final UserRepository userRepository;
     private final RegistrationRepository registrationRepository;
@@ -157,7 +159,7 @@ public class ActivityManagementService {
                     return RegisteredUserVO.builder()
                             .userId(r.getUserId())
                             .nickname(user != null ? user.getNickname() : "未知用户")
-                            .avatar(user != null ? user.getAvatar() : "")
+                            .avatar(user != null ? avatarUrlResolver.toDisplayUrl(user.getAvatar()) : "")
                             .phone(user != null ? user.getPhone() : null)
                             .registrationStatus(r.getStatus())
                             .registrationId(r.getId())
@@ -363,7 +365,7 @@ public class ActivityManagementService {
                     return BlacklistEntryVO.builder()
                             .userId(userId)
                             .nickname(user != null ? user.getNickname() : "未知用户")
-                            .avatar(user != null ? user.getAvatar() : "")
+                            .avatar(user != null ? avatarUrlResolver.toDisplayUrl(user.getAvatar()) : "")
                             .phone(user != null ? user.getPhone() : null)
                             .reason(e.get("reason") != null ? String.valueOf(e.get("reason")) : "")
                             .isActive(isActive)
@@ -604,7 +606,7 @@ public class ActivityManagementService {
         return UserSimpleVO.builder()
                 .id(user.getId())
                 .nickname(user.getNickname())
-                .avatar(user.getAvatar())
+                .avatar(avatarUrlResolver.toDisplayUrl(user.getAvatar()))
                 .phone(user.getPhone())
                 .build();
     }

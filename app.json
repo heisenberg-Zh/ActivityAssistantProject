@@ -57,6 +57,7 @@
         "whitelist",
         "blacklist",
         "registrations",
+        "checkins/index",
         "reviews"
       ]
     },

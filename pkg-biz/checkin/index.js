@@ -1,15 +1,8 @@
 // pages/checkin/index.js
-const { activityAPI, checkinAPI, registrationAPI } = require('../../utils/api.js');
+const { activityAPI, checkinAPI } = require('../../utils/api.js');
 const { validateCheckinLocation, formatDistance } = require('../../utils/location.js');
-const { isInCheckinWindow, isLate, formatDateTime } = require('../../utils/datetime.js');
-const {
-  formatCheckinStatus,
-  calculateActivityStatus,
-  fixImageUrl,
-  getAvatarColor,
-  getNameInitial
-} = require('../../utils/formatter.js');
-const { getCurrentUserId } = require('../utils/user-helper.js');
+const { isInCheckinWindow, formatDateTime } = require('../../utils/datetime.js');
+const { calculateActivityStatus } = require('../../utils/formatter.js');
 const { submitGuard } = require('../utils/submit-guard.js');
 
 const isValidCoordinate = (latitude, longitude) => {
@@ -39,9 +32,8 @@ Page({
     currentLocationText: '等待获取当前位置',
     canCheckin: false,
     checkinMessage: '',
-    records: [],
-    checkedCount: 0,
-    progress: 0,
+    checkinResultHint: '',
+    checkinStatusFailed: false,
     loading: false
   },
 
@@ -94,11 +86,8 @@ Page({
     const loaded = await this.loadActivity(activityId);
     if (!loaded) return;
 
-    await Promise.all([
-      this.loadRegistration(activityId), // 加载用户报名信息
-      this.loadCheckinRecords(activityId)
-    ]);
-    this.checkCurrentLocation();
+    await this.loadRegistration(activityId);
+    if (this.data.hasRegistered && !this.data.checked) this.checkCurrentLocation();
   },
 
   // 加载活动信息
@@ -184,144 +173,45 @@ Page({
   // 加载用户报名信息
   async loadRegistration(activityId) {
     try {
-      const currentUserId = getCurrentUserId();
+      const result = await checkinAPI.getMyActivityStatus(activityId);
+      if (result.code !== 0 || !result.data) throw new Error(result.message || '获取签到状态失败');
 
-      // 调用API获取用户在此活动的报名记录
-      const result = await registrationAPI.getByActivity(activityId, {
-        page: 0,
-        size: 100
+      const status = result.data;
+      const checked = Boolean(status.checked);
+      this.setData({
+        registrationId: status.hasApprovedRegistration ? status.registrationId : '',
+        hasRegistered: Boolean(status.hasApprovedRegistration),
+        checked,
+        checkTime: checked ? formatDateTime(status.checkinTime, 'HH:mm') : '',
+        checkinResultHint: checked
+          ? (status.isValid === false
+            ? `已提交签到，距活动地点约${formatDistance(status.distance || 0)}，建议联系活动管理者核实`
+            : (status.isLate ? '已签到（迟到）' : '已在活动范围内签到'))
+          : '',
+        checkinStatusFailed: false,
+        ...(!status.hasApprovedRegistration ? {
+          canCheckin: false,
+          checkinMessage: '当前没有已通过的报名，暂不能签到'
+        } : {})
       });
-
-      if (result.code === 0) {
-        const registrations = result.data.content || result.data || [];
-
-        // 查找当前用户的报名记录（status为approved）
-        const myRegistration = registrations.find(r =>
-          r.userId === currentUserId && r.status === 'approved'
-        );
-
-        if (myRegistration) {
-          this.setData({
-            registrationId: myRegistration.id,
-            hasRegistered: true
-          });
-          console.log('找到报名记录，registrationId:', myRegistration.id);
-        } else {
-          this.setData({
-            registrationId: '',
-            hasRegistered: false,
-            canCheckin: false,
-            checkinMessage: '您还未报名此活动，无法签到'
-          });
-          console.warn('未找到报名记录或报名未通过审核');
-        }
-      }
     } catch (err) {
       console.error('加载报名信息失败:', err);
       this.setData({
         registrationId: '',
-        hasRegistered: false
+        hasRegistered: false,
+        checked: false,
+        checkTime: '',
+        checkinResultHint: '',
+        checkinStatusFailed: true,
+        checkinMessage: '签到状态加载失败，请检查网络后重试'
       });
     }
   },
 
-  // 加载签到记录
-  async loadCheckinRecords(activityId) {
-    try {
-      // 并行请求：获取活动的所有报名记录和签到记录
-      const [registrationsResult, checkinsResult] = await Promise.all([
-        registrationAPI.getByActivity(activityId, { page: 0, size: 100 }),
-        checkinAPI.getByActivity(activityId, { page: 0, size: 100 })
-      ]);
-
-      // 获取该活动的所有已审核通过的报名记录
-      const activityRegs = registrationsResult.code === 0
-        ? (registrationsResult.data.content || registrationsResult.data || []).filter(r => r.status === 'approved')
-        : [];
-
-      // 获取该活动的签到记录
-      const activityCheckins = checkinsResult.code === 0
-        ? (checkinsResult.data.content || checkinsResult.data || [])
-        : [];
-
-      console.log(`活动${activityId}报名人数: ${activityRegs.length}, 签到人数: ${activityCheckins.length}`);
-
-      // 【关键修复】获取当前用户ID，检查当前用户是否已签到
-      const currentUserId = getCurrentUserId();
-      const { registrationId } = this.data;
-
-      // 查找当前用户的签到记录
-      let myCheckin = null;
-      if (registrationId) {
-        myCheckin = activityCheckins.find(c => c.registrationId === registrationId);
-      }
-
-      // 如果没有通过 registrationId 找到，尝试通过 userId 查找
-      if (!myCheckin && currentUserId) {
-        myCheckin = activityCheckins.find(c => c.userId === currentUserId);
-      }
-
-      console.log('===== 当前用户签到状态 =====');
-      console.log('当前用户ID:', currentUserId);
-      console.log('报名ID:', registrationId);
-      console.log('我的签到记录:', myCheckin);
-      console.log('是否已签到:', !!myCheckin);
-      console.log('=========================');
-
-      // 【关键修复】更新当前用户的签到状态
-      if (myCheckin) {
-        this.setData({
-          checked: true,
-          checkTime: formatDateTime(myCheckin.checkinTime, 'HH:mm')
-        });
-      } else {
-        this.setData({
-          checked: false,
-          checkTime: ''
-        });
-      }
-
-      // 合并报名和签到信息
-      const records = activityRegs.map((reg, index) => {
-        const checkin = activityCheckins.find(c => c.registrationId === reg.id);
-        return {
-          id: reg.userId,
-          name: reg.name,
-          role: reg.userId === this.data.activity?.organizerId ? '组织者' : '',
-          checked: !!checkin,
-          time: checkin ? formatDateTime(checkin.checkinTime, 'HH:mm') : '',
-          isLate: checkin ? checkin.isLate : false,
-          avatar: fixImageUrl(reg.userAvatar || ''),
-          initial: getNameInitial(reg.name),
-          bgColor: getAvatarColor(reg.name)
-        };
-      });
-
-      const checkedCount = records.filter(r => r.checked).length;
-      const progress = activityRegs.length > 0
-        ? Math.round((checkedCount / activityRegs.length) * 100)
-        : 0;
-
-      this.setData({
-        records,
-        checkedCount,
-        progress
-      });
-    } catch (err) {
-      console.error('加载签到记录失败:', err);
-      // 失败时设置空数据，避免页面显示异常
-      this.setData({
-        records: [],
-        checkedCount: 0,
-        progress: 0
-      });
-    }
-  },
-
-  onRecordAvatarError(e) {
-    const index = e.currentTarget.dataset.index;
-    if (index === undefined || index === null) return;
-    this.setData({ [`records[${index}].avatar`]: '' });
+  async retryLoadStatus() {
+    if (!this.data.activityId) return;
+    await this.loadRegistration(this.data.activityId);
+    if (this.data.hasRegistered && !this.data.checked) this.checkCurrentLocation();
   },
 
   // 检查当前位置
@@ -542,40 +432,30 @@ Page({
         wx.showLoading({ title: '签到中...' });
 
         try {
-          const now = new Date();
-          const checkIsLate = isLate(now.toISOString(), activity.startTime, 10);
-
-          // 获取当前用户ID
-          const currentUserId = getCurrentUserId();
-
           const result = await checkinAPI.create({
             activityId,
-            userId: currentUserId,
-            registrationId, // 使用从报名记录中获取的registrationId
             latitude: currentLocation.latitude,
             longitude: currentLocation.longitude,
-            address: activity.address,
-            isLate: checkIsLate,
-            isValid: this.data.withinRange,
-            distance
+            address: activity.address
           });
 
           wx.hideLoading();
 
           if (result.code === 0) {
-            const checkTime = formatDateTime(now.toISOString(), 'HH:mm');
+            const serverCheckin = result.data || {};
+            const checkTime = formatDateTime(serverCheckin.checkinTime, 'HH:mm');
             this.setData({
               checked: true,
-              checkTime
+              checkTime,
+              checkinResultHint: serverCheckin.isValid === false
+                ? `已提交签到，距活动地点约${formatDistance(serverCheckin.distance || 0)}，建议联系活动管理者核实`
+                : (serverCheckin.isLate ? '已签到（迟到）' : '已在活动范围内签到')
             });
 
-            const message = checkIsLate ? '签到成功（迟到）' : '签到成功';
+            const message = serverCheckin.isLate ? '签到成功（迟到）' : '签到成功';
             wx.showToast({ title: message, icon: 'success' });
 
-            // 重新加载签到记录
-            setTimeout(() => {
-              this.loadCheckinRecords(activityId);
-            }, 1000);
+            this.loadRegistration(activityId);
           } else {
             // 【关键修复】根据后端返回的错误信息，显示恰当的提示
             let errorMessage = result.message || '签到失败';

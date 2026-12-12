@@ -1,7 +1,7 @@
 // pages/registration/index.js
 const { activityAPI, registrationAPI, userAPI } = require('../../utils/api.js');
 const { validateRegistrationForm } = require('../utils/validator.js');
-const { formatMobile, formatMoney, getAvatarColor, calculateActivityStatus } = require('../../utils/formatter.js');
+const { formatMobile, formatMoney, getAvatarColor, getNameInitial, fixImageUrl, calculateActivityStatus } = require('../../utils/formatter.js');
 const { formatDateCN, isBeforeRegisterDeadline } = require('../../utils/datetime.js');
 const { getCurrentUserId } = require('../utils/user-helper.js');
 const { submitGuard } = require('../utils/submit-guard.js');
@@ -430,7 +430,8 @@ Page({
         name: reg.name,
         mobile: formatMobile(reg.mobile),
         time: formatDateCN(reg.registeredAt),
-        avatar: `/activityassistant_avatar_0${(index % 4) + 1}.png`,
+        avatar: fixImageUrl(reg.userAvatar || reg.avatar || ''),
+        initial: getNameInitial(reg.name || 'U'),
         bg: getAvatarColor(reg.name),
         groupId: reg.groupId
       }));
@@ -440,6 +441,14 @@ Page({
     } catch (err) {
       console.error('加载参与者列表失败:', err);
     }
+  },
+
+  onParticipantAvatarError(e) {
+    const index = Number(e.currentTarget.dataset.index);
+    if (!Number.isInteger(index) || index < 0 || index >= this.data.participants.length) return;
+    const participants = this.data.participants.slice();
+    participants[index] = { ...participants[index], avatar: '' };
+    this.setData({ participants });
   },
 
   // 显示已报名状态

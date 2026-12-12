@@ -187,6 +187,28 @@
   display: block;
 }
 
+.checkin-status-retry {
+  margin-top: 20rpx;
+  color: #2563EB;
+  font-size: 24rpx;
+}
+
+.checkin-status-note {
+  display: block;
+  margin: -12rpx 0 20rpx;
+  color: #B45309;
+  font-size: 23rpx;
+  line-height: 1.5;
+}
+
+.checkin-privacy-note {
+  display: block;
+  margin-top: 24rpx;
+  color: #94A3B8;
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
 .checkin-time-badge {
   display: inline-flex;
   align-items: center;

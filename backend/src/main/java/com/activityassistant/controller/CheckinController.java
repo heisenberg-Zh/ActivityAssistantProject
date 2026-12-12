@@ -2,7 +2,9 @@ package com.activityassistant.controller;
 
 import com.activityassistant.dto.request.CreateCheckinRequest;
 import com.activityassistant.dto.response.ApiResponse;
+import com.activityassistant.dto.response.CheckinManagementOverviewVO;
 import com.activityassistant.dto.response.CheckinVO;
+import com.activityassistant.dto.response.MyActivityCheckinStatusVO;
 import com.activityassistant.security.SecurityUtils;
 import com.activityassistant.service.CheckinService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -63,6 +65,25 @@ public class CheckinController {
         return ApiResponse.success(checkinPage);
     }
 
+    @GetMapping("/activity/{activityId}/overview")
+    @Operation(summary = "查询活动签到管理概览", description = "活动发起人或管理员查询已通过报名人员的签到概览和分页名单")
+    public ApiResponse<CheckinManagementOverviewVO> getActivityCheckinOverview(
+            @PathVariable String activityId,
+            @RequestParam(defaultValue = "all") String status,
+            @RequestParam(defaultValue = "0") Integer page,
+            @RequestParam(defaultValue = "20") Integer size) {
+        if (!java.util.Set.of("all", "unchecked", "late", "out_of_range").contains(status)) {
+            throw new com.activityassistant.exception.BusinessException(
+                    com.activityassistant.constant.ErrorCode.INVALID_OPERATION, "签到筛选条件无效");
+        }
+        if (page < 0 || size < 1 || size > 100) {
+            throw new com.activityassistant.exception.BusinessException(
+                    com.activityassistant.constant.ErrorCode.INVALID_OPERATION, "分页参数无效");
+        }
+        String userId = SecurityUtils.getCurrentUserId();
+        return ApiResponse.success(checkinService.getActivityCheckinOverview(activityId, status, page, size, userId));
+    }
+
     /**
      * 查询我的签到记录
      *
@@ -79,6 +100,13 @@ public class CheckinController {
         String userId = SecurityUtils.getCurrentUserId();
         Page<CheckinVO> checkinPage = checkinService.getMyCheckins(userId, page, size);
         return ApiResponse.success(checkinPage);
+    }
+
+    @GetMapping("/my/activity/{activityId}")
+    @Operation(summary = "查询本人活动签到状态", description = "只返回当前登录用户本人在指定活动中的报名及签到状态")
+    public ApiResponse<MyActivityCheckinStatusVO> getMyActivityCheckinStatus(@PathVariable String activityId) {
+        String userId = SecurityUtils.getCurrentUserId();
+        return ApiResponse.success(checkinService.getMyActivityCheckinStatus(activityId, userId));
     }
 
     /**

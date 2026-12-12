@@ -29,7 +29,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,9 +53,6 @@ import static com.activityassistant.constant.ErrorCode.*;
 @Service
 public class RegistrationService {
 
-    @Value("${app.upload.base-url:https://hdjl-api.openlink.net.cn}")
-    private String publicBaseUrl = "https://hdjl-api.openlink.net.cn";
-
     @Autowired
     private RegistrationRepository registrationRepository;
 
@@ -71,6 +67,12 @@ public class RegistrationService {
 
     @Autowired
     private RegistrationMapper registrationMapper;
+
+    @Autowired
+    private AvatarUrlResolver avatarUrlResolver;
+
+    @Autowired
+    private ParticipantVisibleFieldsResolver participantVisibleFieldsResolver;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -432,73 +434,17 @@ public class RegistrationService {
 
         return approved.getContent().stream().map(registration -> {
             List<ParticipantFieldVO> visibleFields = canViewMemberFields
-                    ? resolveVisibleFields(activity, registration)
+                    ? participantVisibleFieldsResolver.resolve(activity, registration)
                     : Collections.emptyList();
             return ActivityParticipantVO.builder()
                     .id(registration.getId())
                     .name(registration.getName())
-                    .avatar(toPublicAvatarUrl(avatarByUserId.get(registration.getUserId())))
+                    .avatar(avatarUrlResolver.toDisplayUrl(avatarByUserId.get(registration.getUserId())))
                     .groupId(registration.getGroupId())
                     .registeredAt(registration.getRegisteredAt())
                     .visibleFields(visibleFields)
                     .build();
         }).collect(Collectors.toList());
-    }
-
-    private String toPublicAvatarUrl(String avatar) {
-        if (avatar == null || avatar.isBlank()) {
-            return avatar;
-        }
-        String path = avatar.replaceFirst("^/images/system-avatars/", "/system-avatars/");
-        if (!path.matches("^/system-avatars/avatar_(?:00[1-9]|0[1-5][0-9]|06[0-4])\\.jpg$")) {
-            return avatar;
-        }
-        return publicBaseUrl.replaceAll("/+$", "") + path;
-    }
-
-    private List<ParticipantFieldVO> resolveVisibleFields(Activity activity, Registration registration) {
-        try {
-            JsonNode customData = objectMapper.readTree(registration.getCustomData() == null ? "{}" : registration.getCustomData());
-            JsonNode fields;
-            if (registration.getGroupId() != null && activity.getGroups() != null) {
-                JsonNode groups = objectMapper.readTree(activity.getGroups());
-                fields = null;
-                if (groups.isArray()) {
-                    for (JsonNode group : groups) {
-                        if (registration.getGroupId().equals(group.path("id").asText())) {
-                            fields = group.path("customFields");
-                            break;
-                        }
-                    }
-                }
-            } else {
-                fields = activity.getCustomFields() == null
-                        ? null
-                        : objectMapper.readTree(activity.getCustomFields());
-            }
-            if ((fields == null || !fields.isArray()) && activity.getCustomFields() != null) {
-                fields = objectMapper.readTree(activity.getCustomFields());
-            }
-            if (fields == null || !fields.isArray()) return Collections.emptyList();
-
-            List<ParticipantFieldVO> result = new ArrayList<>();
-            for (JsonNode field : fields) {
-                String id = field.path("id").asText("");
-                if ("name".equals(id) || "mobile".equals(id)
-                        || !field.path("isCustom").asBoolean(false)
-                        || !field.path("participantVisible").asBoolean(false)) continue;
-                String label = field.path("label").asText("");
-                JsonNode valueNode = customData.get(id);
-                if (id.isBlank() || label.isBlank() || valueNode == null || valueNode.isNull()) continue;
-                String value = valueNode.isValueNode() ? valueNode.asText("").trim() : "";
-                if (value.isBlank()) continue;
-                result.add(ParticipantFieldVO.builder().id(id).label(label).value(value).build());
-            }
-            return result;
-        } catch (Exception e) {
-            log.warn("解析参与成员可见字段失败，activityId={}, registrationId={}", activity.getId(), registration.getId());
-            return Collections.emptyList();
-        }
     }
 
     /**

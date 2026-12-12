@@ -42,6 +42,9 @@ public interface CheckinRepository extends JpaRepository<Checkin, String>, JpaSp
      */
     List<Checkin> findByActivityIdAndUserIdIn(String activityId, List<String> userIds);
 
+    /** 批量查询活动下指定报名记录对应的签到记录。 */
+    List<Checkin> findByActivityIdAndRegistrationIdIn(String activityId, List<String> registrationIds);
+
     /**
      * 检查用户是否已签到某活动
      *

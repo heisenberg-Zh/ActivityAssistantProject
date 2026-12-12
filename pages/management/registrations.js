@@ -129,6 +129,22 @@ Page({
     this.loadData();
   },
 
+  onRegistrationAvatarError(e) {
+    const registrationId = String(e.currentTarget.dataset.id || '');
+    if (!registrationId) return;
+    const clearFailedAvatar = (items) => (items || []).map(item =>
+      item.id === registrationId ? { ...item, userAvatar: '' } : item
+    );
+    const detailTarget = this.data.detailTarget && this.data.detailTarget.id === registrationId
+      ? { ...this.data.detailTarget, userAvatar: '' }
+      : this.data.detailTarget;
+    this.setData({
+      displayRegistrations: clearFailedAvatar(this.data.displayRegistrations),
+      allRegistrations: clearFailedAvatar(this.data.allRegistrations),
+      detailTarget
+    });
+  },
+
   async loadData() {
     try {
       wx.showLoading({ title: '加载中...' });

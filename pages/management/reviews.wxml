@@ -4,7 +4,7 @@
   <view class="top-bar top-bar--fixed" style="padding-top: {{statusBarHeight}}px;">
     <view class="top-bar__group">
       <view class="icon-btn icon-btn--back" bindtap="goBack">
-        <text class="back-icon">‹</text>
+        <view class="back-icon"></view>
       </view>
       <text class="text-lg" style="margin-left: 16rpx;">评价管理</text>
     </view>

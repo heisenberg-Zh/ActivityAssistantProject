@@ -4,7 +4,7 @@
   <view class="top-bar top-bar--fixed" style="padding-top: {{statusBarHeight}}px;">
     <view class="top-bar__group">
       <view class="icon-btn icon-btn--back" bindtap="goBack">
-        <text class="back-icon">‹</text>
+        <view class="back-icon"></view>
       </view>
       <text class="text-lg" style="margin-left: 16rpx;">活动管理</text>
     </view>
@@ -33,7 +33,7 @@
           </view>
         </view>
         <view class="overview-role">
-          <image wx:if="{{role === 'creator'}}" class="role-icon" src="/images/ui-icons-mini/refresh-v2/organizer-blue.png" mode="aspectFit" /><image wx:else class="role-icon" src="/images/ui-icons-mini/refresh-v2/admin-blue.png" mode="aspectFit" />
+          <image wx:if="{{role === 'creator'}}" class="role-icon" src="/images/ui-icons-mini/refresh-v2/organizer-white.png" mode="aspectFit" /><image wx:else class="role-icon" src="/images/ui-icons-mini/refresh-v2/admin-white.png" mode="aspectFit" />
           <text class="role-label">{{role === 'creator' ? '创建者' : '管理员'}}</text>
         </view>
       </view>
@@ -100,11 +100,9 @@
     </view>
 
     <view class="function-grid">
-      <block wx:for="{{menuItems}}" wx:key="id">
-        <!-- 如果是仅创建者功能且当前用户不是创建者，则不显示 -->
+      <block wx:for="{{visibleMenuItems}}" wx:key="id">
         <view
-          wx:if="{{!item.creatorOnly || role === 'creator'}}"
-          class="function-item"
+          class="function-item {{item.centerInLastRow ? 'function-item--centered' : ''}}"
           bindtap="onMenuItemTap"
           data-id="{{item.id}}"
           data-path="{{item.path}}"

@@ -4,7 +4,7 @@
   <view class="top-bar top-bar--fixed" style="padding-top: {{statusBarHeight}}px;">
     <view class="top-bar__group">
       <view class="icon-btn icon-btn--back" bindtap="goBack">
-        <text class="back-icon">←</text>
+        <view class="back-icon"></view>
       </view>
       <text class="text-lg" style="margin-left: 16rpx;">报名管理</text>
       <text wx:if="{{groupName}}" class="text-sm text-gray-500" style="margin-left: 12rpx;">{{groupName}}</text>
@@ -48,7 +48,7 @@
       <block wx:for="{{displayRegistrations}}" wx:key="id">
         <view class="list-item card shadow-card" bindtap="openRegistrationDetail" data-id="{{item.id}}">
           <view wx:if="{{item.userAvatar}}" class="list-avatar-container">
-            <image src="{{item.userAvatar}}" mode="cover" class="list-avatar"></image>
+            <image src="{{item.userAvatar}}" mode="cover" class="list-avatar" binderror="onRegistrationAvatarError" data-id="{{item.id}}"></image>
           </view>
           <view wx:else class="list-avatar-container">
             <view class="list-avatar-placeholder">{{item.avatarInitial || 'U'}}</view>
@@ -100,7 +100,7 @@
       <view class="detail-sheet__header">
         <view class="detail-sheet__user">
           <view class="detail-sheet__avatar">
-            <image wx:if="{{detailTarget.userAvatar}}" src="{{detailTarget.userAvatar}}" mode="cover" class="detail-sheet__avatar-img" />
+            <image wx:if="{{detailTarget.userAvatar}}" src="{{detailTarget.userAvatar}}" mode="cover" class="detail-sheet__avatar-img" binderror="onRegistrationAvatarError" data-id="{{detailTarget.id}}" />
             <view wx:else class="detail-sheet__avatar-fallback">
               <text class="detail-sheet__avatar-text">{{detailTarget.avatarInitial || 'U'}}</text>
             </view>
