@@ -23,8 +23,22 @@
     <view class="section-header">
       <text class="section-title">活动类型分布</text>
     </view>
-    <view wx:if="{{totalCreated > 0}}" class="chart-container">
+    <view wx:if="{{loading}}" class="chart-state">
+      <text class="chart-state__text">正在加载创建数据…</text>
+    </view>
+    <view wx:elif="{{loadError}}" class="chart-state">
+      <text class="chart-state__text">创建数据加载失败</text>
+      <text class="chart-retry" bindtap="retryStatistics">重试</text>
+    </view>
+    <view wx:elif="{{totalCreated > 0}}" class="chart-container">
       <canvas canvas-id="pie-canvas" id="pie-canvas" style="width: {{canvasWidth}}px; height: {{canvasHeight}}px;"></canvas>
+      <view wx:if="{{pieStatus === 'loading'}}" class="chart-state-overlay">
+        <text class="chart-state__text">正在生成图表…</text>
+      </view>
+      <view wx:if="{{pieStatus === 'error'}}" class="chart-state-overlay chart-state-overlay--error">
+        <text class="chart-state__text">{{pieMessage}}</text>
+        <text class="chart-retry" bindtap="retryStatistics">重试</text>
+      </view>
     </view>
     <view wx:else class="empty-state">
       <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/chart-blue.png" mode="aspectFit" />
@@ -39,8 +53,22 @@
       <text class="section-title">每月创建活动趋势</text>
       <text wx:if="{{totalCreated > 0 && totalCreated < 5}}" class="section-hint">继续创建更多活动，数据会更精彩</text>
     </view>
-    <view wx:if="{{totalCreated > 0}}" class="chart-container">
+    <view wx:if="{{loading}}" class="chart-state">
+      <text class="chart-state__text">正在加载创建数据…</text>
+    </view>
+    <view wx:elif="{{loadError}}" class="chart-state">
+      <text class="chart-state__text">创建数据加载失败</text>
+      <text class="chart-retry" bindtap="retryStatistics">重试</text>
+    </view>
+    <view wx:elif="{{totalCreated > 0}}" class="chart-container">
       <canvas canvas-id="bar-canvas" id="bar-canvas" style="width: {{canvasWidth}}px; height: {{canvasHeight}}px;"></canvas>
+      <view wx:if="{{barStatus === 'loading'}}" class="chart-state-overlay">
+        <text class="chart-state__text">正在生成图表…</text>
+      </view>
+      <view wx:if="{{barStatus === 'error'}}" class="chart-state-overlay chart-state-overlay--error">
+        <text class="chart-state__text">趋势图加载失败</text>
+        <text class="chart-retry" bindtap="retryStatistics">重试</text>
+      </view>
     </view>
     <view wx:else class="empty-state">
       <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/trend-gold.png" mode="aspectFit" />

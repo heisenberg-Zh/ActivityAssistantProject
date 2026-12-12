@@ -4,8 +4,20 @@ const { registrationAPI, activityAPI } = require('../../utils/api.js');
 const { parseDate } = require('../../utils/date-helper.js');
 const app = getApp();
 
-let pieChart = null;
-let barChart = null;
+async function mapWithConcurrency(items, concurrency, mapper) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(Math.max(concurrency, 1), items.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await mapper(items[index], index);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
 
 Page({
   data: {
@@ -15,7 +27,12 @@ Page({
     checkedCount: 0,
     checkinRate: '0.0',
     canvasWidth: 0,
-    canvasHeight: 0
+    canvasHeight: 0,
+    loading: true,
+    loadError: false,
+    pieStatus: 'loading',
+    pieMessage: '',
+    barStatus: 'loading'
   },
 
   /**
@@ -23,12 +40,19 @@ Page({
    */
   onLoad(options) {
     console.log('📊 [joined-detail] 页面加载，使用 wx-charts');
+    this._pageVisible = true;
+    this._statisticsGeneration = 0;
+    this._canvasReady = false;
+    this._registrationsReady = false;
+    this._pieDataReady = false;
+    this._barDrawn = false;
+    this._pieDrawn = false;
 
     // 获取系统信息以设置 canvas 尺寸
     const windowInfo = wx.getWindowInfo();
     const windowWidth = windowInfo.windowWidth;
-    const canvasWidth = windowWidth - 40; // 减去左右 padding
-    const canvasHeight = 260; // 图表高度
+    const canvasWidth = Math.round(windowWidth * 638 / 750); // 页面与卡片左右内边距后可用宽度
+    const canvasHeight = Math.round(windowWidth * 500 / 750); // 与 chart-container 的 500rpx 高度一致
 
     this.setData({
       canvasWidth,
@@ -42,21 +66,70 @@ Page({
    * 生命周期函数--监听页面显示
    */
   onShow() {
-    // 页面显示时初始化图表（仅在有数据时）
-    setTimeout(() => {
-      if (this.data.totalJoined > 0) {
-        this.initPieChart();
+    this._pageVisible = true;
+    this.renderReadyCharts();
+  },
+
+  onHide() {
+    this._pageVisible = false;
+  },
+
+  onUnload() {
+    this._pageVisible = false;
+    this._statisticsGeneration = (this._statisticsGeneration || 0) + 1;
+    this._pieChart = null;
+    this._barChart = null;
+    wx.hideLoading();
+  },
+
+  renderReadyCharts() {
+    if (!this._pageVisible || !this._canvasReady || !this._registrationsReady || this.data.totalJoined <= 0) return;
+
+    if (!this._barDrawn) {
+      this._barDrawn = true;
+      try {
         this.initBarChart();
+        this.setData({ barStatus: 'ready' });
+      } catch (error) {
+        this._barDrawn = false;
+        console.error('[joined-detail] 柱状图绘制失败:', error);
+        this.setData({ barStatus: 'error' });
       }
-    }, 300);
+    }
+
+    if (this._pieDataReady && !this._pieDrawn) {
+      this._pieDrawn = true;
+      try {
+        const drawn = this.initPieChart();
+        if (drawn) {
+          this.setData({ pieStatus: this._piePartial ? 'partial' : 'ready' });
+        } else {
+          this._pieDrawn = false;
+          this.setData({ pieStatus: 'error', pieMessage: '活动类型数据暂不可用，请重试。' });
+        }
+      } catch (error) {
+        this._pieDrawn = false;
+        console.error('[joined-detail] 饼图绘制失败:', error);
+        this.setData({ pieStatus: 'error', pieMessage: '活动类型图表加载失败，请重试。' });
+      }
+    }
   },
 
   /**
    * 加载统计数据
    */
   async loadStatistics() {
+    const generation = (this._statisticsGeneration || 0) + 1;
+    this._statisticsGeneration = generation;
+    this._canvasReady = false;
+    this._registrationsReady = false;
+    this._pieDataReady = false;
+    this._barDrawn = false;
+    this._pieDrawn = false;
+
     try {
       wx.showLoading({ title: '加载中...' });
+      this.setData({ loading: true, loadError: false, pieStatus: 'loading', pieMessage: '', barStatus: 'loading' });
 
       const currentUserId = app.globalData.currentUserId || 'u1';
       console.log('👤 [joined-detail] 当前用户ID:', currentUserId);
@@ -75,20 +148,6 @@ Page({
 
       console.log('📋 [joined-detail] 找到报名记录:', userRegistrations.length, '条');
 
-      // 获取对应的活动信息（用于类型统计）
-      const activitiesMap = {};
-      for (let registrationIndex = 0; registrationIndex < userRegistrations.length; registrationIndex += 1) {
-        const registration = userRegistrations[registrationIndex];
-        try {
-          const activityResult = await activityAPI.getDetail(registration.activityId);
-          if (activityResult.code === 0 && activityResult.data) {
-            activitiesMap[registration.activityId] = activityResult.data;
-          }
-        } catch (error) {
-          console.warn(`获取活动 ${registration.activityId} 详情失败:`, error);
-        }
-      }
-
       const totalJoined = userRegistrations.length;
       const checkedCount = userRegistrations.filter(r => r.checkinStatus === 'checked').length;
       const checkinRate = totalJoined > 0 ? ((checkedCount / totalJoined) * 100).toFixed(1) : '0.0';
@@ -97,16 +156,60 @@ Page({
 
       this.setData({
         registrations: userRegistrations,
-        activities: Object.values(activitiesMap),  // 转换为数组
+        activities: [],
         totalJoined,
         checkedCount,
-        checkinRate
+        checkinRate,
+        loading: false,
+        loadError: false,
+        pieStatus: totalJoined > 0 ? 'loading' : 'empty',
+        pieMessage: '',
+        barStatus: totalJoined > 0 ? 'loading' : 'empty'
+      }, () => {
+        if (generation !== this._statisticsGeneration) return;
+        this._canvasReady = true;
+        this._registrationsReady = true;
+        if (totalJoined > 0) this.renderReadyCharts();
       });
 
       wx.hideLoading();
+
+      if (totalJoined === 0 || generation !== this._statisticsGeneration) return;
+
+      const activityIds = Array.from(new Set(userRegistrations
+        .map(registration => registration.activityId)
+        .filter(activityId => activityId !== undefined && activityId !== null && activityId !== '')
+        .map(activityId => String(activityId))));
+
+      const activityResults = await mapWithConcurrency(activityIds, 5, async (activityId) => {
+        try {
+          const activityResult = await activityAPI.getDetail(activityId);
+          if (activityResult && activityResult.code === 0 && activityResult.data) return activityResult.data;
+          console.warn('[joined-detail] 活动详情返回无效数据:', activityId, activityResult);
+        } catch (error) {
+          console.warn(`[joined-detail] 获取活动 ${activityId} 详情失败:`, error);
+        }
+        return null;
+      });
+
+      if (generation !== this._statisticsGeneration) return;
+
+      const activities = activityResults.filter(Boolean);
+      this._piePartial = activities.length < activityIds.length;
+      this.setData({ activities }, () => {
+        if (generation !== this._statisticsGeneration) return;
+        this._pieDataReady = true;
+        if (activities.length === 0) {
+          this.setData({ pieStatus: 'error', pieMessage: '活动类型数据暂不可用，请重试。' });
+          return;
+        }
+        this.renderReadyCharts();
+      });
     } catch (err) {
+      if (generation !== this._statisticsGeneration) return;
       console.error('加载统计数据失败:', err);
       wx.hideLoading();
+      this.setData({ loading: false, loadError: true, pieStatus: 'error', barStatus: 'error' });
       wx.showToast({
         title: err.message || '加载失败',
         icon: 'none',
@@ -129,13 +232,22 @@ Page({
 
     // 统计活动类型分布
     const typeCount = {};
+    const activitiesById = new Map(activities
+      .filter(activity => activity && (activity.id !== undefined || activity.activityId !== undefined))
+      .map(activity => [String(activity.id !== undefined ? activity.id : activity.activityId), activity]));
+    let matchedRegistrationCount = 0;
     userRegistrations.forEach(r => {
-      const activity = activities.find(a => a.id === r.activityId);
+      const activity = activitiesById.get(String(r.activityId));
       if (activity) {
         const type = activity.type;
-        typeCount[type] = (typeCount[type] || 0) + 1;
+        if (type) {
+          typeCount[type] = (typeCount[type] || 0) + 1;
+          matchedRegistrationCount += 1;
+        }
       }
     });
+
+    this._piePartial = matchedRegistrationCount < userRegistrations.length;
 
     console.log('📊 [饼图] 类型统计:', typeCount);
 
@@ -154,7 +266,7 @@ Page({
       return;
     }
 
-    pieChart = new wxCharts({
+    this._pieChart = new wxCharts({
       canvasId: 'pie-canvas',
       type: 'pie',
       series: series,
@@ -166,6 +278,7 @@ Page({
       // 少量数据时增加饼图半径，使其更加明显
       radius: series.length <= 2 ? '65%' : '60%'
     });
+    return true;
   },
 
   /**
@@ -281,7 +394,7 @@ Page({
     // 根据数据量调整柱状图宽度
     const columnWidth = this.data.totalJoined <= 5 ? 30 : 20;
 
-    barChart = new wxCharts({
+    this._barChart = new wxCharts({
       canvasId: 'bar-canvas',
       type: 'column',
       categories: finalLabels,

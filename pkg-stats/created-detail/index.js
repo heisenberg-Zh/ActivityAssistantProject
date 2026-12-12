@@ -5,9 +5,6 @@ const { getCreateActivityAccess } = require('../../utils/create-activity-access.
 const { parseDate } = require('../../utils/date-helper.js');
 const app = getApp();
 
-let pieChart = null;
-let barChart = null;
-
 Page({
   data: {
     activities: [],  // 存储从后端获取的活动列表
@@ -16,7 +13,12 @@ Page({
     avgRate: '0.0',
     canvasWidth: 0,
     canvasHeight: 0,
-    canCreateActivity: false
+    canCreateActivity: false,
+    loading: true,
+    loadError: false,
+    pieStatus: 'loading',
+    pieMessage: '',
+    barStatus: 'loading'
   },
 
   /**
@@ -24,20 +26,25 @@ Page({
    */
   async onLoad(options) {
     console.log('📊 [created-detail] 页面加载，使用 wx-charts');
+    this._pageVisible = true;
+    this._statisticsGeneration = 0;
+    this._canvasReady = false;
+    this._statisticsReady = false;
+    this._pieDrawn = false;
+    this._barDrawn = false;
 
     // 获取系统信息以设置 canvas 尺寸
     const windowInfo = wx.getWindowInfo();
     const windowWidth = windowInfo.windowWidth;
-    const canvasWidth = windowWidth - 40; // 减去左右 padding
-    const canvasHeight = 260; // 图表高度
+    const canvasWidth = Math.round(windowWidth * 638 / 750); // 页面与卡片左右内边距后可用宽度
+    const canvasHeight = Math.round(windowWidth * 500 / 750); // 与 chart-container 的 500rpx 高度一致
 
     this.setData({
       canvasWidth,
       canvasHeight
     });
 
-    await this.refreshCreateActivityAccess();
-    await this.loadStatistics();
+    await Promise.all([this.refreshCreateActivityAccess(), this.loadStatistics()]);
   },
 
   /**
@@ -45,14 +52,53 @@ Page({
    */
   onShow() {
     this.refreshCreateActivityAccess();
+    this._pageVisible = true;
+    this.renderReadyCharts();
+  },
 
-    // 页面显示时初始化图表（仅在有数据时）
-    setTimeout(() => {
-      if (this.data.totalCreated > 0) {
-        this.initPieChart();
-        this.initBarChart();
+  onHide() {
+    this._pageVisible = false;
+  },
+
+  onUnload() {
+    this._pageVisible = false;
+    this._statisticsGeneration = (this._statisticsGeneration || 0) + 1;
+    this._pieChart = null;
+    this._barChart = null;
+    wx.hideLoading();
+  },
+
+  renderReadyCharts() {
+    if (!this._pageVisible || !this._canvasReady || !this._statisticsReady || this.data.totalCreated <= 0) return;
+
+    if (!this._pieDrawn) {
+      this._pieDrawn = true;
+      try {
+        const drawn = this.initPieChart();
+        if (drawn) {
+          this.setData({ pieStatus: 'ready' });
+        } else {
+          this._pieDrawn = false;
+          this.setData({ pieStatus: 'error', pieMessage: '活动类型数据暂不可用，请重试。' });
+        }
+      } catch (error) {
+        this._pieDrawn = false;
+        console.error('[created-detail] 饼图绘制失败:', error);
+        this.setData({ pieStatus: 'error', pieMessage: '活动类型图表加载失败，请重试。' });
       }
-    }, 300);
+    }
+
+    if (!this._barDrawn) {
+      this._barDrawn = true;
+      try {
+        this.initBarChart();
+        this.setData({ barStatus: 'ready' });
+      } catch (error) {
+        this._barDrawn = false;
+        console.error('[created-detail] 柱状图绘制失败:', error);
+        this.setData({ barStatus: 'error' });
+      }
+    }
   },
 
   async refreshCreateActivityAccess() {
@@ -76,8 +122,16 @@ Page({
    * 加载统计数据
    */
   async loadStatistics() {
+    const generation = (this._statisticsGeneration || 0) + 1;
+    this._statisticsGeneration = generation;
+    this._canvasReady = false;
+    this._statisticsReady = false;
+    this._pieDrawn = false;
+    this._barDrawn = false;
+
     try {
       wx.showLoading({ title: '加载中...' });
+      this.setData({ loading: true, loadError: false, pieStatus: 'loading', pieMessage: '', barStatus: 'loading' });
 
       const currentUserId = app.globalData.currentUserId || 'u1';
       console.log('👤 [created-detail] 当前用户ID:', currentUserId);
@@ -110,13 +164,25 @@ Page({
         activities: userActivities,  // 保存活动列表供图表使用
         totalCreated,
         totalJoined,
-        avgRate
+        avgRate,
+        loading: false,
+        loadError: false,
+        pieStatus: totalCreated > 0 ? 'loading' : 'empty',
+        pieMessage: '',
+        barStatus: totalCreated > 0 ? 'loading' : 'empty'
+      }, () => {
+        if (generation !== this._statisticsGeneration) return;
+        this._canvasReady = true;
+        this._statisticsReady = true;
+        if (totalCreated > 0) this.renderReadyCharts();
       });
 
       wx.hideLoading();
     } catch (err) {
+      if (generation !== this._statisticsGeneration) return;
       console.error('加载统计数据失败:', err);
       wx.hideLoading();
+      this.setData({ loading: false, loadError: true, pieStatus: 'error', barStatus: 'error' });
       wx.showToast({
         title: err.message || '加载失败',
         icon: 'none',
@@ -176,7 +242,7 @@ Page({
       return;
     }
 
-    pieChart = new wxCharts({
+    this._pieChart = new wxCharts({
       canvasId: 'pie-canvas',
       type: 'pie',
       series: series,
@@ -188,6 +254,7 @@ Page({
       // 少量数据时增加饼图半径，使其更加明显
       radius: series.length <= 2 ? '65%' : '60%'
     });
+    return true;
   },
 
   /**
@@ -303,7 +370,7 @@ Page({
     // 根据数据量调整柱状图宽度
     const columnWidth = this.data.totalCreated <= 5 ? 30 : 20;
 
-    barChart = new wxCharts({
+    this._barChart = new wxCharts({
       canvasId: 'bar-canvas',
       type: 'column',
       categories: finalLabels,
@@ -337,6 +404,10 @@ Page({
     });
 
     console.log('✅ [柱状图] 初始化完成');
+  },
+
+  retryStatistics() {
+    if (!this.data.loading) this.loadStatistics();
   }
 });
 
