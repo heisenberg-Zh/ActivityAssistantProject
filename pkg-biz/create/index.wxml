@@ -166,7 +166,7 @@
     <view class="form-field">
       <text class="field-label">活动地点 *</text>
       <view class="location-picker" bindtap="chooseLocation">
-        <text class="location-icon">📍</text>
+        <image class="location-icon" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" />
         <text class="{{form.place ? 'location-value' : 'location-placeholder'}}">
           {{form.place || '点击选择活动地点'}}
         </text>
@@ -211,7 +211,7 @@
 
       <!-- 复制首组信息按钮 -->
       <view wx:if="{{currentGroupIndex > 0}}" class="copy-first-btn" bindtap="copyFirstGroup">
-        <text>📋 复制首组信息</text>
+        <image class="inline-action-icon" src="/images/ui-icons-mini/refresh-v2/copy-blue.png" mode="aspectFit" /><text>复制首组信息</text>
       </view>
 
       <!-- 当前分组的配置 -->
@@ -264,7 +264,7 @@
 
     <!-- 复制首组信息按钮 -->
     <view wx:if="{{form.hasGroups && currentGroupIndex > 0}}" class="copy-first-btn" bindtap="copyFirstGroup">
-      <text>📋 复制首组信息</text>
+      <image class="inline-action-icon" src="/images/ui-icons-mini/refresh-v2/copy-blue.png" mode="aspectFit" /><text>复制首组信息</text>
     </view>
 
     <!-- 字段列表 -->
@@ -348,7 +348,7 @@
 
     <!-- 复制首组信息按钮 -->
     <view wx:if="{{form.hasGroups && currentGroupIndex > 0}}" class="copy-first-btn" bindtap="copyFirstGroup">
-      <text>📋 复制首组信息</text>
+      <image class="inline-action-icon" src="/images/ui-icons-mini/refresh-v2/copy-blue.png" mode="aspectFit" /><text>复制首组信息</text>
     </view>
 
     <!-- 无分组的配置 -->
