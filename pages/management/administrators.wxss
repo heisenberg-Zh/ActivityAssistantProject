@@ -265,3 +265,7 @@
   color: #ffffff;
   letter-spacing: 1rpx;
 }
+
+
+/* Empty states use the same restrained icon scale as the new icon system */
+.empty-icon { display: block; width: 64rpx; height: 64rpx; margin-bottom: 12rpx; opacity: 1; }

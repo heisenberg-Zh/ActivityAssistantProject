@@ -141,6 +141,12 @@
   flex-shrink: 0;
 }
 
+.admin-menu-item__icon image {
+  display: block;
+  width: 38rpx;
+  height: 38rpx;
+}
+
 .admin-menu-item__icon--amber {
   background: linear-gradient(135deg, #fff7ed 0%, #fed7aa 100%);
 }

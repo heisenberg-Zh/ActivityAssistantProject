@@ -562,3 +562,11 @@
 .bottom-space {
   height: 100rpx;
 }
+
+
+/* Review empty state icon */
+.empty-icon { display: block; width: 64rpx; height: 64rpx; opacity: 1; }
+
+
+/* Shared alert icon sizing */
+.warning-icon { display: block; width: 36rpx; height: 36rpx; font-size: 0; flex: 0 0 36rpx; }

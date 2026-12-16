@@ -1208,3 +1208,15 @@
   font-size: 24rpx;
   color: #9ca3af;
 }
+
+
+/* Empty list, parsed-phone preview, and filtered results */
+.empty-placeholder-icon-tile { display: flex; align-items: center; justify-content: center; width: 112rpx; height: 112rpx; margin-bottom: 24rpx; border-radius: 34rpx; background: #F1F4F5; }
+.empty-placeholder-icon { display: block; width: 64rpx; height: 64rpx; margin: 0; opacity: 1; filter: none; }
+.preview-empty-icon { display: block; width: 52rpx; height: 52rpx; margin-bottom: 16rpx; opacity: 1; }
+.empty-icon { display: block; width: 56rpx; height: 56rpx; margin: 0 0 8rpx; opacity: 1; }
+
+
+/* Shared line-icon sizing for alert and search controls */
+.info-banner-icon { display: block; width: 38rpx; height: 38rpx; margin-top: 2rpx; border-radius: 0; background: transparent; box-shadow: none; font-size: 0; flex: 0 0 38rpx; }
+.search-icon { display: block; width: 28rpx; height: 28rpx; font-size: 0; flex: 0 0 28rpx; }

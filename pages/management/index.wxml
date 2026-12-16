@@ -135,7 +135,7 @@
 
       <scroll-view class="modal-body" scroll-y>
         <view wx:if="{{userList.length === 0}}" class="empty-state">
-          <text class="empty-icon">📭</text>
+          <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
           <text class="empty-text">暂无数据</text>
         </view>
 

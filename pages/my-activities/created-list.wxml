@@ -2,7 +2,7 @@
 <view class="container">
   <!-- 空状态 -->
   <view wx:if="{{activities.length === 0}}" class="empty-state">
-    <view class="empty-icon">🎯</view>
+    <view class="empty-icon-tile"><image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/flag-orange.png" mode="aspectFit" /></view>
     <text class="empty-title">还没有创建活动</text>
     <text class="empty-desc">立即发起第一场活动！</text>
     <view wx:if="{{canCreateActivity}}" class="empty-btn" bindtap="goToCreateActivity">创建活动</view>
@@ -20,7 +20,7 @@
         </view>
         <view class="activity-meta">
           <view class="meta-item">
-            <text class="meta-icon">🕐</text>
+            <image class="meta-icon" src="/images/ui-icons-mini/refresh-v2/clock-gray.png" mode="aspectFit" />
             <text class="meta-text">{{activity.date}}</text>
           </view>
         </view>

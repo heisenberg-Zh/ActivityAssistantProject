@@ -539,3 +539,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
+/* Guest feature icons use a consistent, compact scale */
+.guest-icon { display: flex; align-items: center; justify-content: center; width: 112rpx; height: 112rpx; margin: 0 auto 32rpx; border-radius: 34rpx; background: #EEF6FF; animation: none; }
+.guest-icon image { display: block; width: 64rpx; height: 64rpx; }
+.guest-feature-icon { display: block; width: 34rpx; height: 34rpx; flex: 0 0 34rpx; margin-right: 14rpx; }

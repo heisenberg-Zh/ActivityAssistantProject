@@ -51,6 +51,8 @@
   flex-shrink: 0;
 }
 
+.hero-mark image { display: block; width: 56rpx; height: 56rpx; }
+
 .hero-copy {
   display: flex;
   flex-direction: column;
@@ -487,3 +489,4 @@
   justify-content: center;
   padding-bottom: 0;
 }
+.history-empty-mark { display: block; width: 64rpx; height: 64rpx; margin: 0 auto 18rpx; font-size: 0; }

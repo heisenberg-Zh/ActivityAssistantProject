@@ -26,7 +26,7 @@
 
     <view class="admin-menu-list">
       <view class="admin-menu-item" bindtap="goActivities">
-        <view class="admin-menu-item__icon admin-menu-item__icon--amber">🗂️</view>
+        <view class="admin-menu-item__icon admin-menu-item__icon--amber"><image src="/images/ui-icons-mini/refresh-v2/activity-list-blue.png" mode="aspectFit" /></view>
         <view class="admin-menu-item__body">
           <text class="admin-menu-item__title">活动管理</text>
           <text class="admin-menu-item__desc">全量活动取消/删除与治理</text>
@@ -35,7 +35,7 @@
       </view>
 
       <view class="admin-menu-item" bindtap="goFeedback">
-        <view class="admin-menu-item__icon admin-menu-item__icon--rose">📮</view>
+        <view class="admin-menu-item__icon admin-menu-item__icon--rose"><image src="/images/ui-icons-mini/refresh-v2/help-chat-clay.png" mode="aspectFit" /></view>
         <view class="admin-menu-item__body">
           <text class="admin-menu-item__title">反馈管理</text>
           <text class="admin-menu-item__desc">查看与处理用户反馈</text>

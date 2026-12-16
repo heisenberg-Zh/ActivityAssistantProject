@@ -116,7 +116,7 @@
 
       <!-- 空状态 -->
       <view wx:elif="{{reviews.length === 0}}" class="empty-state">
-        <text class="empty-icon">📝</text>
+        <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/star-gold.png" mode="aspectFit" />
         <text class="empty-text">暂无评价</text>
         <text class="empty-hint">活动结束后，参与者可以提交评价</text>
       </view>
@@ -184,7 +184,7 @@
 
       <view class="modal-body">
         <view class="warning-box">
-          <text class="warning-icon">⚠️</text>
+          <image class="warning-icon" src="/images/ui-icons-mini/refresh-v2/alert-gold.png" mode="aspectFit" />
           <text class="warning-text">确定要删除 {{deleteTarget.userName}} 的评价吗？</text>
         </view>
 

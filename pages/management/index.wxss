@@ -660,3 +660,7 @@
 
 .function-icon-image { display: block; width: 48rpx; height: 48rpx; }
 .stat-card-icon image { display: block; width: 48rpx; height: 48rpx; }
+
+
+/* Empty person list icon */
+.empty-icon { display: block; width: 64rpx; height: 64rpx; opacity: 1; }

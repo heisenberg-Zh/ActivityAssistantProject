@@ -169,3 +169,10 @@
 }
 
 .empty-icon { display: block; width: 88rpx; height: 88rpx; margin: 0 auto 24rpx; }
+
+
+/* Guest feature icons use a consistent, compact scale */
+.guest-icon { display: flex; align-items: center; justify-content: center; width: 112rpx; height: 112rpx; margin: 0 auto 32rpx; border-radius: 34rpx; background: #FFF8E8; animation: none; }
+.guest-icon image { display: block; width: 64rpx; height: 64rpx; }
+.guest-feature-icon { display: block; width: 34rpx; height: 34rpx; flex: 0 0 34rpx; margin-right: 14rpx; }
+.privacy-badge-icon { display: inline-block; width: 24rpx; height: 24rpx; margin-right: 6rpx; vertical-align: middle; }

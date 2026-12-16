@@ -126,3 +126,9 @@
   font-size: 26rpx;
   color: #6b7280;
 }
+
+
+/* Unified empty-state icon treatment */
+.empty-icon-tile { display: flex; align-items: center; justify-content: center; width: 112rpx; height: 112rpx; margin-bottom: 28rpx; border-radius: 34rpx; background: #FFF3E8; }
+.empty-icon { display: block; width: 64rpx; height: 64rpx; margin: 0; opacity: 1; }
+.meta-icon { display: block; width: 28rpx; height: 28rpx; margin-right: 8rpx; }

@@ -1,6 +1,6 @@
 <view class="export-page">
   <view class="hero-card shadow-card">
-    <view class="hero-mark">📤</view>
+    <view class="hero-mark"><image src="/images/ui-icons-mini/refresh-v2/export-green.png" mode="aspectFit" /></view>
     <view class="hero-copy">
       <text class="hero-title">活动报名数据导出</text>
       <text class="hero-desc">按活动开始日期导出我发起和我管理的活动。生成文件即时下载，不在服务器留存。</text>
@@ -82,7 +82,7 @@
       <text>正在读取导出记录…</text>
     </view>
     <view class="history-empty" wx:elif="{{!historyError && !historyRecords.length}}">
-      <view class="history-empty-mark">↗</view>
+      <image class="history-empty-mark" src="/images/ui-icons-mini/refresh-v2/export-green.png" mode="aspectFit" />
       <text class="history-empty-title">还没有导出记录</text>
       <text class="history-empty-desc">完成一次数据导出后，记录会显示在这里</text>
     </view>

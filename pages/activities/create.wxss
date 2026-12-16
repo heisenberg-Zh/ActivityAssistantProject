@@ -537,3 +537,9 @@
 .copy-extras-btn--primary {
   min-width: 160rpx;
 }
+
+
+/* Inline form actions use the shared icon scale */
+.location-icon { display: block; width: 32rpx; height: 32rpx; font-size: 0; flex-shrink: 0; }
+.inline-action-icon { display: block; width: 30rpx; height: 30rpx; margin-right: 8rpx; flex-shrink: 0; }
+.copy-first-btn { display: flex; align-items: center; justify-content: center; }

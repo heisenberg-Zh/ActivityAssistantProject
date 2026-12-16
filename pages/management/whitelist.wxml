@@ -51,7 +51,7 @@
     </view>
 
     <view wx:else class="empty-placeholder">
-      <view class="empty-placeholder-icon">📋</view>
+      <view class="empty-placeholder-icon-tile"><image class="empty-placeholder-icon" src="/images/ui-icons-mini/refresh-v2/whitelist-green.png" mode="aspectFit" /></view>
       <text class="empty-placeholder-title">暂无白名单用户</text>
       <text class="empty-placeholder-desc">点击下方悬浮按钮添加白名单</text>
     </view>
@@ -158,7 +158,7 @@
 
                 <!-- 空状态 -->
                 <view wx:if="{{phoneValidation.valid.length === 0 && phoneValidation.invalid.length === 0 && phoneValidation.duplicates.length === 0}}" class="preview-empty">
-                  <text class="preview-empty-icon">📱</text>
+                  <image class="preview-empty-icon" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
                   <text class="preview-empty-text">输入后实时预览</text>
                 </view>
               </scroll-view>
@@ -189,7 +189,7 @@
           <!-- 搜索栏 -->
           <view class="search-bar">
             <view class="search-input-wrapper">
-              <text class="search-icon">🔍</text>
+              <image class="search-icon" src="/images/ui-icons-mini/refresh-v2/search-gray.png" mode="aspectFit" />
               <input
                 class="search-input"
                 placeholder="搜索姓名或手机号"
@@ -260,7 +260,8 @@
 
             <!-- 空状态 -->
             <view wx:if="{{filteredUsers.length === 0}}" class="empty-state">
-              <text class="empty-icon">{{searchKeyword ? '🔍' : '👥'}}</text>
+              <image wx:if="{{searchKeyword}}" class="empty-icon" src="/images/ui-icons-mini/refresh-v2/search-gray.png" mode="aspectFit" />
+              <image wx:else class="empty-icon" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
               <text class="empty-text">{{searchKeyword ? '未找到匹配用户' : '暂无已报名用户'}}</text>
               <text wx:if="{{searchKeyword}}" class="empty-hint">试试其他关键词</text>
             </view>

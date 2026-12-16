@@ -3,20 +3,20 @@
 <!-- 游客状态提示 -->
 <view wx:if="{{!isLoggedIn}}" class="guest-container">
   <view class="guest-content">
-    <view class="guest-icon">📝</view>
+    <view class="guest-icon"><image src="/images/ui-icons-mini/refresh-v2/activity-list-blue.png" mode="aspectFit" /></view>
     <text class="guest-title">我的活动</text>
     <text class="guest-desc">登录后查看和管理您的活动</text>
     <view class="guest-features">
       <view class="guest-feature-item">
-        <text class="guest-feature-icon">📅</text>
+        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/calendar-blue.png" mode="aspectFit" />
         <text class="guest-feature-text">查看我创建的活动</text>
       </view>
       <view class="guest-feature-item">
-        <text class="guest-feature-icon">👥</text>
+        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
         <text class="guest-feature-text">查看我参加的活动</text>
       </view>
       <view class="guest-feature-item">
-        <text class="guest-feature-icon">📋</text>
+        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/activity-list-blue.png" mode="aspectFit" />
         <text class="guest-feature-text">管理活动草稿</text>
       </view>
     </view>

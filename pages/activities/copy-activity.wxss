@@ -381,3 +381,8 @@
 .copy-footer-btn-text {
   letter-spacing: 1rpx;
 }
+
+
+/* Image icons keep search and activity metadata aligned with the icon set */
+.copy-meta-icon { display: block; width: 26rpx; height: 26rpx; flex-shrink: 0; }
+.copy-empty__icon { display: block; width: 64rpx; height: 64rpx; opacity: 1; }

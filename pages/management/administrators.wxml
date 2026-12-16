@@ -42,7 +42,7 @@
     </view>
 
     <view wx:else class="empty-state">
-      <text class="empty-icon">👤</text>
+      <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/admin-blue.png" mode="aspectFit" />
       <text class="empty-text">暂无管理员</text>
       <text class="empty-hint">点击下方按钮添加管理员</text>
     </view>
@@ -82,7 +82,7 @@
           </block>
 
           <view wx:if="{{availableUsers.length === 0}}" class="empty-state" style="min-height: 300rpx;">
-            <text class="empty-icon">👥</text>
+            <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
             <text class="empty-text">暂无可添加的用户</text>
           </view>
         </scroll-view>
