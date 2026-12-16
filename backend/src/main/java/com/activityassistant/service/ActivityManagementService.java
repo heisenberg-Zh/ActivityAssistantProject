@@ -307,7 +307,7 @@ public class ActivityManagementService {
         activity.setWhitelist(toJsonString(whitelist));
         activityRepository.save(activity);
 
-        log.info("从白名单移除成功，activityId={}, phone={}", activityId, phone);
+        log.info("从白名单移除成功，activityId={}", activityId);
     }
 
     // ============================================
@@ -488,7 +488,7 @@ public class ActivityManagementService {
         activity.setBlacklist(toJsonString(blacklist));
         activityRepository.save(activity);
 
-        log.info("从黑名单移除成功，activityId={}, key={}", activityId, phone);
+        log.info("从黑名单移除成功，activityId={}", activityId);
     }
 
     /**

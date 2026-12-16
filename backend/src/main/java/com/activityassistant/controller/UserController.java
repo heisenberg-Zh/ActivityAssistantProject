@@ -50,7 +50,7 @@ public class UserController {
             request.setPhone(null);
         }
         String userId = SecurityUtils.getCurrentUserId();
-        log.info("更新用户信息，userId={}, request={}", userId, request);
+        log.info("更新用户信息，userId={}", userId);
         UserVO userVO = userService.updateUserProfile(userId, request);
         return ApiResponse.success(userVO);
     }

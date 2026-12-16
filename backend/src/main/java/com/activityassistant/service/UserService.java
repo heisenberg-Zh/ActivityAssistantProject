@@ -65,11 +65,11 @@ public class UserService {
      */
     @Transactional
     public LoginResponse login(String code) {
-        log.info("开始处理微信登录，code={}", code);
+        log.info("开始处理微信登录");
 
         // 1. 获取OpenID
         String openid = weChatService.getOpenIdByCode(code);
-        log.info("获取到OpenID: {}", openid);
+        log.debug("微信登录凭证校验完成");
 
         // 2. 查找或创建用户
         User user = userRepository.findByOpenid(openid)
@@ -96,7 +96,7 @@ public class UserService {
      * @return 新用户
      */
     private User registerNewUser(String openid) {
-        log.info("OpenID不存在，注册新用户: {}", openid);
+        log.info("OpenID对应用户不存在，创建新用户");
 
         String userId = "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
 
@@ -164,7 +164,7 @@ public class UserService {
                 user.setAvatarSource(source != null ? source : inferAvatarSource(avatar));
             } else {
                 // 遇到非法头像URL（如 wxfile://tmp... / http://tmp...），按约定忽略该字段，不影响昵称/手机号保存
-                log.warn("忽略非法头像URL，userId={}, avatar={}", userId, avatar);
+                log.warn("忽略非法头像URL，userId={}", userId);
             }
         }
         if (request.getPhone() != null) {

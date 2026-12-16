@@ -41,7 +41,7 @@ public class AuthController {
     @PostMapping("/login")
     @Operation(summary = "微信登录", description = "微信小程序登录（开发环境code传test_code_dev）")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        log.info("收到登录请求，code={}", request.getCode());
+        log.info("收到微信登录请求");
         LoginResponse response = userService.login(request.getCode());
         return ApiResponse.success(response);
     }

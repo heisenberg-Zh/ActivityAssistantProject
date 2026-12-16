@@ -59,7 +59,7 @@ public class WeChatService {
      * @return OpenID
      */
     public String getOpenIdByCode(String code) {
-        log.info("收到微信登录请求，code={}, mockLoginEnabled={}", code, mockLoginEnabled);
+        log.info("收到微信登录请求，mockLoginEnabled={}", mockLoginEnabled);
 
         // 开发环境模拟登录（所有code都返回模拟OpenID）
         if (mockLoginEnabled) {
@@ -89,8 +89,6 @@ public class WeChatService {
                 appId, appSecret, code
             );
 
-            log.debug("调用微信API: {}", url.replace(appSecret, "***"));
-
             // 调用微信API
             WeChatLoginResponse response = restTemplate.getForObject(url, WeChatLoginResponse.class);
 
@@ -105,7 +103,7 @@ public class WeChatService {
 
             // 检查是否成功
             if (response.isSuccess() && response.getOpenid() != null) {
-                log.info("微信登录成功，openid={}", response.getOpenid());
+                log.info("微信登录成功，已取得用户标识");
                 return response.getOpenid();
             } else {
                 // 微信API返回错误
@@ -131,7 +129,7 @@ public class WeChatService {
             throw e;
         } catch (Exception e) {
             // 其他异常（网络错误、超时等）
-            log.error("调用微信API失败", e);
+            log.error("调用微信API失败，异常类型={}", e.getClass().getSimpleName());
             throw new BusinessException(5001, "微信登录失败，网络连接异常，请检查网络后重试");
         }
     }
