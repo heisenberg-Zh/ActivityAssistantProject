@@ -1946,6 +1946,44 @@ const uploadAPI = {
   }
 };
 
+// 活动记录图片：独立于活动封面及头像上传，服务端按活动校验权限和10张上限。
+const activityPhotoAPI = {
+  list: (activityId) => request(`/api/activities/${activityId}/photos`, {
+    method: 'GET', useCache: false, showLoading: false
+  }),
+  upload: (activityId, filePath, onProgress) => new Promise((resolve, reject) => {
+    const { API_CONFIG } = require('./config.js');
+    const token = wx.getStorageSync('token');
+    const task = wx.uploadFile({
+      url: `${API_CONFIG.baseUrl}/api/activities/${activityId}/photos`,
+      filePath,
+      name: 'file',
+      header: { Authorization: token ? `Bearer ${token}` : '' },
+      success: (response) => {
+        if (response.statusCode !== 200) {
+          reject(new Error(`上传失败（${response.statusCode}）`));
+          return;
+        }
+        try {
+          const result = JSON.parse(response.data);
+          if (result.code === 0) resolve(result);
+          else reject(new Error(result.message || '上传失败，请重试'));
+        } catch (error) {
+          reject(new Error('服务器响应异常，请稍后重试'));
+        }
+      },
+      fail: (error) => reject(new Error(error.errMsg || '网络异常，图片未能上传'))
+    });
+    if (task && typeof task.onProgressUpdate === 'function' && typeof onProgress === 'function') {
+      task.onProgressUpdate((event) => onProgress(Math.max(0, Math.min(100, event.progress || 0))));
+    }
+  }),
+  downloadImage: (imageUrl) => downloadFileWithAuth(imageUrl),
+  remove: (activityId, photoId) => request(`/api/activities/${activityId}/photos/${photoId}`, {
+    method: 'DELETE', useCache: false, showLoading: false
+  })
+};
+
 module.exports = {
   request,
   clearRequestCache,
@@ -1963,5 +2001,6 @@ module.exports = {
   feedbackAPI,
   appConfigAPI,
   adminAPI,
-  uploadAPI
+  uploadAPI,
+  activityPhotoAPI
 };

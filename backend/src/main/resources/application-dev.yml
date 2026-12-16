@@ -72,6 +72,9 @@ app:
     app-secret: mock_secret_for_dev_mode  # 开发环境不需要真实 secret
     mock-login-enabled: true  # 开启模拟登录
 
+  # 活动记录图片使用独立私有目录，不暴露为静态资源
+  activity-photo:
+    path: ${APP_ACTIVITY_PHOTO_PATH:./private-activity-photos}
   # 文件上传配置
   upload:
     path: ./uploads  # 开发环境使用相对路径

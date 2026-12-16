@@ -3,7 +3,7 @@
 <!-- 无权限提示页面 -->
 <view wx:if="{{!hasPermission}}" class="permission-denied-page">
   <view class="permission-denied-content">
-    <text class="permission-icon">{{permissionDeniedIcon}}</text>
+    <view class="permission-icon"><image class="permission-icon-image" src="{{permissionDeniedIcon}}" mode="aspectFit" /></view>
     <text class="permission-title">{{permissionDeniedTitle}}</text>
     <text class="permission-message">{{permissionDeniedReason}}</text>
     <text class="permission-hint">{{permissionDeniedHint}}</text>
@@ -139,11 +139,12 @@
 <!-- 活动描述（有分组时：固定不随分组切换变化，展示在分组模块之上） -->
 <view class="section" wx:if="{{detail.hasGroups && detail.desc}}">
   <view class="card shadow-card activity-desc-card">
-    <view class="desc-header">
+    <view class="desc-header desc-header--toggle" bindtap="toggleActivityDescription">
       <image class="desc-icon" src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" />
       <text class="desc-title">活动描述</text>
+      <view wx:if="{{detail.status === '已结束'}}" class="section-chevron {{collapsedActivityDescription ? '' : 'section-chevron--open'}}" aria-hidden="true"></view>
     </view>
-    <view class="desc-content">
+    <view wx:if="{{!collapsedActivityDescription}}" class="desc-content">
       <text class="desc-text">{{detail.desc}}</text>
     </view>
   </view>
@@ -176,8 +177,16 @@
       </view>
     </scroll-view>
 
-    <!-- 当前分组详情 -->
-    <view wx:if="{{detail.groups[currentGroupIndex]}}" class="group-detail-section">
+    <!-- 活动结束后保留分组选择，分组报名规则默认收起 -->
+    <view wx:if="{{detail.status === '已结束' && detail.groups[currentGroupIndex]}}" class="ended-group-summary" bindtap="toggleGroupRules">
+      <view class="ended-group-summary-copy">
+        <text class="ended-group-summary-title">分组信息与报名规则</text>
+        <text class="ended-group-summary-subtitle">{{detail.groups[currentGroupIndex].name}} · 点击{{collapsedGroupRules ? '展开' : '收起'}}</text>
+      </view>
+      <view class="section-chevron {{collapsedGroupRules ? '' : 'section-chevron--open'}}" aria-hidden="true"></view>
+    </view>
+
+    <view wx:if="{{detail.groups[currentGroupIndex] && (detail.status !== '已结束' || !collapsedGroupRules)}}" class="group-detail-section">
       <!-- 审核提示 -->
       <view wx:if="{{detail.groups[currentGroupIndex].needReview}}" class="detail-info-card detail-info-card--review">
         <view class="info-icon info-icon--blue"><image src="/images/ui-icons-mini/refresh-v2/registration-review-blue.png" mode="aspectFit" /></view>
@@ -242,12 +251,86 @@
 <!-- 活动描述（醒目展示） -->
 <view class="section" wx:if="{{!detail.hasGroups && detail.desc}}">
   <view class="card shadow-card activity-desc-card">
-    <view class="desc-header">
+    <view class="desc-header desc-header--toggle" bindtap="toggleActivityDescription">
       <image class="desc-icon" src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" />
       <text class="desc-title">活动描述</text>
+      <view wx:if="{{detail.status === '已结束'}}" class="section-chevron {{collapsedActivityDescription ? '' : 'section-chevron--open'}}" aria-hidden="true"></view>
     </view>
-    <view class="desc-content">
+    <view wx:if="{{!collapsedActivityDescription}}" class="desc-content">
       <text class="desc-text">{{detail.desc}}</text>
+    </view>
+  </view>
+</view>
+
+<!-- 无分组活动的报名要求及详细说明：已结束后收起，费用等基础信息仍保持展开 -->
+<view class="section" wx:if="{{!detail.hasGroups && (detail.requirements || detail.description)}}">
+  <view class="card shadow-card ended-info-card">
+    <view class="ended-info-heading" bindtap="toggleEndedInfo">
+      <view class="ended-info-copy">
+        <text class="ended-info-title">报名要求与活动说明</text>
+        <text class="ended-info-subtitle">{{detail.status === '已结束' && collapsedEndedInfo ? '活动已结束，点击查看详情' : '查看活动要求及补充说明'}}</text>
+      </view>
+      <view wx:if="{{detail.status === '已结束'}}" class="section-chevron {{collapsedEndedInfo ? '' : 'section-chevron--open'}}" aria-hidden="true"></view>
+    </view>
+    <view wx:if="{{detail.status !== '已结束' || !collapsedEndedInfo}}" class="ended-info-body">
+      <view wx:if="{{detail.requirements}}" class="ended-info-block">
+        <text class="ended-info-label">报名要求</text>
+        <text class="ended-info-text">{{detail.requirements}}</text>
+      </view>
+      <view wx:if="{{detail.description}}" class="ended-info-block">
+        <text class="ended-info-label">活动说明及注意事项</text>
+        <text class="ended-info-text">{{detail.description}}</text>
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- 活动记录：活动时间线可持续补充，照片与封面相互独立 -->
+<view class="section activity-photos-section" wx:if="{{canManagePhotos || isApproved}}">
+  <view class="card shadow-card activity-photos-card">
+    <view class="activity-photos-heading">
+      <view class="activity-photos-heading-copy">
+        <view class="activity-photos-title-row">
+          <image class="activity-photos-icon" src="/images/ui-icons-mini/refresh-v2/album-blue.png" mode="aspectFit" />
+          <text class="activity-photos-title">活动记录</text>
+          <text class="activity-photos-count">{{activityPhotoCount}}/{{activityPhotoLimit}}</text>
+        </view>
+        <text class="activity-photos-caption">记录活动现场，已报名成员可查看</text>
+      </view>
+      <button wx:if="{{canManagePhotos && activityPhotoCount < activityPhotoLimit}}" class="activity-photo-add" bindtap="addActivityPhotos" disabled="{{photoUploading}}">＋ 添加</button>
+      <text wx:elif="{{canManagePhotos}}" class="activity-photo-limit">已达上限</text>
+    </view>
+
+    <view wx:if="{{photoUploading}}" class="photo-upload-status">
+      <view class="photo-upload-track"><view class="photo-upload-fill" style="width:{{photoUploadProgress}}%"></view></view>
+      <view class="photo-upload-copy">
+        <text>{{photoUploadSummary}}</text>
+        <text>{{photoUploadProgress}}%</text>
+      </view>
+    </view>
+    <view wx:elif="{{photoUploadSummary}}" class="photo-upload-result">
+      <text>{{photoUploadSummary}}</text>
+      <text wx:if="{{failedPhotoCount > 0}}" class="photo-upload-retry" bindtap="retryFailedActivityPhotos">重试失败项</text>
+    </view>
+
+    <view wx:if="{{activityPhotos.length > 0}}" class="activity-photo-grid">
+      <view wx:for="{{activityPhotos}}" wx:key="id" class="activity-photo-item" data-index="{{index}}" bindtap="previewActivityPhoto">
+        <image wx:if="{{item.displayUrl}}" class="activity-photo-image" src="{{item.displayUrl}}" mode="aspectFill" lazy-load />
+        <view wx:else class="activity-photo-load-failed"><text>图片暂不可用</text></view>
+        <view wx:if="{{canManagePhotos}}" class="activity-photo-delete" catchtap="deleteActivityPhoto" data-id="{{item.id}}">×</view>
+      </view>
+    </view>
+    <view wx:elif="{{photoLoading}}" class="activity-photo-empty">
+      <text class="activity-photo-empty-title">正在加载活动记录…</text>
+    </view>
+    <view wx:elif="{{photoLoadFailed}}" class="activity-photo-empty">
+      <text class="activity-photo-empty-title">活动记录暂时无法加载</text>
+      <text class="activity-photo-load-retry" bindtap="retryLoadActivityPhotos">点击重试</text>
+    </view>
+    <view wx:elif="{{!photoUploading}}" class="activity-photo-empty">
+      <text class="activity-photo-empty-mark">◌</text>
+      <text class="activity-photo-empty-title">还没有活动记录</text>
+      <text class="activity-photo-empty-note">活动发起人和管理员可随时添加照片</text>
     </view>
   </view>
 </view>

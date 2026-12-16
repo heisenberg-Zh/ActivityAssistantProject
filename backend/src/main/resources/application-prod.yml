@@ -73,6 +73,9 @@ app:
     app-secret: ${WECHAT_APP_SECRET:9830896ed8dc4314e44b2285a9c211e4}  # 从环境变量读取
     mock-login-enabled: false  # 生产环境禁用模拟登录
 
+  # 活动记录图片使用独立私有目录，不暴露为静态资源
+  activity-photo:
+    path: ${APP_ACTIVITY_PHOTO_PATH:/home/hdjl/private-activity-photos}
   # 文件上传配置
   upload:
     path: ${APP_UPLOAD_PATH:/home/hdjl/uploads}  # 生产环境上传目录，默认指向当前服务器实际路径
