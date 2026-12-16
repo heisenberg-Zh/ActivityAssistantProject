@@ -2,203 +2,91 @@
 <view class="policy-container">
   <scroll-view class="policy-content" scroll-y>
     <view class="doc-content">
-    <view class="doc-section">
-      <text class="section-title">【引言】</text>
-      <text class="paragraph">活动记鹿 深知个人信息对您的重要性，我们将按照法律法规要求，采取相应的安全保护措施，尽力保护您的个人信息安全可控。</text>
-      <text class="paragraph">本隐私政策将帮助您了解：</text>
-      <text class="list-item">• 我们如何收集和使用您的个人信息</text>
-      <text class="list-item">• 我们如何存储和保护您的个人信息</text>
-      <text class="list-item">• 我们如何共享、转让、公开披露您的个人信息</text>
-      <text class="list-item">• 您如何管理自己的个人信息</text>
-      <text class="paragraph highlight">请您仔细阅读本隐私政策，特别关注加粗或以其他形式突出显示的内容。</text>
-    </view>
+      <view class="doc-section">
+        <text class="section-title">引言</text>
+        <text class="paragraph">“活动记鹿”由个人开发者运营。我们重视个人信息保护。本政策说明我们在提供活动创建、报名、签到、评价、消息及管理服务时如何处理个人信息，以及您如何行使相关权利。</text>
+        <text class="paragraph highlight">请在使用相关功能前阅读本政策。活动报名信息的具体字段及公开范围会随活动设置变化，报名页面会标明向其他报名者公开的字段。</text>
+        <text class="paragraph">更新日期：2026年12月13日。</text>
+      </view>
 
-    <view class="doc-section">
-      <text class="section-title">一、我们如何收集和使用您的个人信息</text>
-      <text class="paragraph">个人信息是指以电子或者其他方式记录的能够单独或者与其他信息结合识别特定自然人身份或者反映特定自然人活动情况的各种信息。</text>
+      <view class="doc-section">
+        <text class="section-title">一、我们处理哪些信息及用途</text>
+        <text class="sub-title">1.1 登录与个人资料</text>
+        <text class="paragraph">您使用微信登录时，小程序通过微信登录凭证向微信服务接口换取用于识别小程序用户的OpenID，并据此创建或关联账号。新账号会获得系统生成的昵称和系统头像。您可以主动维护昵称、选择系统头像、使用微信头像或上传头像。您也可以自愿填写手机号，用于个人资料和活动联系场景。</text>
 
-      <text class="sub-title">1.1 账号注册与登录</text>
-      <text class="paragraph bold">收集信息：</text>
-      <text class="list-item">• 微信昵称</text>
-      <text class="list-item">• 微信头像</text>
-      <text class="list-item">• 微信OpenID（用于唯一标识用户）</text>
-      <text class="paragraph bold">使用目的：</text>
-      <text class="list-item">• 创建和管理您的账号</text>
-      <text class="list-item">• 提供个性化服务</text>
-      <text class="list-item">• 在活动中展示您的个人信息（昵称、头像）</text>
-      <text class="paragraph bold">法律依据：</text>
-      <text class="paragraph">基于您的授权同意。您可以选择不授权，但将无法使用需要登录的功能。</text>
+        <text class="sub-title">1.2 活动创建与报名</text>
+        <text class="paragraph">活动发起人提交的活动标题、说明、时间、地点、活动图片、报名规则和报名字段，用于展示活动及提供组织管理服务。活动地点由发起人主动选择，可包含地点名称、地址和经纬度。</text>
+        <text class="paragraph">报名时，我们处理您提交的姓名、可选手机号，以及活动发起人配置的自定义字段。字段内容因活动而异。相关信息会提供给该活动发起人和有权限的管理员，用于报名审核、联系报名者和组织活动。</text>
+        <text class="paragraph">标注“对其他参与者公开”的自定义字段会展示给该活动其他报名者。请在提交前查看字段标记和活动提示。发起人应仅收集活动所必需的信息；如需在报名后扩大公开范围，应先告知受影响报名者并取得其确认。平台目前不以技术方式禁止填写敏感个人信息，因此发起人不得不合理要求填写身份证号码、健康状况等敏感信息；确有必要处理敏感个人信息时，应依法进行显著告知并取得单独同意。</text>
 
-      <text class="sub-title">1.2 活动创建与报名</text>
-      <text class="paragraph bold">收集信息：</text>
-      <text class="list-item">• 姓名、联系方式（手机号）</text>
-      <text class="list-item">• 活动相关信息（活动标题、时间、地点、说明等）</text>
-      <text class="list-item">• 您主动填写的其他报名信息</text>
-      <text class="paragraph bold">使用目的：</text>
-      <text class="list-item">• 处理活动报名申请</text>
-      <text class="list-item">• 组织者与参与者之间的联系</text>
-      <text class="list-item">• 活动通知和提醒</text>
-      <text class="paragraph bold">隐私保护：</text>
-      <text class="list-item important">• 您的联系方式仅本人可见；在您参与的活动中，活动组织者和管理员可查看用于通知</text>
-      <text class="list-item important">• 其他参与者仅能看到您的昵称和头像</text>
-      <text class="list-item important">• 您可以选择是否公开展示部分信息</text>
+        <text class="sub-title">1.3 定位与签到</text>
+        <text class="paragraph">创建活动时，发起人可主动选择活动地点。参与者在主动发起签到时，小程序获取本次定位并提交签到校验。签到记录可能包含经纬度、地址、签到时间、与活动地点的距离、是否迟到及是否在签到范围内等信息，用于完成签到和活动管理。代码中未发现后台持续获取位置或记录实时轨迹的功能。</text>
 
-      <text class="sub-title">1.3 位置信息</text>
-      <text class="paragraph bold">收集信息：</text>
-      <text class="list-item">• GPS定位信息（经纬度坐标）</text>
-      <text class="list-item">• 地点名称和详细地址</text>
-      <text class="paragraph bold">使用目的：</text>
-      <text class="list-item">• 创建活动时选择活动地点</text>
-      <text class="list-item">• 活动签到时验证您是否到达活动现场</text>
-      <text class="list-item">• 为参与者提供导航服务</text>
-      <text class="paragraph bold">收集方式：</text>
-      <text class="list-item">• 仅在您主动触发相关功能时收集（如创建活动、查看地图、签到）</text>
-      <text class="list-item">• 不会在后台静默获取您的位置信息</text>
-      <text class="paragraph bold">存储方式：</text>
-      <text class="list-item">• 仅存储经纬度坐标，用于距离计算</text>
-      <text class="list-item">• 不存储您的实时行踪轨迹</text>
+        <text class="sub-title">1.4 图片、评价、收藏、消息和反馈</text>
+        <text class="paragraph">您主动选择的头像和活动图片会上传至应用服务器，用于个人资料或活动展示。评价和收藏信息用于活动评价及个人收藏功能；站内消息用于传递报名审核、活动变更等通知。您提交反馈时，我们处理反馈内容、反馈类型及您主动填写的联系方式；登录用户的反馈会关联账号以便跟进。</text>
 
-      <text class="sub-title">1.4 设备信息</text>
-      <text class="paragraph bold">收集信息：</text>
-      <text class="list-item">• 设备型号、操作系统版本</text>
-      <text class="list-item">• 小程序版本号</text>
-      <text class="list-item">• 网络类型（WiFi/4G/5G）</text>
-      <text class="paragraph bold">使用目的：</text>
-      <text class="list-item">• 保障服务的正常运行</text>
-      <text class="list-item">• 进行错误诊断和性能优化</text>
-      <text class="list-item">• 统计分析（匿名化处理）</text>
+        <text class="sub-title">1.5 数据导出与运行日志</text>
+        <text class="paragraph">有权限的活动发起人和管理员可以导出其有权管理的活动及报名数据。系统会保存导出人、导出范围、活动清单和数量等导出记录，不保存导出的Excel文件或其中的报名人员明细。运行期间还可能产生必要的登录、访问、操作和错误日志，用于保障服务、排查故障及处理安全问题。</text>
+      </view>
 
-      <text class="sub-title">1.5 日志信息</text>
-      <text class="paragraph bold">收集信息：</text>
-      <text class="list-item">• 访问时间、访问页面</text>
-      <text class="list-item">• 操作记录（创建活动、报名、签到等）</text>
-      <text class="list-item">• IP地址</text>
-      <text class="paragraph bold">使用目的：</text>
-      <text class="list-item">• 分析用户行为，改进产品体验</text>
-      <text class="list-item">• 安全防护和风险控制</text>
-      <text class="list-item">• 处理用户投诉和纠纷</text>
-    </view>
+      <view class="doc-section">
+        <text class="section-title">二、信息可见范围与对外提供</text>
+        <text class="paragraph">活动发起人和有权限的管理员可查看其活动管理所需的报名、联系和签到信息。其他报名者可见参与者报名时填写的姓名、头像，以及活动发起人在报名字段中设置为公开的字段。活动访问范围还受活动公开/私密设置及系统权限校验控制。</text>
+        <text class="paragraph">我们的服务器、数据库和用户上传图片存储在中国境内的阿里云基础设施上。目前未使用第三方图片存储或CDN。阿里云为提供云服务器、数据库等基础设施服务的受托服务商，可能在提供服务所必需的范围内处理或存储相关数据，并应按照适用要求履行安全和保密义务。</text>
+        <text class="paragraph">除上述活动内可见范围和受托基础设施服务外，我们不会出售或擅自转让个人信息。发生用户明确同意、法律法规要求、监管或司法机关依法提出要求等情形时，我们可能按必要范围提供相关信息，并依法履行告知义务（法律禁止告知的除外）。如运营者发生合并、分立或相关业务转移并涉及个人信息转移，我们将依法告知接收方信息及权利行使方式。</text>
+      </view>
 
-    <view class="doc-section">
-      <text class="section-title">二、我们如何存储和保护您的个人信息</text>
+      <view class="doc-section">
+        <text class="section-title">三、信息存储与保存期限</text>
+        <text class="paragraph">个人信息存储在中华人民共和国境内。我们根据实现服务目的所需的最短期限保存信息，并结合活动管理、用户请求及法律法规要求进行处理。</text>
+        <text class="list-item">• 账号资料：在账号存续和提供服务所需期间保存；账号注销后按本政策及法律要求处理。</text>
+        <text class="list-item">• 活动、报名和签到记录：一般以活动结束后不超过1年为保存目标，由运营者定期复核并清理或匿名化处理。</text>
+        <text class="list-item">• 运行日志：在安全维护、故障排查和处理争议所需期间保存，之后删除或匿名化处理；我们不在本政策中承诺固定的日志保存天数。</text>
+        <text class="list-item">• 投诉、争议或法律要求涉及的信息：在解决事项或履行法定义务所必需的范围和期限内保存。</text>
+        <text class="paragraph">目前活动、报名和签到数据的清理由运营者定期复核处理，系统尚无自动到期清理任务。信息删除后，如其仍存在于系统安全备份中，可能无法即时逐条清除；备份仅用于必要的系统恢复和安全保障，不作为日常业务数据继续使用。</text>
+      </view>
 
-      <text class="sub-title">2.1 存储地点</text>
-      <text class="paragraph">您的个人信息将存储在中华人民共和国境内的服务器。如需跨境传输，我们将严格遵守相关法律法规。</text>
+      <view class="doc-section">
+        <text class="section-title">四、信息安全</text>
+        <text class="paragraph">我们结合处理目的和风险采取合理的技术与管理措施，包括基于账号身份和活动权限控制数据访问、使用安全传输方式，以及限制运营和维护人员在必要范围内接触数据。互联网环境并非绝对安全，我们会在发现安全事件时采取必要措施，并依法履行通知和报告义务。</text>
+        <text class="paragraph">请妥善保管微信账号及下载的活动数据文件。活动发起人和管理员应仅为活动管理目的使用报名及签到信息，不得擅自传播。</text>
+      </view>
 
-      <text class="sub-title">2.2 存储期限</text>
-      <text class="list-item">• 账号信息：账号存续期间</text>
-      <text class="list-item">• 活动信息：活动结束后保留1年</text>
-      <text class="list-item">• 签到记录：活动结束后保留1年</text>
-      <text class="list-item">• 操作日志：保留6个月</text>
-      <text class="paragraph">超过保留期限后，我们将删除或匿名化处理您的个人信息。</text>
+      <view class="doc-section">
+        <text class="section-title">五、您的个人信息权利</text>
+        <text class="sub-title">5.1 查询和更正</text>
+        <text class="paragraph">您可在“我的—个人资料”查看或修改昵称、头像和手机号；可在“我的活动”等页面查看本人参与记录。活动报名信息可按活动页面提供的功能修改或撤回。</text>
+        <text class="sub-title">5.2 删除和撤回授权</text>
+        <text class="paragraph">您可使用页面提供的删除、取消报名、删除评价等功能，或通过“我的—帮助与反馈”申请处理。您也可以在微信设置中管理小程序权限。撤回系统权限后，依赖相应权限的功能可能无法使用；撤回不影响此前依法进行的处理。</text>
+        <text class="sub-title">5.3 账号注销与其他请求</text>
+        <text class="paragraph">目前账号注销由人工受理，您可通过“我的—帮助与反馈”或邮箱申请。我们会核验身份并在15个工作日内答复。确认注销后，我们将停止账号使用，并删除或匿名化可以删除的个人资料。因活动记录、处理投诉或纠纷、履行法定义务而确需保留的信息，仅在必要范围和必要期限内保留。</text>
+        <text class="paragraph">如您请求查阅、复制、更正、删除或限制处理个人信息，可通过本政策“联系我们”所列渠道提出。我们会核验请求并在15个工作日内答复；复杂请求可能需要合理延长处理时间，并向您说明。</text>
+      </view>
 
-      <text class="sub-title">2.3 安全措施</text>
-      <text class="paragraph">我们采取以下安全措施保护您的个人信息：</text>
-      <text class="list-item">✓ 数据加密传输（HTTPS）</text>
-      <text class="list-item">✓ 敏感信息加密存储</text>
-      <text class="list-item">✓ 访问权限控制</text>
-      <text class="list-item">✓ 定期安全审计</text>
-      <text class="list-item">✓ 数据备份机制</text>
-      <text class="paragraph important">尽管我们已采取合理措施，但互联网并非绝对安全，我们无法保证数据100%不被泄露。</text>
+      <view class="doc-section">
+        <text class="section-title">六、未成年人保护</text>
+        <text class="paragraph">本产品并非专为未成年人设计，也没有通过年龄信息限制注册。不满14周岁的儿童不得独立使用；使用前应由监护人阅读本政策并同意必要的个人信息处理安排。活动发起人应避免要求未成年人提供与活动无关或不必要的个人信息。</text>
+        <text class="paragraph">如监护人发现儿童个人信息在未获得必要同意的情况下被处理，可通过本政策所列渠道联系我们。我们核实后将依法处理。</text>
+      </view>
 
-      <text class="sub-title">2.4 安全事件处理</text>
-      <text class="paragraph">若发生个人信息泄露等安全事件，我们将：</text>
-      <text class="list-item">• 立即启动应急预案</text>
-      <text class="list-item">• 通过小程序通知、邮件等方式告知您</text>
-      <text class="list-item">• 向有关监管部门报告</text>
-      <text class="list-item">• 配合调查并采取补救措施</text>
-    </view>
+      <view class="doc-section">
+        <text class="section-title">七、本政策的更新</text>
+        <text class="paragraph">当个人信息处理目的、方式、信息类别、接收方或您的权利发生重要变化时，我们会更新本政策并通过小程序内适当方式提示。依法需要重新取得同意的，将在继续处理相关信息或提供相应功能前征求您的同意。</text>
+      </view>
 
-    <view class="doc-section">
-      <text class="section-title">三、我们如何共享、转让、公开披露您的个人信息</text>
+      <view class="doc-section">
+        <text class="section-title">八、联系我们</text>
+        <text class="paragraph">运营者：活动记鹿小程序个人开发者</text>
+        <text class="paragraph">ICP备案号：浙ICP备2025200004号-1X</text>
+        <text class="list-item">邮箱：Heisenbergfku@gmail.com</text>
+        <text class="list-item">小程序：我的—帮助与反馈</text>
+        <text class="paragraph">我们会核实您的身份及请求范围，并在15个工作日内答复。若您认为个人信息权益受到侵害，也可依法向有关监管部门投诉或举报。</text>
+      </view>
 
-      <text class="sub-title">3.1 共享</text>
-      <text class="paragraph">我们不会与第三方共享您的个人信息，除非：</text>
-      <text class="list-item">• 获得您的明确同意</text>
-      <text class="list-item">• 根据法律法规或政府要求</text>
-      <text class="list-item">• 与关联方共享（如有，会提前告知）</text>
-      <text class="list-item">• 与授权服务商共享（如云服务提供商）</text>
-      <text class="paragraph">与服务商共享时，我们会要求其严格遵守保密义务。</text>
-
-      <text class="sub-title">3.2 转让</text>
-      <text class="paragraph">我们不会将您的个人信息转让给任何公司、组织和个人，除非：</text>
-      <text class="list-item">• 获得您的明确同意</text>
-      <text class="list-item">• 涉及合并、收购、资产转让等情形，我们会提前通知您</text>
-
-      <text class="sub-title">3.3 公开披露</text>
-      <text class="paragraph">我们仅会在以下情况下公开披露您的个人信息：</text>
-      <text class="list-item">• 获得您的明确同意</text>
-      <text class="list-item">• 基于法律法规、诉讼、政府要求</text>
-      <text class="paragraph">在活动页面，您的昵称和头像会向其他用户公开展示。</text>
-    </view>
-
-    <view class="doc-section">
-      <text class="section-title">四、您如何管理自己的个人信息</text>
-
-      <text class="sub-title">4.1 访问和更新</text>
-      <text class="paragraph">您可以通过以下方式访问和更新您的个人信息：</text>
-      <text class="list-item">• "我的 - 个人信息"页面查看和编辑个人资料</text>
-      <text class="list-item">• "我的活动"页面查看参与记录</text>
-
-      <text class="sub-title">4.2 删除信息</text>
-      <text class="paragraph">您可以删除以下信息：</text>
-      <text class="list-item">• 您创建的活动（活动开始前）</text>
-      <text class="list-item">• 您的报名记录（报名截止前）</text>
-      <text class="list-item">• 您的评价（发布后48小时内）</text>
-      <text class="list-item">• 您的联系方式（可在“我的 - 个人信息”中清空）</text>
-
-      <text class="sub-title">4.3 撤回授权</text>
-      <text class="paragraph">您可以通过以下方式撤回授权：</text>
-      <text class="list-item">• 微信 - 发现 - 小程序 - 活动记鹿 - 右上角"…" - 设置 - 取消授权</text>
-      <text class="list-item">• 微信"设置 - 隐私 - 授权管理"或小程序授权设置中管理权限</text>
-      <text class="paragraph important">撤回授权后，我们将停止收集相关信息，但不影响此前基于您授权的信息处理。</text>
-
-      <text class="sub-title">4.4 注销账号</text>
-      <text class="paragraph">如需注销账号，请通过"我的 - 帮助与反馈"或邮箱提交申请。</text>
-      <text class="paragraph important">账号注销后：</text>
-      <text class="list-item warning">• 您的账号信息、活动记录、报名记录等将被永久删除</text>
-      <text class="list-item warning">• 您将无法再使用该账号登录</text>
-      <text class="list-item warning">• 我们可能保留必要的日志信息用于合规和纠纷处理（匿名化）</text>
-
-      <text class="sub-title">4.5 响应您的请求</text>
-      <text class="paragraph">对于您的访问、更正、删除等请求，我们将在15个工作日内作出答复。</text>
-      <text class="paragraph">如需帮助，请发送邮件至：Heisenbergfku@gmail.com</text>
-    </view>
-
-    <view class="doc-section">
-      <text class="section-title">五、未成年人保护</text>
-      <text class="paragraph">我们高度重视未成年人个人信息的保护。</text>
-      <text class="paragraph important">若您是未成年人，请在监护人的陪同下阅读本政策，并在监护人同意的前提下使用我们的服务。</text>
-      <text class="paragraph">我们不会主动收集14周岁以下儿童的个人信息。如果您是14周岁以下儿童的监护人，当您对孩子的个人信息处理有疑问时，请通过邮箱联系我们。</text>
-    </view>
-
-    <view class="doc-section">
-      <text class="section-title">六、隐私政策的变更</text>
-      <text class="paragraph">我们可能适时修订本隐私政策。当隐私政策发生变更时：</text>
-      <text class="list-item">• 我们会在小程序内通过弹窗、公告等方式通知您</text>
-      <text class="list-item">• 如变更涉及收集、使用个人信息的重要规则，会再次征得您的同意</text>
-      <text class="list-item">• 本政策所指的重大变更包括但不限于：</text>
-      <text class="list-item sub">  - 服务模式发生重大变化</text>
-      <text class="list-item sub">  - 个人信息共享、转让或公开披露的主要对象发生变化</text>
-      <text class="list-item sub">  - 您参与个人信息处理方面的权利及其行使方式发生重大变化</text>
-      <text class="list-item sub">  - 我们的联络方式及投诉渠道发生变化</text>
-    </view>
-
-    <view class="doc-section">
-      <text class="section-title">七、如何联系我们</text>
-      <text class="paragraph">如果您对本隐私政策有任何疑问、意见或建议，可通过以下方式联系我们：</text>
-      <text class="list-item">📧 邮箱：Heisenbergfku@gmail.com</text>
-      <text class="list-item">💬 小程序：通过"我的 - 帮助与反馈"联系</text>
-      <text class="paragraph">我们将在15个工作日内回复您的请求。</text>
-
-      <text class="sub-title">投诉举报</text>
-      <text class="paragraph">如果您认为我们的个人信息处理行为损害了您的合法权益，您可以向我们投诉，也可以向网信、电信、公安及市场监管等监管部门投诉或举报。</text>
-    </view>
-
-    <view class="footer">
-      <text class="footer-text">感谢您信任并使用 活动记鹿！</text>
-      <text class="footer-text">我们将竭诚保护您的隐私安全。</text>
-    </view>
+      <view class="footer">
+        <text class="footer-text">更新日期：2026年12月13日</text>
+        <text class="footer-text">活动记鹿重视并依法保护您的个人信息。</text>
+      </view>
     </view>
   </scroll-view>
 

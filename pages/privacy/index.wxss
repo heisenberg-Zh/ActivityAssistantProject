@@ -99,3 +99,7 @@
   background: transparent;
   border: none;
 }
+
+
+/* Permission row icons */
+.privacy-item-icon { display: block; width: 42rpx; height: 42rpx; flex: 0 0 42rpx; font-size: 0; }

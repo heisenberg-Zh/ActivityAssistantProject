@@ -4,33 +4,33 @@
     <view class="privacy-title">用户隐私保护指引</view>
 
     <view class="privacy-section">
-      <text class="privacy-text">感谢您使用 活动记鹿！</text>
-      <text class="privacy-text">为了更好地为您提供服务，我们需要获取以下权限：</text>
+      <text class="privacy-text">活动记鹿会根据您使用的功能处理必要信息。报名信息会提供给该活动发起人和管理员；报名字段旁标注“对其他参与者公开”的内容也会展示给其他报名者。</text>
     </view>
 
     <view class="privacy-section">
       <view class="privacy-item">
-        <text class="privacy-item-icon">📷</text>
+        <image class="privacy-item-icon" src="/images/ui-icons-mini/refresh-v2/album-blue.png" mode="aspectFit" />
         <view class="privacy-item-content">
-          <text class="privacy-item-title">相册权限</text>
-          <text class="privacy-item-desc">用于上传活动海报和分享图片</text>
+          <text class="privacy-item-title">相册和图片</text>
+          <text class="privacy-item-desc">仅在您主动选择头像或活动图片时使用；图片上传到中国境内阿里云服务器。</text>
         </view>
       </view>
 
       <view class="privacy-item">
-        <text class="privacy-item-icon">📍</text>
+        <image class="privacy-item-icon" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" />
         <view class="privacy-item-content">
-          <text class="privacy-item-title">位置权限</text>
-          <text class="privacy-item-desc">用于活动签到和地点选择</text>
+          <text class="privacy-item-title">位置信息</text>
+          <text class="privacy-item-desc">仅在您主动选择活动地点或发起签到时使用；不会在后台持续获取位置。</text>
         </view>
       </view>
     </view>
 
     <view class="privacy-section">
-      <text class="privacy-hint">我们承诺：</text>
-      <text class="privacy-hint">• 不会收集与服务无关的个人信息</text>
-      <text class="privacy-hint">• 不会将您的信息分享给第三方</text>
-      <text class="privacy-hint">• 您可以随时在微信授权设置中管理权限</text>
+      <text class="privacy-hint">您还应了解</text>
+      <text class="privacy-hint">• 微信登录用于识别和创建您的账号；昵称、头像及手机号按您选择维护。</text>
+      <text class="privacy-hint">• 报名信息可能包含姓名、手机号及活动发起人设置的自定义字段，请查看报名页面的用途与公开标记。</text>
+      <text class="privacy-hint">• 活动数据及用户上传图片存储在中国境内阿里云基础设施；目前未使用第三方图片存储或CDN。</text>
+      <text class="privacy-hint">• 您可以通过“我的—帮助与反馈”或联系邮箱提出个人信息请求或账号注销申请。</text>
     </view>
 
     <button class="privacy-view-btn" bindtap="viewPrivacyContract">查看《隐私政策》</button>

@@ -655,3 +655,35 @@
 .status-content, .info-grid-content { min-width: 0; word-break: break-word; }
 .registered-status-card--pending { background: #f4f8fd; border-color: #e3edf8; }
 .registered-status-card--pending .status-icon { background: #e8f2ff; }
+
+.registration-privacy-note {
+  margin: 20rpx 0 24rpx;
+  padding: 22rpx 24rpx;
+  border: 1rpx solid #dce8f3;
+  border-radius: 16rpx;
+  background: #f5f9fd;
+}
+.registration-privacy-note__title {
+  display: block;
+  margin-bottom: 8rpx;
+  color: #315b7d;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+.registration-privacy-note__text {
+  display: block;
+  margin-top: 6rpx;
+  color: #536678;
+  font-size: 23rpx;
+  line-height: 1.6;
+}
+.field-visibility-tag {
+  margin-left: 10rpx;
+  padding: 3rpx 10rpx;
+  border-radius: 8rpx;
+  color: #3979a8;
+  background: #eaf3fa;
+  font-size: 20rpx;
+  line-height: 1.5;
+  flex-shrink: 0;
+}
