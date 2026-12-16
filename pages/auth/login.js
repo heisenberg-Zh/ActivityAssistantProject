@@ -5,8 +5,8 @@ const { clearRequestCache } = require('../../utils/api.js');
 const app = getApp();
 
 const PRIVACY_CONSENT_KEY = 'privacyConsent';
-const AGREEMENT_VERSION = '2025-12-30';
-const POLICY_VERSION = '2025-12-30';
+const AGREEMENT_VERSION = '2026-12-13';
+const POLICY_VERSION = '2026-12-13';
 
 Page({
   data: {
@@ -379,7 +379,9 @@ Page({
     const userInfoStorage = {
       nickName: userInfo.nickname,
       avatarUrl: userInfo.avatar,
-      id: userId
+      id: userId,
+      avatarSource: userInfo.avatarSource,
+      avatarNoticePending: userInfo.avatarNoticePending === true
     };
 
     try {

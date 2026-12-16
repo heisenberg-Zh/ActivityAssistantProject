@@ -1,5 +1,5 @@
 // pages/home/index.js
-const { activityAPI, registrationAPI, userAPI, appConfigAPI } = require('../../utils/api.js');
+const { activityAPI, registrationAPI, appConfigAPI } = require('../../utils/api.js');
 const { calculateActivityStatus } = require('../../utils/formatter.js');
 const { getActivityImage } = require('../../utils/default-images.js');
 const { getCreateActivityAccess } = require('../../utils/create-activity-access.js');
@@ -106,7 +106,9 @@ Page({
     loading: true,
     canCreateActivity: false,
     showProfileCompletionDialog: false,
-    profileCompletionLoading: false
+    profileCompletionTitle: '',
+    profileCompletionDescription: '',
+    profileCompletionActionText: ''
   },
 
   async onLoad() {
@@ -434,6 +436,10 @@ Page({
     return val === '/default_avatar.png';
   },
 
+  isSystemAvatar(avatar) {
+    return /\/system-avatars\/avatar_\d{3}\.jpg(?:[?#]|$)/i.test(String(avatar || '').trim());
+  },
+
   getCachedUserBasics() {
     const userId = app.globalData.currentUserId || wx.getStorageSync('currentUserId') || '';
 
@@ -442,8 +448,10 @@ Page({
 
     const nickname = globalUserInfo.nickName || globalUserInfo.nickname || storedUserInfo.nickName || storedUserInfo.nickname || '';
     const avatar = globalUserInfo.avatarUrl || globalUserInfo.avatar || storedUserInfo.avatarUrl || storedUserInfo.avatar || '';
+    const avatarSource = globalUserInfo.avatarSource || storedUserInfo.avatarSource || '';
+    const avatarNoticePending = globalUserInfo.avatarNoticePending === true || storedUserInfo.avatarNoticePending === true;
 
-    return { userId, nickname, avatar };
+    return { userId, nickname, avatar, avatarSource, avatarNoticePending };
   },
 
   maybePromptProfileCompletion() {
@@ -451,17 +459,29 @@ Page({
       if (!app.checkLoginStatus || !app.checkLoginStatus()) return;
       if (this.data.showProfileCompletionDialog) return;
 
-      const { userId, nickname, avatar } = this.getCachedUserBasics();
+      const { userId, nickname, avatar, avatarSource, avatarNoticePending } = this.getCachedUserBasics();
       if (!userId) return;
+      // 存量用户的头像升级提示由个人中心处理，避免同一账号收到两种引导。
+      if (avatarNoticePending) return;
 
       const promptKey = this.getProfileCompletionPromptKey(userId);
       const prompted = wx.getStorageSync(promptKey);
       if (prompted === true || prompted === 'true') return;
 
-      const needPrompt = this.isDefaultNickname(nickname) || this.isDefaultOrInvalidAvatar(avatar);
+      const isNewUserAvatarPrompt = avatarSource === 'SYSTEM'
+        && this.isDefaultNickname(nickname)
+        && this.isSystemAvatar(avatar);
+      const needPrompt = isNewUserAvatarPrompt || this.isDefaultOrInvalidAvatar(avatar);
       if (!needPrompt) return;
 
-      this.setData({ showProfileCompletionDialog: true });
+      this.setData({
+        showProfileCompletionDialog: true,
+        profileCompletionTitle: isNewUserAvatarPrompt ? '已为您分配系统头像' : '完善您的头像',
+        profileCompletionDescription: isNewUserAvatarPrompt
+          ? '您可以继续使用，也可以现在更换：从系统头像中挑选、使用微信头像，或上传自己的图片。之后也可以在个人中心修改。'
+          : '您可以从系统头像中挑选、使用微信头像，或上传自己的图片。之后也可以在个人中心修改。',
+        profileCompletionActionText: isNewUserAvatarPrompt ? '更换头像' : '设置头像'
+      });
     } catch (e) {
       // 不阻断首页
     }
@@ -471,76 +491,6 @@ Page({
     const { userId } = this.getCachedUserBasics();
     if (!userId) return;
     wx.setStorageSync(this.getProfileCompletionPromptKey(userId), true);
-  },
-
-  async useWechatProfile() {
-    if (this.data.profileCompletionLoading) return;
-    this.setData({ profileCompletionLoading: true });
-
-    try {
-      const wxRes = await new Promise((resolve, reject) => {
-        wx.getUserProfile({
-          desc: '用于完善个人资料（昵称、头像）在活动中展示',
-          success: resolve,
-          fail: reject
-        });
-      });
-
-      const wxUserInfo = (wxRes && wxRes.userInfo) || {};
-      const wxNickname = (wxUserInfo.nickName || '').trim();
-      const wxAvatarUrl = (wxUserInfo.avatarUrl || '').trim();
-
-      const { nickname: currentNickname } = this.getCachedUserBasics();
-      const updateData = {};
-
-      if (wxNickname && this.isDefaultNickname(currentNickname) && wxNickname !== '微信用户') {
-        updateData.nickname = wxNickname;
-      }
-      if (wxAvatarUrl) {
-        updateData.avatar = wxAvatarUrl;
-      }
-
-      if (!updateData.nickname && !updateData.avatar) {
-        wx.showToast({ title: '未获取到可用的昵称/头像', icon: 'none' });
-        return;
-      }
-
-      const result = await userAPI.updateProfile(updateData);
-      if (!result || result.code !== 0) {
-        throw new Error(result?.message || '更新失败');
-      }
-
-      const updated = result.data || {};
-      const userId = updated.id || this.getCachedUserBasics().userId;
-      const nextNickname = updated.nickname || updateData.nickname || currentNickname;
-      const nextAvatar = updated.avatar || updateData.avatar || '';
-
-      app.globalData.userInfo = { nickName: nextNickname, avatarUrl: nextAvatar, id: userId };
-      app.globalData.currentUser = { id: userId, name: nextNickname, avatar: nextAvatar };
-      try {
-        const { setSecureStorage } = require('../../utils/security.js');
-        setSecureStorage('userInfo', { nickName: nextNickname, avatarUrl: nextAvatar, id: userId });
-        setSecureStorage('currentUser', { id: userId, name: nextNickname, avatar: nextAvatar });
-        setSecureStorage('currentUserId', userId);
-      } catch (e) {
-        wx.setStorageSync('userInfo', { nickName: nextNickname, avatarUrl: nextAvatar, id: userId });
-        wx.setStorageSync('currentUser', { id: userId, name: nextNickname, avatar: nextAvatar });
-        wx.setStorageSync('currentUserId', userId);
-      }
-
-      this.markProfileCompletionPrompted();
-      this.setData({ showProfileCompletionDialog: false });
-      wx.showToast({ title: '资料已更新', icon: 'success' });
-    } catch (err) {
-      const msg = (err && err.errMsg) ? err.errMsg : (err && err.message) ? err.message : '';
-      if (msg.includes('getUserProfile:fail') || msg.includes('fail auth deny') || msg.includes('deny')) {
-        wx.showToast({ title: '已取消授权', icon: 'none' });
-      } else {
-        wx.showToast({ title: '更新失败，请稍后重试', icon: 'none' });
-      }
-    } finally {
-      this.setData({ profileCompletionLoading: false });
-    }
   },
 
   goManualProfileEdit() {

@@ -5,6 +5,10 @@ const notification = require('./utils/notification.js');
 const { setSecureStorage, getSecureStorage } = require('./utils/security.js');
 const { cleanCorruptedStorage, checkStorageHealth } = require('./utils/storage-cleaner.js');
 
+const PRIVACY_CONSENT_KEY = 'privacyConsent';
+const AGREEMENT_VERSION = '2026-12-13';
+const POLICY_VERSION = '2026-12-13';
+
 App({
   globalData: {
     userInfo: null,
@@ -39,6 +43,11 @@ App({
 
     // 获取系统信息
     this.getSystemInfo();
+
+    // 协议或隐私政策版本更新后，先清除旧登录态，避免静默登录绕过重新同意。
+    if (!this.hasCurrentPrivacyConsent()) {
+      this.clearUserInfo();
+    }
 
     // 检查更新
     this.checkForUpdate();
@@ -187,6 +196,19 @@ App({
     return this.globalData.isLoggedIn;
   },
 
+  hasCurrentPrivacyConsent() {
+    try {
+      const stored = wx.getStorageSync(PRIVACY_CONSENT_KEY);
+      const consent = stored && typeof stored === 'string' ? JSON.parse(stored) : stored;
+      return !!(consent
+        && consent.accepted === true
+        && consent.agreementVersion === AGREEMENT_VERSION
+        && consent.policyVersion === POLICY_VERSION);
+    } catch (err) {
+      return false;
+    }
+  },
+
   /**
    * 静默登录 - 在小程序启动时自动登录
    * 适用场景：
@@ -195,6 +217,7 @@ App({
    * 3. 微信登录态有效，自动续期
    */
   async silentLogin() {
+    if (!this.hasCurrentPrivacyConsent()) return;
     if (wx.getStorageSync('manualLogout') === true) return;
     const authGeneration = this._authGeneration || 0;
     try {
@@ -235,6 +258,7 @@ App({
    * 避免频繁刷新，使用节流机制
    */
   async checkAndRefreshLogin() {
+    if (!this.hasCurrentPrivacyConsent()) return;
     if (wx.getStorageSync('manualLogout') === true) return;
     try {
       // 节流：距离上次检查少于30秒，跳过
@@ -271,6 +295,7 @@ App({
    * 核心逻辑：调用wx.login获取code，然后调用后端登录接口
    */
   async performSilentLogin() {
+    if (!this.hasCurrentPrivacyConsent()) return;
     if (wx.getStorageSync('manualLogout') === true) return;
     if (this._silentLoginPromise) {
       console.log('🔁 复用进行中的静默登录请求');
@@ -304,7 +329,9 @@ App({
           setSecureStorage('userInfo', {
             nickName: userInfo.nickname,
             avatarUrl: userInfo.avatar,
-            id: userInfo.id
+            id: userInfo.id,
+            avatarSource: userInfo.avatarSource,
+            avatarNoticePending: userInfo.avatarNoticePending === true
           });
           setSecureStorage('currentUserId', userInfo.id);
           setSecureStorage('currentUser', {
@@ -317,7 +344,9 @@ App({
           wx.setStorageSync('userInfo', {
             nickName: userInfo.nickname,
             avatarUrl: userInfo.avatar,
-            id: userInfo.id
+            id: userInfo.id,
+            avatarSource: userInfo.avatarSource,
+            avatarNoticePending: userInfo.avatarNoticePending === true
           });
           wx.setStorageSync('currentUserId', userInfo.id);
           wx.setStorageSync('currentUser', {
@@ -333,7 +362,9 @@ App({
         this.globalData.userInfo = {
           nickName: userInfo.nickname,
           avatarUrl: userInfo.avatar,
-          id: userInfo.id
+          id: userInfo.id,
+          avatarSource: userInfo.avatarSource,
+          avatarNoticePending: userInfo.avatarNoticePending === true
         };
         this.globalData.currentUser = {
           id: userInfo.id,

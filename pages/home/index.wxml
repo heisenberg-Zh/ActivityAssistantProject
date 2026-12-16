@@ -106,21 +106,18 @@
 
 <view class="bottom-space"></view>
 
-<!-- 完善资料弹窗：首次提示用户授权获取微信头像昵称 -->
+<!-- 头像提示：系统已分配默认头像，用户可选择更换或继续使用 -->
 <view wx:if="{{showProfileCompletionDialog}}" class="profile-completion-mask" catchtouchmove="true">
   <view class="profile-completion-modal">
-    <text class="profile-completion-title">完善头像与昵称</text>
-    <text class="profile-completion-desc">用于活动报名、签到、管理列表中更方便识别你。是否授权获取并保存你的微信头像和昵称？</text>
+    <text class="profile-completion-title">{{profileCompletionTitle}}</text>
+    <text class="profile-completion-desc">{{profileCompletionDescription}}</text>
 
     <view class="profile-completion-actions">
-      <button class="profile-completion-primary" loading="{{profileCompletionLoading}}" disabled="{{profileCompletionLoading}}" bindtap="useWechatProfile">
-        一键使用微信头像昵称
+      <button class="profile-completion-primary" bindtap="goManualProfileEdit">
+        {{profileCompletionActionText}}
       </button>
-      <button class="profile-completion-secondary" disabled="{{profileCompletionLoading}}" bindtap="goManualProfileEdit">
-        手动设置
-      </button>
-      <button class="profile-completion-ghost" disabled="{{profileCompletionLoading}}" bindtap="skipProfileCompletion">
-        暂不
+      <button class="profile-completion-secondary" bindtap="skipProfileCompletion">
+        暂不更换
       </button>
     </view>
   </view>
