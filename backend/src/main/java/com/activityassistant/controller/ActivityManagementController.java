@@ -1,6 +1,8 @@
 package com.activityassistant.controller;
 
 import com.activityassistant.dto.request.AddAdministratorRequest;
+import com.activityassistant.service.ActivityPermissions;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.activityassistant.dto.request.AddBlacklistRequest;
 import com.activityassistant.dto.request.AddWhitelistRequest;
 import com.activityassistant.dto.response.ApiResponse;
@@ -43,6 +45,31 @@ public class ActivityManagementController {
 
     private boolean reviewModeEnabled() {
         return appFeatureConfigService.isReviewModeEnabled();
+    }
+
+    @GetMapping("/{activityId}/management-access")
+    public ApiResponse<ActivityManagementService.Overview> access(@PathVariable String activityId,
+            @RequestParam(required = false) String administratorId) {
+        if (reviewModeEnabled()) return ApiResponse.error(403, REVIEW_MODE_MESSAGE);
+        return ApiResponse.success(activityManagementService.overview(activityId,
+                SecurityUtils.getCurrentUserId(), administratorId));
+    }
+
+    @PutMapping("/{activityId}/administrators/{administratorId}/grants")
+    public ApiResponse<ActivityPermissions.Access> saveGrants(@PathVariable String activityId,
+            @PathVariable String administratorId, @RequestBody Map<ActivityPermissions.Right, Boolean> changes) {
+        if (reviewModeEnabled()) return ApiResponse.error(403, REVIEW_MODE_MESSAGE);
+        return ApiResponse.success(activityManagementService.saveGrants(activityId,
+                SecurityUtils.getCurrentUserId(), administratorId, changes));
+    }
+
+    @PutMapping("/{activityId}/administrators/{administratorId}/grants/{right}")
+    public ApiResponse<ActivityPermissions.Access> grant(@PathVariable String activityId,
+            @PathVariable String administratorId, @PathVariable ActivityPermissions.Right right,
+            @RequestParam boolean enabled) {
+        if (reviewModeEnabled()) return ApiResponse.error(403, REVIEW_MODE_MESSAGE);
+        return ApiResponse.success(activityManagementService.changeGrant(activityId,
+                SecurityUtils.getCurrentUserId(), administratorId, right, enabled));
     }
 
     @GetMapping("/{activityId}/administrators")

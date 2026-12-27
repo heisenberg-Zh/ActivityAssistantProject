@@ -47,7 +47,7 @@ public class MessageController {
             @RequestParam(value = "category", required = false) String category) {
 
         String userId = SecurityUtils.getCurrentUserIdOrNull();  // 允许游客访问
-        log.info("获取用户消息列表，userId={}, page={}, size={}, category={}", userId, page, size, category);
+        log.debug("获取用户消息列表");
 
         Page<MessageVO> messages = messageService.getMyMessages(userId, page, size, category);
         return ApiResponse.success(messages);
@@ -66,7 +66,7 @@ public class MessageController {
             @PathVariable String messageId) {
 
         String userId = SecurityUtils.getCurrentUserId();
-        log.info("标记消息为已读，messageId={}, userId={}", messageId, userId);
+        log.debug("标记消息为已读");
 
         messageService.markAsRead(messageId, userId);
         return ApiResponse.success("标记成功", null);
@@ -81,7 +81,7 @@ public class MessageController {
     @Operation(summary = "批量标记所有消息为已读", description = "将当前用户的所有未读消息标记为已读")
     public ApiResponse<Void> markAllAsRead() {
         String userId = SecurityUtils.getCurrentUserId();
-        log.info("批量标记所有消息为已读，userId={}", userId);
+        log.debug("批量标记所有消息为已读");
 
         int count = messageService.markAllAsRead(userId);
         return ApiResponse.success("已标记" + count + "条消息为已读", null);
@@ -100,7 +100,7 @@ public class MessageController {
             @PathVariable String messageId) {
 
         String userId = SecurityUtils.getCurrentUserId();
-        log.info("删除消息，messageId={}, userId={}", messageId, userId);
+        log.debug("删除消息");
 
         messageService.deleteMessage(messageId, userId);
         return ApiResponse.success("删除成功", null);

@@ -98,6 +98,13 @@ public class Checkin {
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
+    /** 历史失败尝试不覆盖后续成功签到。 */
+    public static Checkin preferred(Checkin a, Checkin b) {
+        if (!a.getIsValid().equals(b.getIsValid())) return a.getIsValid() ? a : b;
+        int time = a.getCheckinTime().compareTo(b.getCheckinTime());
+        return time < 0 || (time == 0 && a.getId().compareTo(b.getId()) <= 0) ? a : b;
+    }
+
     /**
      * 在持久化之前设置签到时间
      */

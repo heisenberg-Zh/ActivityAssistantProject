@@ -42,7 +42,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Object>> handleBusinessException(BusinessException e) {
-        log.warn("业务异常: code={}, message={}", e.getCode(), e.getMessage());
+        log.warn("业务异常，错误码={}", e.getCode());
 
         ApiResponse<Object> response = ApiResponse.error(e.getCode(), e.getMessage(), e.getData());
         HttpStatus httpStatus = getHttpStatusByCode(e.getCode());
@@ -57,7 +57,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Map<String, String>>> handleValidationException(
             MethodArgumentNotValidException e) {
 
-        log.warn("参数校验失败: {}", e.getMessage());
+        log.warn("参数校验失败，错误数={}", e.getBindingResult().getErrorCount());
 
         // 收集所有字段错误
         Map<String, String> errors = new HashMap<>();
@@ -74,7 +74,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(BindException.class)
     public ResponseEntity<ApiResponse<Map<String, String>>> handleBindException(BindException e) {
-        log.warn("参数绑定失败: {}", e.getMessage());
+        log.warn("参数绑定失败，错误数={}", e.getBindingResult().getErrorCount());
 
         Map<String, String> errors = new HashMap<>();
         for (FieldError error : e.getFieldErrors()) {
@@ -92,7 +92,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Map<String, String>>> handleConstraintViolationException(
             ConstraintViolationException e) {
 
-        log.warn("约束校验失败: {}", e.getMessage());
+        log.warn("约束校验失败，错误数={}", e.getConstraintViolations().size());
 
         Map<String, String> errors = e.getConstraintViolations()
                 .stream()
@@ -112,8 +112,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Object>> handleTypeMismatchException(
             MethodArgumentTypeMismatchException e) {
 
-        log.warn("参数类型不匹配: 参数名={}, 期望类型={}, 实际值={}",
-                e.getName(), e.getRequiredType(), e.getValue());
+        log.warn("参数类型不匹配，参数名={}，期望类型={}", e.getName(), e.getRequiredType());
 
         String message = String.format("参数 '%s' 类型错误", e.getName());
         ApiResponse<Object> response = ApiResponse.error(400, message);
@@ -126,7 +125,9 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleException(Exception e) {
-        log.error("系统异常: {}", e.getMessage(), e);
+        // 异常正文可能带有请求参数。保留异常类型和定位所需的调用位置。
+        log.error("系统异常，类型={}，位置={}", e.getClass().getName(),
+                e.getStackTrace().length == 0 ? "unknown" : e.getStackTrace()[0]);
 
         // 生产环境隐藏详细错误信息，避免泄露敏感信息
         String message = "服务器内部错误，请稍后重试";

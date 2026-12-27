@@ -2,6 +2,8 @@ package com.activityassistant.service;
 
 import com.activityassistant.dto.request.ApproveRegistrationRequest;
 import com.activityassistant.dto.request.CreateRegistrationRequest;
+import com.activityassistant.dto.request.ManualArrivalRequest;
+import com.activityassistant.dto.response.ManualArrivalVO;
 import com.activityassistant.dto.request.SupplementRegistrationRequest;
 import com.activityassistant.dto.request.UpdateRegistrationRequest;
 import com.activityassistant.dto.response.RegistrationVO;
@@ -64,6 +66,10 @@ public class RegistrationService {
 
     @Autowired
     private CheckinRepository checkinRepository;
+    @Autowired
+    private com.activityassistant.repository.CheckinVerificationRepository verifications;
+    @Autowired
+    private CheckinService checkinService;
 
     @Autowired
     private RegistrationMapper registrationMapper;
@@ -83,15 +89,34 @@ public class RegistrationService {
     @Autowired
     private IdGeneratorService idGeneratorService;
 
+    @Autowired
+    private RegistrationCapacity capacity;
+
+    @Autowired
+    private PrivateActivityAccessChecker privateAccess;
+
+    private Activity lockActivity(String id) {
+        return activityRepository.findByIdAndIsDeletedFalseForUpdate(id)
+                .orElseThrow(() -> new NotFoundException("活动不存在"));
+    }
+
+    // 先查标量，不在等待活动锁之前将旧的报名实体放入持久化上下文。
+    private Activity lockForRegistration(String registrationId) {
+        return lockActivity(registrationRepository.findActivityIdByRegistrationId(registrationId)
+                .orElseThrow(() -> new NotFoundException("报名记录不存在")));
+    }
+
     /**
      * 创建报名
      */
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public RegistrationVO createRegistration(CreateRegistrationRequest request, String userId) {
-        log.info("创建报名，用户ID: {}, 活动ID: {}", userId, request.getActivityId());
+        log.debug("创建报名");
 
-        Activity activity = activityRepository.findByIdAndIsDeletedFalse(request.getActivityId())
-                .orElseThrow(() -> new NotFoundException("活动不存在"));
+        Activity activity = lockActivity(request.getActivityId());
+        if (Boolean.FALSE.equals(activity.getIsPublic())) {
+            privateAccess.checkCanRegister(activity, userId, request.getShareToken());
+        }
 
         if (Boolean.TRUE.equals(activity.getIsHidden())) {
             throw new BusinessException(INVALID_OPERATION, "活动已下架，无法报名");
@@ -127,16 +152,12 @@ public class RegistrationService {
             throw new BusinessException(INVALID_OPERATION, "报名已截止");
         }
 
-        Integer total = activity.getTotal();
-        if (total == null || total <= 0) {
-            log.error("活动ID={} 的人数上限配置异常 total={}, 无法报名", activity.getId(), total);
-            throw new BusinessException(INVALID_OPERATION, "活动人数配置异常，请联系组织者处理");
+        if (activity.getEndTime() != null && !LocalDateTime.now().isBefore(activity.getEndTime())) {
+            throw new BusinessException(INVALID_OPERATION, "活动已结束，无法报名");
         }
-
-        long currentJoined = registrationRepository.countByActivityIdAndStatus(request.getActivityId(), "approved");
-        if (currentJoined >= total) {
-            throw new BusinessException(INVALID_OPERATION, "活动人数已满，无法报名");
-        }
+        request.setGroupId(toNullableTrimmed(request.getGroupId()));
+        RegistrationCapacity.Counts counts = capacity.load(activity);
+        counts.requireSpace(request.getGroupId());
 
         boolean isReapply = existingRegistration != null;
         Registration registration;
@@ -148,8 +169,10 @@ public class RegistrationService {
             registration.setCustomData(request.getCustomData());
             registration.setRegisteredAt(LocalDateTime.now());
             registration.setApprovedAt(null);
-            registration.setCheckinStatus("pending");
-            registration.setCheckinTime(null);
+            // 同一活动取消后再报名仍沿用原报名 ID，保留已发生的有效签到。
+            registration.setCheckinStatus(existingRegistration.getEffectiveTime() == null
+                    ? "pending" : existingRegistration.getEffectiveStatus());
+            registration.setCheckinTime(existingRegistration.getEffectiveTime());
             registration.setStatus("pending");
         } else {
             registration = registrationMapper.toEntity(request, userId);
@@ -167,13 +190,8 @@ public class RegistrationService {
         Registration savedRegistration = registrationRepository.save(registration);
 
         if (autoApprove) {
-            Integer joined = activity.getJoined();
-            activity.setJoined((joined != null ? joined : 0) + 1);
-
-            if (savedRegistration.getGroupId() != null && activity.getGroups() != null) {
-                updateGroupJoined(activity, savedRegistration.getGroupId(), 1);
-            }
-
+            counts.change(savedRegistration.getGroupId(), 1);
+            counts.apply();
             activityRepository.save(activity);
         }
 
@@ -186,13 +204,11 @@ public class RegistrationService {
      *
      * @return cancelled 或 removed
      */
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public String cancelRegistration(String registrationId, String userId) {
+        Activity activity = lockForRegistration(registrationId);
         Registration registration = registrationRepository.findById(registrationId)
                 .orElseThrow(() -> new NotFoundException("报名记录不存在"));
-
-        Activity activity = activityRepository.findById(registration.getActivityId())
-                .orElseThrow(() -> new NotFoundException("活动不存在"));
 
         if ("finished".equals(activity.getStatus())) {
             throw new BusinessException(INVALID_OPERATION, "活动已结束，无法取消/移除报名");
@@ -205,27 +221,21 @@ public class RegistrationService {
         }
 
         String targetStatus = isOwner ? "cancelled" : "removed";
-        if ("cancelled".equals(registration.getStatus()) && isOwner) {
-            throw new BusinessException(INVALID_OPERATION, "报名已取消");
-        }
-        if ("removed".equals(registration.getStatus())) {
-            throw new BusinessException(INVALID_OPERATION, "报名已移除");
-        }
-        if ("removed".equals(registration.getStatus()) && isOwner) {
-            throw new BusinessException(INVALID_OPERATION, "报名已被移除");
+        if (!"approved".equals(registration.getStatus()) && !"pending".equals(registration.getStatus())) {
+            throw new BusinessException(INVALID_OPERATION, "该报名已失效，无需重复操作");
         }
 
         String oldStatus = registration.getStatus();
-        String groupId = registration.getGroupId();
 
+        verifications.findByRegistrationIdAndStatus(registrationId, "pending").ifPresent(v ->
+                v.close("cancelled", userId, LocalDateTime.now(StatisticsPeriod.ZONE).withNano(0)));
         registration.setStatus(targetStatus);
         registrationRepository.save(registration);
 
         if ("approved".equals(oldStatus)) {
-            activity.setJoined(Math.max(0, activity.getJoined() - 1));
-            if (groupId != null && activity.getGroups() != null) {
-                updateGroupJoined(activity, groupId, -1);
-            }
+            // JPA 在聚合查询前刷新本次取消，直接按剩余有效记录回写。
+            registrationRepository.flush();
+            capacity.load(activity).apply();
             activityRepository.save(activity);
         }
 
@@ -265,20 +275,30 @@ public class RegistrationService {
                 .build();
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public RegistrationVO createManualSupplementRegistration(String activityId, SupplementRegistrationRequest request, String userId) {
-        Activity activity = loadActivity(activityId);
+        return registrationMapper.toVO(saveManual(lockActivity(activityId), request, userId), true);
+    }
+
+    // 独立入口避免新客户端连到旧服务时只保存了报名。活动锁覆盖名额更新、签到和操作记录。
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public ManualArrivalVO createManualSupplementWithArrival(
+            String activityId, ManualArrivalRequest request, String userId) {
+        Activity activity = lockActivity(activityId);
+        Registration registration = saveManual(activity, request.registration(), userId);
+        return checkinService.recordSupplementArrival(activity, registration, request.arrivalTime(), userId);
+    }
+
+    private Registration saveManual(Activity activity, SupplementRegistrationRequest request, String userId) {
         if (!isActivityManager(activity, userId)) {
             throw new BusinessException(PERMISSION_DENIED, "无权手动补录报名");
         }
-        validateSupplementGroup(activity, request.getGroupId());
-        Registration savedRegistration = saveApprovedSupplementRegistration(activity, request, buildOfflineUserId(), "manual", userId, false);
-        return registrationMapper.toVO(savedRegistration, true);
+        return saveApprovedSupplementRegistration(activity, request, buildOfflineUserId(), "manual", userId, false);
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public RegistrationVO createCodeSupplementRegistration(String activityId, SupplementRegistrationRequest request, String userId) {
-        Activity activity = loadActivity(activityId);
+        Activity activity = lockActivity(activityId);
         if (Boolean.TRUE.equals(activity.getIsHidden())) {
             throw new BusinessException(INVALID_OPERATION, "活动已下架，无法补报");
         }
@@ -289,19 +309,15 @@ public class RegistrationService {
         if (!buildSupplementCode(activityId).equals(normalizeCode(request.getCode()))) {
             throw new BusinessException(PERMISSION_DENIED, "补录码不正确");
         }
-        validateSupplementGroup(activity, request.getGroupId());
-        validateCapacity(activity, request.getGroupId());
         Registration savedRegistration = saveApprovedSupplementRegistration(activity, request, userId, "code", userId, true);
         return registrationMapper.toVO(savedRegistration, true);
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public RegistrationVO updateRegistration(String registrationId, UpdateRegistrationRequest request, String userId) {
+        Activity activity = lockForRegistration(registrationId);
         Registration registration = registrationRepository.findById(registrationId)
                 .orElseThrow(() -> new NotFoundException("报名记录不存在"));
-
-        Activity activity = activityRepository.findById(registration.getActivityId())
-                .orElseThrow(() -> new NotFoundException("活动不存在"));
 
         boolean isManager = isActivityManager(activity, userId);
         boolean isOwner = userId != null && userId.equals(registration.getUserId());
@@ -362,8 +378,8 @@ public class RegistrationService {
      * - 管理者（创建者/活动内管理员）：可查看所有报名记录（含敏感字段）
      * - 非管理者/未登录：仅可查看已通过的报名记录（且不返回敏感字段）
      */
-    public Page<RegistrationVO> getActivityRegistrations(String activityId, String status, Integer page, Integer size, String userId) {
-        log.info("查询活动报名列表，活动ID: {}, 状态 {}, 用户ID: {}", activityId, status, userId);
+    public Page<RegistrationVO> getActivityRegistrations(String activityId, String status, Integer page, Integer size, String userId, String shareToken) {
+        log.debug("查询活动报名列表");
 
         Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
@@ -372,9 +388,13 @@ public class RegistrationService {
         if (Boolean.TRUE.equals(activity.getIsHidden()) && !isManager) {
             throw new BusinessException(PERMISSION_DENIED, "活动已下架，暂不可查看报名信息");
         }
-        Sort sort = Sort.by(Sort.Direction.DESC, "registeredAt");
+        Sort sort = Sort.by(Sort.Direction.DESC, "registeredAt").and(Sort.by("id"));
         Pageable pageable = PageRequest.of(page, size, sort);
 
+        // 老版客户端会并行请求详情和名单，未验证入口时返回空名单。
+        if (Boolean.FALSE.equals(activity.getIsPublic()) && !privateAccess.canReadMembers(activity, userId, shareToken)) {
+            return Page.empty(pageable);
+        }
         Page<Registration> registrationPage;
         if (isManager) {
             if (status != null && !status.isEmpty()) {
@@ -390,7 +410,7 @@ public class RegistrationService {
 
         boolean activityHasCoords = activity.getLatitude() != null && activity.getLongitude() != null;
         List<String> checkedUserIds = registrationPage.getContent().stream()
-                .filter(r -> "checked".equals(r.getCheckinStatus()) || "late".equals(r.getCheckinStatus()))
+                .filter(r -> r.attendanceTime() != null)
                 .map(Registration::getUserId)
                 .distinct()
                 .collect(Collectors.toList());
@@ -398,14 +418,15 @@ public class RegistrationService {
         Map<String, Checkin> checkinByUserId = Collections.emptyMap();
         if (!checkedUserIds.isEmpty()) {
             checkinByUserId = checkinRepository.findByActivityIdAndUserIdIn(activityId, checkedUserIds).stream()
-                    .collect(Collectors.toMap(Checkin::getUserId, c -> c, (a, b) -> a));
+                    .filter(c -> Boolean.TRUE.equals(c.getIsValid()))
+                    .collect(Collectors.toMap(Checkin::getUserId, c -> c, Checkin::preferred));
         }
 
         Map<String, Checkin> finalCheckinByUserId = checkinByUserId;
         return registrationPage.map(reg -> {
             RegistrationVO vo = registrationMapper.toVO(reg, includeSensitive);
             Checkin checkin = finalCheckinByUserId.get(reg.getUserId());
-            if (checkin != null) {
+            if (checkin != null && reg.getId().equals(checkin.getRegistrationId())) {
                 vo.setCheckinValid(checkin.getIsValid());
                 vo.setCheckinDistance(activityHasCoords ? checkin.getDistance() : null);
             }
@@ -417,11 +438,18 @@ public class RegistrationService {
      * 参与成员列表仅返回活动明确开放给成员查看的自定义字段。
      */
     public List<ActivityParticipantVO> getActivityParticipants(String activityId, String userId) {
+        return getActivityParticipants(activityId, userId, null);
+    }
+
+    public List<ActivityParticipantVO> getActivityParticipants(String activityId, String userId, String shareToken) {
         Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
         boolean isManager = isActivityManager(activity, userId);
         if (Boolean.TRUE.equals(activity.getIsHidden()) && !isManager) {
             throw new BusinessException(PERMISSION_DENIED, "活动已下架，暂不可查看参与成员");
+        }
+        if (Boolean.FALSE.equals(activity.getIsPublic()) && !privateAccess.canReadMembers(activity, userId, shareToken)) {
+            return Collections.emptyList();
         }
         boolean canViewMemberFields = isManager || (userId != null
                 && registrationRepository.existsByActivityIdAndUserIdAndStatus(activityId, userId, "approved"));
@@ -451,9 +479,9 @@ public class RegistrationService {
      * 查询用户的报名列表（分页）
      */
     public Page<RegistrationVO> getUserRegistrations(String userId, String status, Integer page, Integer size) {
-        log.info("查询用户报名列表，用户ID: {}, 状态 {}", userId, status);
+        log.debug("查询用户报名列表");
 
-        Sort sort = Sort.by(Sort.Direction.DESC, "registeredAt");
+        Sort sort = Sort.by(Sort.Direction.DESC, "registeredAt").and(Sort.by("id"));
         Pageable pageable = PageRequest.of(page, size, sort);
 
         Page<Registration> registrationPage;
@@ -463,7 +491,14 @@ public class RegistrationService {
             registrationPage = registrationRepository.findByUserId(userId, pageable);
         }
 
-        return registrationPage.map(registrationMapper::toVO);
+        if (registrationPage.isEmpty()) return Page.empty(pageable);
+        var user = userRepository.findById(userId).orElse(null);
+        var ids = registrationPage.getContent().stream().map(Registration::getActivityId).distinct().toList();
+        Map<String, Activity> activities = new HashMap<>();
+        activityRepository.findAllById(ids).forEach(a -> activities.put(a.getId(), a));
+        LocalDateTime now = LocalDateTime.now(StatisticsPeriod.ZONE);
+        return registrationPage.map(reg -> registrationMapper.toPersonalVO(
+                reg, user, activities.get(reg.getActivityId()), now));
     }
 
     /**
@@ -484,7 +519,8 @@ public class RegistrationService {
 
         RegistrationVO vo = registrationMapper.toVO(registration, true);
 
-        Checkin checkin = checkinRepository.findByActivityIdAndUserId(activity.getId(), registration.getUserId()).orElse(null);
+        Checkin checkin = checkinRepository.findFirstByRegistrationIdAndActivityIdAndUserIdOrderByIsValidDescCheckinTimeAscIdAsc(
+                registration.getId(), activity.getId(), registration.getUserId()).orElse(null);
         if (checkin != null) {
             vo.setCheckinValid(checkin.getIsValid());
             boolean activityHasCoords = activity.getLatitude() != null && activity.getLongitude() != null;
@@ -497,15 +533,13 @@ public class RegistrationService {
     /**
      * 审核报名（创建者/活动内管理员）
      */
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public RegistrationVO approveRegistration(String registrationId, ApproveRegistrationRequest request, String userId) {
         log.info("审核报名，报名ID: {}, 审核结果: {}", registrationId, request.getApproved());
 
+        Activity activity = lockForRegistration(registrationId);
         Registration registration = registrationRepository.findById(registrationId)
                 .orElseThrow(() -> new NotFoundException("报名记录不存在"));
-
-        Activity activity = activityRepository.findById(registration.getActivityId())
-                .orElseThrow(() -> new NotFoundException("活动不存在"));
 
         if (!isActivityManager(activity, userId)) {
             throw new BusinessException(PERMISSION_DENIED, "无权审核此报名");
@@ -516,24 +550,17 @@ public class RegistrationService {
         }
 
         if (request.getApproved()) {
-            Integer total = activity.getTotal();
-            if (total == null || total <= 0) {
-                log.error("活动ID={} 的人数上限配置异常 total={}, 无法通过报名", activity.getId(), total);
-                throw new BusinessException(INVALID_OPERATION, "活动人数配置异常，请联系组织者处理");
+            if (Boolean.TRUE.equals(activity.getIsHidden()) || "cancelled".equals(activity.getStatus())
+                    || "finished".equals(activity.getStatus())
+                    || (activity.getEndTime() != null && !LocalDateTime.now().isBefore(activity.getEndTime()))) {
+                throw new BusinessException(INVALID_OPERATION, "当前活动不可通过报名");
             }
-
-            long currentJoined = registrationRepository.countByActivityIdAndStatus(registration.getActivityId(), "approved");
-            if (currentJoined >= total) {
-                throw new BusinessException(INVALID_OPERATION, "活动人数已满，无法通过报名");
-            }
-
+            RegistrationCapacity.Counts counts = capacity.load(activity);
+            counts.requireSpace(registration.getGroupId());
             registration.setStatus("approved");
             registration.setApprovedAt(LocalDateTime.now());
-
-            activity.setJoined(activity.getJoined() + 1);
-            if (registration.getGroupId() != null && activity.getGroups() != null) {
-                updateGroupJoined(activity, registration.getGroupId(), 1);
-            }
+            counts.change(registration.getGroupId(), 1);
+            counts.apply();
             activityRepository.save(activity);
         } else {
             registration.setStatus("rejected");
@@ -652,37 +679,11 @@ public class RegistrationService {
         return "offline-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
     }
 
-    private void validateCapacity(Activity activity, String groupId) {
-        Integer total = activity.getTotal();
-        if (total == null || total <= 0) {
-            throw new BusinessException(INVALID_OPERATION, "活动人数配置异常，请联系组织者处理");
-        }
-        long currentJoined = registrationRepository.countByActivityIdAndStatus(activity.getId(), "approved");
-        if (currentJoined >= total) {
-            throw new BusinessException(INVALID_OPERATION, "活动人数已满，无法补报");
-        }
-        if (groupId != null && !groupId.trim().isEmpty()) {
-            Map<String, Object> group = findGroup(activity, groupId);
-            Integer groupTotal = toInteger(group.get("total"));
-            Integer groupJoined = toInteger(group.get("joined"));
-            if (groupTotal != null && groupTotal > 0 && groupJoined != null && groupJoined >= groupTotal) {
-                throw new BusinessException(INVALID_OPERATION, "该分组人数已满，无法补报");
-            }
-        }
-    }
-
-    private void validateSupplementGroup(Activity activity, String groupId) {
-        boolean hasGroups = activity.getGroups() != null && !activity.getGroups().trim().isEmpty() && !"[]".equals(activity.getGroups().trim());
-        if (!hasGroups) {
-            return;
-        }
-        if (groupId == null || groupId.trim().isEmpty()) {
-            throw new BusinessException(INVALID_OPERATION, "请先选择报名分组");
-        }
-        findGroup(activity, groupId);
-    }
-
     private Registration saveApprovedSupplementRegistration(Activity activity, SupplementRegistrationRequest request, String participantUserId, String source, String operatorId, boolean countCapacity) {
+        String groupId = toNullableTrimmed(request.getGroupId());
+        RegistrationCapacity.Counts counts = capacity.load(activity);
+        if (countCapacity) counts.requireSpace(groupId);
+        else counts.requireGroup(groupId); // 手动补录允许超额，仍纳入后续人数统计
         Registration registration = Registration.builder()
                 .id(idGeneratorService.generateRegistrationId())
                 .activityId(activity.getId())
@@ -697,12 +698,10 @@ public class RegistrationService {
                 .build();
 
         Registration savedRegistration = registrationRepository.save(registration);
-        activity.setJoined((activity.getJoined() == null ? 0 : activity.getJoined()) + 1);
-        if (savedRegistration.getGroupId() != null && activity.getGroups() != null) {
-            updateGroupJoined(activity, savedRegistration.getGroupId(), 1);
-        }
+        counts.change(groupId, 1);
+        counts.apply();
         activityRepository.save(activity);
-        log.info("补录报名成功，activityId={}, registrationId={}, source={}, operatorId={}, countCapacity={}", activity.getId(), savedRegistration.getId(), source, operatorId, countCapacity);
+        log.debug("补录报名待提交，activityId={}, registrationId={}, source={}", activity.getId(), savedRegistration.getId(), source);
         return savedRegistration;
     }
 
@@ -712,7 +711,7 @@ public class RegistrationService {
             try {
                 data.putAll(objectMapper.readValue(customDataJson, new TypeReference<Map<String, Object>>() {}));
             } catch (Exception e) {
-                log.warn("补录customData解析失败，将仅保存补录元数据: {}", e.getMessage());
+                log.warn("补录customData解析失败，将仅保存补录元数据，异常类型={}", e.getClass().getSimpleName());
             }
         }
         data.put("_supplementSource", source);
@@ -722,34 +721,6 @@ public class RegistrationService {
             return objectMapper.writeValueAsString(data);
         } catch (JsonProcessingException e) {
             throw new BusinessException(INVALID_OPERATION, "补录信息保存失败");
-        }
-    }
-
-    private Map<String, Object> findGroup(Activity activity, String groupId) {
-        try {
-            List<Map<String, Object>> groups = objectMapper.readValue(activity.getGroups(), new TypeReference<List<Map<String, Object>>>() {});
-            return groups.stream()
-                    .filter(group -> groupId.equals(String.valueOf(group.get("id"))))
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(INVALID_OPERATION, "报名分组不存在"));
-        } catch (BusinessException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new BusinessException(INVALID_OPERATION, "活动分组配置异常");
-        }
-    }
-
-    private Integer toInteger(Object value) {
-        if (value instanceof Number number) {
-            return number.intValue();
-        }
-        if (value == null) {
-            return null;
-        }
-        try {
-            return Integer.parseInt(String.valueOf(value));
-        } catch (NumberFormatException e) {
-            return null;
         }
     }
 
@@ -772,46 +743,6 @@ public class RegistrationService {
         } catch (JsonProcessingException e) {
             log.warn("JSON解析失败，返回空列表，json={}", json);
             return new ArrayList<>();
-        }
-    }
-
-    /**
-     * 更新分组的已报名人数
-     */
-    private void updateGroupJoined(Activity activity, String groupId, int delta) {
-        try {
-            String groupsJson = activity.getGroups();
-            if (groupsJson == null || groupsJson.isEmpty()) {
-                return;
-            }
-
-            List<Map<String, Object>> groups = objectMapper.readValue(
-                    groupsJson,
-                    new TypeReference<List<Map<String, Object>>>() {}
-            );
-
-            boolean updated = false;
-            for (Map<String, Object> group : groups) {
-                if (groupId.equals(group.get("id"))) {
-                    Integer currentJoined = (Integer) group.get("joined");
-                    if (currentJoined == null) {
-                        currentJoined = 0;
-                    }
-
-                    int newJoined = Math.max(0, currentJoined + delta);
-                    group.put("joined", newJoined);
-                    updated = true;
-                    break;
-                }
-            }
-
-            if (updated) {
-                activity.setGroups(objectMapper.writeValueAsString(groups));
-            } else {
-                log.warn("未找到分组ID: {} 在活动 {} 的groups中", groupId, activity.getId());
-            }
-        } catch (Exception e) {
-            log.error("更新分组joined失败，活动ID: {}, 分组ID: {}", activity.getId(), groupId, e);
         }
     }
 

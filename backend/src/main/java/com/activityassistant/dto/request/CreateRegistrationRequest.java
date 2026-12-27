@@ -42,4 +42,8 @@ public class CreateRegistrationRequest {
      * 自定义字段值（JSON字符串）
      */
     private String customData;
+    /** 私密活动邀请。旧客户端由已验证的同一登录会话短时兼容。 */
+    @lombok.ToString.Exclude
+    @Size(max = 128)
+    private String shareToken;
 }

@@ -140,7 +140,7 @@ public class JwtUtil {
             parseToken(token);
             return !isTokenExpired(token);
         } catch (Exception e) {
-            log.warn("Token验证失败: {}", e.getMessage());
+            log.warn("Token验证失败，异常类型={}", e.getClass().getSimpleName());
             return false;
         }
     }
@@ -157,7 +157,7 @@ public class JwtUtil {
             String tokenUserId = getUserIdFromToken(token);
             return tokenUserId.equals(userId) && !isTokenExpired(token);
         } catch (Exception e) {
-            log.warn("Token验证失败: {}", e.getMessage());
+            log.warn("Token验证失败，异常类型={}", e.getClass().getSimpleName());
             return false;
         }
     }

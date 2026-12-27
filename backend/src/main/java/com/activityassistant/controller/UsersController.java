@@ -43,7 +43,7 @@ public class UsersController {
             @RequestParam String activityId) {
 
         String currentUserId = SecurityUtils.getCurrentUserId();
-        log.info("获取可添加为管理员的用户列表，activityId={}, currentUserId={}", activityId, currentUserId);
+        log.debug("获取可添加为管理员的用户列表");
 
         List<UserSimpleVO> availableUsers = userService.getAvailableAdministrators(activityId, currentUserId);
         return ApiResponse.success(availableUsers);

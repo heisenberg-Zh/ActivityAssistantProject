@@ -28,14 +28,9 @@ public interface CheckinRepository extends JpaRepository<Checkin, String>, JpaSp
      */
     Page<Checkin> findByActivityId(String activityId, Pageable pageable);
 
-    /**
-     * 根据活动ID和用户ID查询签到记录
-     *
-     * @param activityId 活动ID
-     * @param userId     用户ID
-     * @return 签到记录（可选）
-     */
-    Optional<Checkin> findByActivityIdAndUserId(String activityId, String userId);
+    /** 历史尝试可以有多条，优先选最早的有效签到。 */
+    Optional<Checkin> findFirstByRegistrationIdAndActivityIdAndUserIdOrderByIsValidDescCheckinTimeAscIdAsc(
+            String registrationId, String activityId, String userId);
 
     /**
      * 批量查询某活动下多个用户的签到记录
@@ -44,15 +39,6 @@ public interface CheckinRepository extends JpaRepository<Checkin, String>, JpaSp
 
     /** 批量查询活动下指定报名记录对应的签到记录。 */
     List<Checkin> findByActivityIdAndRegistrationIdIn(String activityId, List<String> registrationIds);
-
-    /**
-     * 检查用户是否已签到某活动
-     *
-     * @param activityId 活动ID
-     * @param userId     用户ID
-     * @return true-已签到，false-未签到
-     */
-    boolean existsByActivityIdAndUserId(String activityId, String userId);
 
     /**
      * 统计活动的签到人数
@@ -97,13 +83,8 @@ public interface CheckinRepository extends JpaRepository<Checkin, String>, JpaSp
      */
     List<Checkin> findByUserId(String userId);
 
-    /**
-     * 根据报名记录ID查询签到记录
-     *
-     * @param registrationId 报名记录ID
-     * @return 签到记录（可选）
-     */
-    Optional<Checkin> findByRegistrationId(String registrationId);
+    /** 活动行锁内的有效签到去重判断。 */
+    boolean existsByRegistrationIdAndActivityIdAndUserIdAndIsValidTrue(String registrationId, String activityId, String userId);
 
     /**
      * 统计用户的签到总数

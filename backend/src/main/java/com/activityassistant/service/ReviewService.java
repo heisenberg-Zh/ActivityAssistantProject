@@ -64,7 +64,7 @@ public class ReviewService {
      */
     @Transactional
     public Review createOrUpdateReview(CreateReviewRequest request, String userId) {
-        log.info("创建/更新评价，用户ID: {}, 活动ID: {}", userId, request.getActivityId());
+        log.debug("创建/更新评价");
 
         // 1. 验证活动存在
         Activity activity = activityRepository.findByIdAndIsDeletedFalse(request.getActivityId())
@@ -132,7 +132,7 @@ public class ReviewService {
      */
     @Transactional
     public Review updateReview(String reviewId, UpdateReviewRequest request, String userId) {
-        log.info("更新评价，评价ID: {}, 用户ID: {}", reviewId, userId);
+        log.debug("更新评价");
 
         // 1. 查找评价
         Review review = reviewRepository.findById(reviewId)
@@ -164,7 +164,7 @@ public class ReviewService {
      */
     @Transactional
     public void deleteReview(String reviewId, String userId) {
-        log.info("删除评价，评价ID: {}, 用户ID: {}", reviewId, userId);
+        log.debug("删除评价");
 
         // 1. 查找评价
         Review review = reviewRepository.findById(reviewId)
@@ -193,7 +193,7 @@ public class ReviewService {
      */
     @Transactional
     public void deleteReviewByAdmin(String reviewId, String adminId, String deleteReason) {
-        log.info("管理员删除评价，评价ID: {}, 管理员ID: {}, 原因: {}", reviewId, adminId, deleteReason);
+        log.info("管理员删除评价，评价ID: {}, 管理员ID: {}", reviewId, adminId);
 
         // 1. 查找评价
         Review review = reviewRepository.findById(reviewId)

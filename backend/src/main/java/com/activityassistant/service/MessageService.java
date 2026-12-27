@@ -39,7 +39,7 @@ public class MessageService {
      * @return 消息分页列表
      */
     public Page<MessageVO> getMyMessages(String userId, int page, int size, String category) {
-        log.info("获取用户消息列表，userId={}, page={}, size={}, category={}", userId, page, size, category);
+        log.debug("获取用户消息列表");
 
         // 游客访问：返回空分页列表
         if (userId == null || userId.isEmpty()) {
@@ -47,7 +47,7 @@ public class MessageService {
             return new PageImpl<>(Collections.emptyList(), PageRequest.of(page, size), 0);
         }
 
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = PageRequest.of(page, size, org.springframework.data.domain.Sort.by("id"));
         Page<Message> messagePage;
 
         if (category != null && !category.isEmpty() && !"all".equals(category)) {
@@ -67,7 +67,7 @@ public class MessageService {
      */
     @Transactional
     public void markAsRead(String messageId, String userId) {
-        log.info("标记消息为已读，messageId={}, userId={}", messageId, userId);
+        log.debug("标记消息为已读");
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new NotFoundException("消息不存在"));
@@ -89,7 +89,7 @@ public class MessageService {
      */
     @Transactional
     public int markAllAsRead(String userId) {
-        log.info("批量标记所有消息为已读，userId={}", userId);
+        log.debug("批量标记所有消息为已读");
         return messageRepository.markAllAsReadByUserId(userId);
     }
 
@@ -101,7 +101,7 @@ public class MessageService {
      */
     @Transactional
     public void deleteMessage(String messageId, String userId) {
-        log.info("删除消息，messageId={}, userId={}", messageId, userId);
+        log.debug("删除消息");
 
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new NotFoundException("消息不存在"));
@@ -126,7 +126,7 @@ public class MessageService {
      */
     @Transactional
     public Message createMessage(String userId, String type, String title, String content, String activityId) {
-        log.info("创建新消息，userId={}, type={}, title={}", userId, type, title);
+        log.debug("创建新消息");
 
         Message message = Message.builder()
                 .id(idGeneratorService.generateMessageId())

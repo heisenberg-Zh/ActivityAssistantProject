@@ -98,8 +98,6 @@ public class WeChatService {
                 throw new BusinessException(5002, "微信登录失败：服务器无响应");
             }
 
-            log.info("微信API响应: errcode={}, errmsg={}, openid存在={}",
-                response.getErrcode(), response.getErrmsg(), response.getOpenid() != null);
 
             // 检查是否成功
             if (response.isSuccess() && response.getOpenid() != null) {
@@ -110,7 +108,7 @@ public class WeChatService {
                 String errorMsg = response.getErrmsg() != null ? response.getErrmsg() : "未知错误";
                 Integer errorCode = response.getErrcode() != null ? response.getErrcode() : -1;
 
-                log.error("微信登录失败：errcode={}, errmsg={}", errorCode, errorMsg);
+            log.error("微信登录失败，错误码={}", errorCode);
 
                 // 根据错误码返回友好提示
                 String userMessage = switch (errorCode) {

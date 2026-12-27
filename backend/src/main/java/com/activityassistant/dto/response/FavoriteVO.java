@@ -57,6 +57,12 @@ public class FavoriteVO {
      */
     private String endTime;
 
+    /** 报名截止时间 */
+    private String registerDeadline;
+
+    /** 是否为公开活动 */
+    private Boolean isPublic;
+
     /**
      * 地点
      */

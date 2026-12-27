@@ -40,13 +40,12 @@ public class FileUploadController {
     public ApiResponse<Map<String, String>> uploadAvatar(
             @RequestParam("file") MultipartFile file) {
 
-        log.info("接收到头像上传请求，文件名: {}, 大小: {} bytes",
-                file.getOriginalFilename(), file.getSize());
+        log.info("接收到头像上传请求，大小: {} bytes", file.getSize());
 
         // 调用文件存储服务保存文件
         String fileUrl = fileStorageService.storeAvatarFile(file);
 
-        log.info("头像上传成功，访问URL: {}", fileUrl);
+        log.info("头像上传成功");
 
         // 返回文件访问URL
         Map<String, String> result = new HashMap<>();
@@ -66,13 +65,12 @@ public class FileUploadController {
     public ApiResponse<Map<String, String>> uploadImage(
             @RequestParam("file") MultipartFile file) {
 
-        log.info("接收到图片上传请求，文件名: {}, 大小: {} bytes",
-                file.getOriginalFilename(), file.getSize());
+        log.info("接收到图片上传请求，大小: {} bytes", file.getSize());
 
         // 调用文件存储服务保存文件
         String fileUrl = fileStorageService.storeImageFile(file);
 
-        log.info("图片上传成功，访问URL: {}", fileUrl);
+        log.info("图片上传成功");
 
         // 返回文件访问URL
         Map<String, String> result = new HashMap<>();

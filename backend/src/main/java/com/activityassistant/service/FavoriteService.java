@@ -44,7 +44,7 @@ public class FavoriteService {
      */
     @Transactional
     public Favorite addFavorite(String userId, String activityId) {
-        log.info("添加收藏，userId={}, activityId={}", userId, activityId);
+        log.debug("添加收藏");
 
         // 验证活动是否存在
         Activity activity = activityRepository.findById(activityId)
@@ -76,7 +76,7 @@ public class FavoriteService {
      */
     @Transactional
     public void removeFavorite(String userId, String activityId) {
-        log.info("取消收藏，userId={}, activityId={}", userId, activityId);
+        log.debug("取消收藏");
 
         // 查找收藏记录
         Favorite favorite = favoriteRepository.findByUserIdAndActivityId(userId, activityId)
@@ -105,9 +105,9 @@ public class FavoriteService {
      * @return 收藏分页列表
      */
     public Page<FavoriteVO> getMyFavorites(String userId, int page, int size) {
-        log.info("获取用户收藏列表，userId={}, page={}, size={}", userId, page, size);
+        log.debug("获取用户收藏列表");
 
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = PageRequest.of(page, size, org.springframework.data.domain.Sort.by("id"));
         Page<Favorite> favoritePage = favoriteRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
 
         return favoritePage.map(this::toFavoriteVO);
@@ -142,8 +142,10 @@ public class FavoriteService {
                 .activityDescription(activity.getDescription())
                 .activityType(activity.getType())
                 .activityStatus(activity.getStatus())
-                .startTime(activity.getStartTime().toString())
-                .endTime(activity.getEndTime().toString())
+                .startTime(activity.getStartTime() == null ? null : activity.getStartTime().toString())
+                .endTime(activity.getEndTime() == null ? null : activity.getEndTime().toString())
+                .registerDeadline(activity.getRegisterDeadline() == null ? null : activity.getRegisterDeadline().toString())
+                .isPublic(activity.getIsPublic())
                 .place(activity.getPlace())
                 .organizerId(activity.getOrganizerId())
                 .organizerName(organizer != null ? organizer.getNickname() : "未知")

@@ -6,7 +6,7 @@ import com.activityassistant.exception.BusinessException;
 import com.activityassistant.model.Activity;
 import com.activityassistant.model.User;
 import com.activityassistant.repository.ActivityRepository;
-import com.activityassistant.repository.CheckinRepository;
+import com.activityassistant.util.ActivityStatusUtils;
 import com.activityassistant.repository.RegistrationRepository;
 import com.activityassistant.repository.StatisticsQueryRepository;
 import com.activityassistant.repository.UserRepository;
@@ -38,7 +38,7 @@ public class StatisticsService {
     private RegistrationRepository registrationRepository;
 
     @Autowired
-    private CheckinRepository checkinRepository;
+    private CheckinService checkinService;
 
     @Autowired
     private UserRepository userRepository;
@@ -53,16 +53,16 @@ public class StatisticsService {
      * @param userId     当前用户ID
      * @return 活动统计数据
      */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public ActivityStatisticsVO getActivityStatistics(String activityId, String userId) {
-        log.info("获取活动统计数据，活动: {}, 用户: {}", activityId, userId);
+        log.debug("获取活动统计数据");
 
         // 1. 验证活动是否存在
         Activity activity = activityRepository.findById(activityId)
                 .orElseThrow(() -> new BusinessException(NOT_FOUND, "活动不存在"));
 
         // 2. 验证权限（只有组织者和管理员可以查看）
-        if (!activity.getOrganizerId().equals(userId)) {
-            // TODO: 检查是否为管理员
+        if (!checkinService.isActivityManager(activity, userId)) {
             throw new BusinessException(PERMISSION_DENIED, "无权查看此活动的统计数据");
         }
 
@@ -83,20 +83,19 @@ public class StatisticsService {
                         .build();
 
         // 4. 统计签到数据
-        long totalCheckins = checkinRepository.countByActivityId(activityId);
-        long lateCheckins = checkinRepository.countByActivityIdAndIsLate(activityId, true);
-        long invalidCheckins = checkinRepository.countByActivityIdAndIsValid(activityId, false);
-
-        // 计算签到率（签到人数 / 已通过报名人数）
-        double checkinRate = 0.0;
-        if (approvedRegistrations > 0) {
-            checkinRate = (double) totalCheckins / approvedRegistrations * 100;
-            // 保留一位小数
-            checkinRate = Math.round(checkinRate * 10.0) / 10.0;
-        }
+        boolean enabled = ActivityStatusUtils.checkinEnabled(activity);
+        long expected = enabled ? approvedRegistrations : 0;
+        long totalCheckins = enabled ? registrationRepository.countApprovedWithCheckin(activityId) : 0;
+        long lateCheckins = enabled ? registrationRepository.countApprovedLateCheckins(activityId) : 0;
+        long invalidCheckins = enabled ? registrationRepository.countApprovedOutOfRangeCheckins(activityId) : 0;
+        Double checkinRate = expected == 0 ? null : Math.round(totalCheckins * 1000.0 / expected) / 10.0;
 
         ActivityStatisticsVO.CheckinStatsVO checkinStats =
                 ActivityStatisticsVO.CheckinStatsVO.builder()
+                .expected(expected)
+                .pending(enabled ? registrationRepository.countApprovedPending(activityId) : 0)
+                .manual(enabled ? registrationRepository.countApprovedManual(activityId) : 0)
+                .manualLate(enabled ? registrationRepository.countApprovedManualLate(activityId) : 0)
                         .total(totalCheckins)
                         .late(lateCheckins)
                         .invalid(invalidCheckins)
@@ -127,8 +126,9 @@ public class StatisticsService {
         return getUserStatistics(targetUserId, currentUserId, "all");
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public UserStatisticsVO getUserStatistics(String targetUserId, String currentUserId, String periodKey) {
-        log.info("获取用户统计数据，目标用户: {}, 当前用户: {}", targetUserId, currentUserId);
+        log.debug("获取用户统计数据");
 
         // 1. 验证用户是否存在
         User user = userRepository.findById(targetUserId)
@@ -142,8 +142,7 @@ public class StatisticsService {
         long createdActivities = statisticsQueryRepository.countCreatedActivities(targetUserId, start, end);
         long participatedActivities = statisticsQueryRepository.countApprovedActivities(targetUserId, start, end);
         long totalRegistrations = statisticsQueryRepository.countSubmittedRegistrationsForCreatedActivities(targetUserId, start, end);
-        long totalCheckins = statisticsQueryRepository.countCheckins(targetUserId, start, end);
-        long lateCount = statisticsQueryRepository.countLateCheckins(targetUserId, start, end);
+        long lateCount = statisticsQueryRepository.countLateCheckins(targetUserId, start, end, now);
         long invalidCheckinCount = statisticsQueryRepository.countInvalidCheckins(targetUserId, start, end);
         long totalReviews = statisticsQueryRepository.countReviewsForCreatedActivities(targetUserId, start, end);
         Double averageRating = statisticsQueryRepository.averageRatingForCreatedActivities(targetUserId, start, end);
@@ -153,7 +152,7 @@ public class StatisticsService {
                 targetUserId, start, end, now);
         long checkedInActivities = statisticsQueryRepository.countCheckedInCompletedActivities(
                 targetUserId, start, end, now);
-        double checkinRate = eligibleActivities == 0 ? 0.0 :
+        Double checkinRate = eligibleActivities == 0 ? null :
                 Math.round((double) checkedInActivities / eligibleActivities * 1000.0) / 10.0;
         if (averageRating != null) {
             averageRating = Math.round(averageRating * 10.0) / 10.0;
@@ -170,7 +169,8 @@ public class StatisticsService {
                 .createdActivities(createdActivities)
                 .participatedActivities(participatedActivities)
                 .totalRegistrations(totalRegistrations)
-                .totalCheckins(totalCheckins)
+                .eligibleActivities(eligibleActivities)
+                .totalCheckins(checkedInActivities)
                 .checkinRate(checkinRate)
                 .lateCount(lateCount)
                 .invalidCheckinCount(invalidCheckinCount)

@@ -48,6 +48,10 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 
 /**
  * Activity registration export service.
@@ -64,7 +68,7 @@ public class ActivityExportService {
             "序号", "活动日期", "参与人数", "参加人员（部门-姓名-场地）"
     };
     private static final String[] DETAIL_HEADERS = {
-            "活动序号", "活动标题", "报名序号", "报名分组", "所属部门-姓名", "报名状态", "打卡状态"
+            "活动序号", "活动标题", "报名序号", "报名分组", "所属部门-姓名", "报名状态", "签到状态", "到场时间"
     };
 
     private final ActivityRepository activityRepository;
@@ -72,15 +76,23 @@ public class ActivityExportService {
     private final RegistrationRepository registrationRepository;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final ActivityPermissions permissions;
+    private final EntityManager entityManager;
 
-    public ExportFile exportCreatedAndManagedActivities(String userId, LocalDate startDate, LocalDate endDate) {
-        ExportData exportData = loadExportData(userId, startDate, endDate);
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ExportFile exportCreatedAndManagedActivities(String userId, LocalDate startDate, LocalDate endDate, String scopeVersion) {
+        ExportData exportData = loadExportData(userId, startDate, endDate, true);
+        if (permissions.scoped() && (exportData.activities().isEmpty()
+                || scopeVersion != null && !scopeVersion.equals(version(userId, exportData)))) {
+            throw new BusinessException(409, "原导出范围已失效，请重新确认");
+        }
         Map<String, List<Registration>> registrationsByActivityId = exportData.registrations().stream()
                 .collect(Collectors.groupingBy(Registration::getActivityId));
         Map<String, User> userById = loadUsers(exportData.registrations());
 
         byte[] content = buildSummaryWorkbook(exportData.activities(), registrationsByActivityId, userById, startDate, endDate);
         recordExportHistory(userId, startDate, endDate, exportData, registrationsByActivityId);
+        exportData.activities().forEach(a -> permissions.consumeExport(a, userId));
         return new ExportFile(buildFilename(startDate, endDate), content);
     }
 
@@ -93,6 +105,7 @@ public class ActivityExportService {
         List<ActivityExportHistoryVO> records = historyPage.getContent().stream()
                 .map(this::toHistoryVO)
                 .collect(Collectors.toList());
+        if (permissions.scoped()) filterHistory(userId, records);
         String continuationStartDate = exportHistoryRepository
                 .findFirstByUserIdOrderByExportedAtDescIdDesc(userId)
                 .map(history -> history.getEffectiveEndDate().plusDays(1).toString())
@@ -163,28 +176,86 @@ public class ActivityExportService {
                 .build();
     }
 
+    // 历史记录保留本人的操作时间与日期范围，场次明细及计数按当前权限重新计算。
+    private void filterHistory(String userId, List<ActivityExportHistoryVO> records) {
+        Set<String> ids = records.stream().flatMap(row -> row.getActivityList().stream())
+                .map(ActivityExportHistoryActivityVO::getActivityId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> visible = activityRepository.findAllById(ids).stream()
+                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()) && permissions.access(a, userId).export())
+                .map(Activity::getId).collect(Collectors.toSet());
+        for (var record : records) {
+            var allowed = record.getActivityList().stream().filter(a -> visible.contains(a.getActivityId())).toList();
+            record.setActivityList(allowed);
+            record.setActivityCount(allowed.size());
+            record.setRegistrationCount(allowed.stream().mapToInt(a -> Objects.requireNonNullElse(a.getRegistrationCount(), 0)).sum());
+        }
+    }
+
+    // 确认后如有授权或名单变化要求重新确认。版本号本身不授予权限。
+    private String version(String userId, ExportData data) {
+        List<String> keys = new java.util.ArrayList<>();
+        keys.add(userId);
+        for (var a : data.activities()) keys.add("a:" + a.getId() + ":" + permissions.exportVersion(a, userId));
+        for (var row : data.registrations()) keys.add("r:" + row.getId());
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            return java.util.HexFormat.of().formatHex(digest.digest(String.join("\n", keys)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public ActivityExportSummaryVO getExportSummary(String userId, LocalDate startDate, LocalDate endDate) {
-        ExportData exportData = loadExportData(userId, startDate, endDate);
+        ExportData exportData = loadExportData(userId, startDate, endDate, false);
+        var counts = exportData.registrations().stream().collect(Collectors.groupingBy(
+                Registration::getActivityId, Collectors.summingInt(row -> 1)));
+        var items = exportData.candidates().stream().map(a -> {
+            String source = userId.equals(a.getOrganizerId()) ? "owner"
+                    : !permissions.scoped() ? "managed" : permissions.access(a, userId).export() ? "once" : "locked";
+            return new ActivityExportSummaryVO.ScopeItem(a.getId(), a.getTitle(),
+                    a.getStartTime() == null ? "" : a.getStartTime().toLocalDate().toString(), source,
+                    "locked".equals(source) ? null : counts.getOrDefault(a.getId(), 0));
+        }).toList();
         return ActivityExportSummaryVO.builder()
+                .activities(items)
+                .singleUseCount((int) items.stream().filter(item -> "once".equals(item.source())).count())
+                .scopeVersion(permissions.scoped() ? version(userId, exportData) : null)
                 .activityCount(exportData.activities().size())
                 .registrationCount(exportData.registrations().size())
                 .rangeText(buildRangeText(startDate, endDate))
                 .build();
     }
 
-    private ExportData loadExportData(String userId, LocalDate startDate, LocalDate endDate) {
+    private ExportData loadExportData(String userId, LocalDate startDate, LocalDate endDate, boolean generating) {
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
             throw new BusinessException(400, "开始日期不能晚于结束日期");
         }
 
         LocalDateTime startTime = startDate == null ? null : startDate.atStartOfDay();
         LocalDateTime endTime = endDate == null ? null : endDate.plusDays(1).atStartOfDay();
-        List<Activity> activities = activityRepository.findExportableActivities(userId, startTime, endTime);
+        List<Activity> candidates = activityRepository.findExportableActivities(userId, startTime, endTime);
+        List<Activity> activities = candidates;
+        if (permissions.scoped()) {
+            activities = activities.stream().filter(a -> permissions.access(a, userId).export()).toList();
+            if (generating) {
+                // 候选查询已经加载了实体，按固定顺序加锁并重新读取最新授权。
+                activities.stream().sorted(java.util.Comparator.comparing(Activity::getId))
+                        .forEach(a -> entityManager.refresh(a, LockModeType.PESSIMISTIC_WRITE));
+                for (Activity a : activities) {
+                    if (Boolean.TRUE.equals(a.getIsDeleted()) || !permissions.access(a, userId).export()
+                            || startTime != null && a.getStartTime().isBefore(startTime)
+                            || endTime != null && !a.getStartTime().isBefore(endTime)) {
+                        throw new BusinessException(409, "原导出范围已失效，请重新确认");
+                    }
+                }
+            }
+        }
         List<String> activityIds = activities.stream().map(Activity::getId).collect(Collectors.toList());
         List<Registration> registrations = activityIds.isEmpty()
                 ? Collections.emptyList()
                 : registrationRepository.findApprovedExportRegistrationsByActivityIds(activityIds);
-        return new ExportData(activities, registrations);
+        return new ExportData(activities, registrations, candidates);
     }
 
     private Map<String, User> loadUsers(List<Registration> registrations) {
@@ -261,6 +332,7 @@ public class ActivityExportService {
             sheet.setColumnWidth(1, 5200);
             sheet.setColumnWidth(2, 3200);
             sheet.setColumnWidth(3, 24000);
+            appendAttendanceSheet(workbook, activities, registrationsByActivityId, userById);
 
             workbook.write(outputStream);
             return outputStream.toByteArray();
@@ -270,10 +342,9 @@ public class ActivityExportService {
         }
     }
 
-    private byte[] buildDetailWorkbook(List<Activity> activities,
+    private void appendAttendanceSheet(Workbook workbook, List<Activity> activities,
                                        Map<String, List<Registration>> registrationsByActivityId,
                                        Map<String, User> userById) {
-        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("活动报名明细");
             CellStyle headerStyle = createHeaderStyle(workbook);
             writeDetailHeader(sheet, headerStyle);
@@ -293,6 +364,7 @@ public class ActivityExportService {
                 }
 
                 int registrationIndex = 1;
+                boolean enabled = com.activityassistant.util.ActivityStatusUtils.checkinEnabled(activity);
                 for (Registration registration : registrations) {
                     User user = userById.get(registration.getUserId());
                     Map<String, String> customData = parseCustomData(registration.getCustomData());
@@ -304,24 +376,19 @@ public class ActivityExportService {
                     writeCell(row, 3, resolveGroupName(groupNameById, registration.getGroupId()));
                     writeCell(row, 4, buildDepartmentAndName(customData, registration, user));
                     writeCell(row, 5, formatRegistrationStatus(registration.getStatus()));
-                    writeCell(row, 6, formatCheckinStatus(registration.getCheckinStatus()));
+                    writeCell(row, 6, enabled ? formatCheckinStatus(registration, registration.getVerificationStatus()) : "无需签到");
+                    if (enabled && registration.attendanceTime() != null) {
+                        writeCell(row, 7, registration.attendanceTime().toString().replace('T', ' '));
+                    }
                 }
                 activityIndex++;
             }
 
             for (int i = 0; i < DETAIL_HEADERS.length; i++) {
-                sheet.autoSizeColumn(i);
-                int width = Math.min(Math.max(sheet.getColumnWidth(i) + 1024, 3200), 12000);
-                sheet.setColumnWidth(i, width);
+                sheet.setColumnWidth(i, i == 1 || i == 4 ? 8800 : i >= 6 ? 6200 : 3600);
             }
             sheet.createFreezePane(0, 1);
 
-            workbook.write(outputStream);
-            return outputStream.toByteArray();
-        } catch (IOException e) {
-            log.error("生成活动报名导出文件失败", e);
-            throw new BusinessException(500, "生成导出文件失败");
-        }
     }
 
     private CellStyle createHeaderStyle(Workbook workbook) {
@@ -397,7 +464,7 @@ public class ActivityExportService {
             }
             return result;
         } catch (Exception e) {
-            log.warn("解析活动分组失败: {}", e.getMessage());
+            log.warn("解析活动分组失败，异常类型={}", e.getClass().getSimpleName());
             return Collections.emptyMap();
         }
     }
@@ -408,6 +475,7 @@ public class ActivityExportService {
         }
         try {
             Map<String, Object> parsed = objectMapper.readValue(customDataJson, new TypeReference<LinkedHashMap<String, Object>>() {});
+            if (parsed == null) return Collections.emptyMap();
             Map<String, String> result = new HashMap<>();
             parsed.forEach((key, value) -> {
                 if (key == null || key.startsWith("_")) {
@@ -417,7 +485,7 @@ public class ActivityExportService {
             });
             return result;
         } catch (Exception e) {
-            log.warn("解析报名自定义字段失败: {}", e.getMessage());
+            log.warn("解析报名自定义字段失败，异常类型={}", e.getClass().getSimpleName());
             return Collections.emptyMap();
         }
     }
@@ -509,8 +577,10 @@ public class ActivityExportService {
         };
     }
 
-    private String formatCheckinStatus(String status) {
-        return "checked".equals(status) || "late".equals(status) ? "已打卡" : "未打卡";
+    private String formatCheckinStatus(Registration row, String state) {
+        if (row.attendanceTime() == null) return "pending".equals(state) ? "待核实" : "未签到";
+        return ("approved".equals(state) ? "人工确认 · " : "")
+                + ("late".equals(row.attendanceStatus()) ? "迟到" : "准时");
     }
 
     private String firstNonBlank(String... values) {
@@ -531,7 +601,7 @@ public class ActivityExportService {
             return "activity_summary_all.xlsx";
         }
         String start = startDate == null ? "start" : FILE_DATE_FORMATTER.format(startDate);
-        String end = endDate == null ? "now" : FILE_DATE_FORMATTER.format(endDate);
+        String end = endDate == null ? "all" : FILE_DATE_FORMATTER.format(endDate);
         return "activity_summary_" + start + "_" + end + ".xlsx";
     }
 
@@ -540,7 +610,7 @@ public class ActivityExportService {
             return "全部活动";
         }
         String start = startDate == null ? "开始" : TITLE_DATE_FORMATTER.format(startDate);
-        String end = endDate == null ? "至今" : TITLE_DATE_FORMATTER.format(endDate);
+        String end = endDate == null ? "不限" : TITLE_DATE_FORMATTER.format(endDate);
         return start + "-" + end;
     }
 
@@ -549,13 +619,13 @@ public class ActivityExportService {
             return "全部活动";
         }
         String start = startDate == null ? "最早活动开始日期" : startDate.toString();
-        String end = endDate == null ? "当前日期" : endDate.toString();
+        String end = endDate == null ? "不限结束日期" : endDate.toString();
         return start + " 至 " + end;
     }
 
     public record ExportFile(String filename, byte[] content) {
     }
 
-    private record ExportData(List<Activity> activities, List<Registration> registrations) {
+    private record ExportData(List<Activity> activities, List<Registration> registrations, List<Activity> candidates) {
     }
 }

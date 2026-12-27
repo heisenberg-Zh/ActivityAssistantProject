@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
  * @since 2025-11-11
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "registrations")
 @Data
 @Builder
@@ -99,6 +100,35 @@ public class Registration {
      */
     @Column(name = "checkin_time")
     private LocalDateTime checkinTime;
+
+    // 旧版即使定位无效也可能写入 checked。只读投影不回写历史状态。
+    @org.hibernate.annotations.Formula("""
+        (select min(c.checkin_time) from checkins c where c.registration_id = id
+         and c.user_id = user_id and c.activity_id = activity_id and c.is_valid = true)
+        """)
+    private LocalDateTime effectiveTime;
+
+    @org.hibernate.annotations.Formula("""
+        (select case when c.is_late then 'late' else 'checked' end from checkins c
+         where c.registration_id = id and c.user_id = user_id and c.activity_id = activity_id and c.is_valid = true
+         order by c.checkin_time, c.id limit 1)
+        """)
+    private String effectiveStatus;
+
+    // 详情摘要与导出只读取结果，现场说明保留在独立的核实接口中。
+    @org.hibernate.annotations.Formula("""
+        (select v.status from checkin_verifications v where v.registration_id = id
+         and v.user_id = user_id and v.activity_id = activity_id order by v.sequence_id desc limit 1)
+        """)
+    private String verificationStatus;
+
+    public String attendanceStatus() {
+        return "approved".equals(status) && effectiveTime != null ? effectiveStatus : "pending";
+    }
+
+    public LocalDateTime attendanceTime() {
+        return "approved".equals(status) ? effectiveTime : null;
+    }
 
     /**
      * 持久化之前自动设置报名时间

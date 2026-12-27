@@ -43,7 +43,7 @@ public class FavoriteController {
     @Operation(summary = "添加收藏", description = "将活动添加到我的收藏")
     public ApiResponse<Void> addFavorite(@RequestBody FavoriteRequest request) {
         String userId = SecurityUtils.getCurrentUserId();
-        log.info("添加收藏，userId={}, activityId={}", userId, request.getActivityId());
+        log.debug("添加收藏");
 
         favoriteService.addFavorite(userId, request.getActivityId());
         return ApiResponse.success("收藏成功", null);
@@ -62,7 +62,7 @@ public class FavoriteController {
             @PathVariable String activityId) {
 
         String userId = SecurityUtils.getCurrentUserId();
-        log.info("取消收藏，userId={}, activityId={}", userId, activityId);
+        log.debug("取消收藏");
 
         favoriteService.removeFavorite(userId, activityId);
         return ApiResponse.success("取消收藏成功", null);
@@ -104,7 +104,7 @@ public class FavoriteController {
             @RequestParam(value = "size", defaultValue = "20") int size) {
 
         String userId = SecurityUtils.getCurrentUserId();
-        log.info("获取用户收藏列表，userId={}, page={}, size={}", userId, page, size);
+        log.debug("获取用户收藏列表");
 
         Page<FavoriteVO> favorites = favoriteService.getMyFavorites(userId, page, size);
         return ApiResponse.success(favorites);

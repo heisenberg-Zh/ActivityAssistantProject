@@ -59,6 +59,7 @@ public class UserStatisticsVO {
      * 总签到数
      */
     private Long totalCheckins;
+    private Long eligibleActivities;
 
     /**
      * 签到率（%）

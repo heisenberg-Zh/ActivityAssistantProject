@@ -45,6 +45,51 @@ public class ActivityManagementService {
     private final UserRepository userRepository;
     private final RegistrationRepository registrationRepository;
     private final ObjectMapper objectMapper;
+    private final RegistrationCapacity capacity;
+    private final ActivityPermissions permissions;
+    private final com.activityassistant.repository.ActivityRecapRepository recaps;
+
+    public record Overview(@com.fasterxml.jackson.annotation.JsonUnwrapped ActivityPermissions.Access access,
+                           boolean stopOnly) {}
+
+    public Overview overview(String id, String actor, String target) {
+        var access = getAccess(id, actor, target);
+        return new Overview(access, target == null && !access.recap()
+                && recaps.existsByActivityIdAndStatus(id, "PUBLISHED"));
+    }
+
+    @Transactional
+    public ActivityPermissions.Access saveGrants(String id, String actor, String target,
+                                                  Map<ActivityPermissions.Right, Boolean> changes) {
+        if (changes == null || changes.isEmpty() || changes.values().stream().anyMatch(Objects::isNull)) {
+            throw new BusinessException(INVALID_OPERATION, "请确认要调整的权限");
+        }
+        Activity activity = lockActivity(id);
+        // 只写用户实际改动的开关，避免重新授予在编辑期间已经消费的导出授权。
+        changes.forEach((right, enabled) -> permissions.change(activity, actor, target, right, enabled));
+        return permissions.access(activity, target);
+    }
+
+    public ActivityPermissions.Access getAccess(String id, String actor, String target) {
+        Activity activity = getActivityAndCheckPermission(id, actor);
+        if (target != null && !actor.equals(target) && !actor.equals(activity.getOrganizerId())) {
+            throw new BusinessException(PERMISSION_DENIED, "仅发起人可查看他人授权");
+        }
+        return permissions.access(activity, target == null ? actor : target);
+    }
+
+    @Transactional
+    public ActivityPermissions.Access changeGrant(String id, String actor, String target,
+                                                   ActivityPermissions.Right right, boolean enabled) {
+        Activity activity = lockActivity(id);
+        permissions.change(activity, actor, target, right, enabled);
+        return permissions.access(activity, target);
+    }
+
+    private Activity lockActivity(String id) {
+        return activityRepository.findByIdAndIsDeletedFalseForUpdate(id)
+                .orElseThrow(() -> new NotFoundException("活动不存在"));
+    }
 
     // ============================================
     // 管理员管理
@@ -71,7 +116,8 @@ public class ActivityManagementService {
      */
     @Transactional
     public void addAdministrator(String activityId, String userId, String currentUserId) {
-        Activity activity = getActivityAndCheckPermission(activityId, currentUserId);
+        Activity activity = lockActivity(activityId);
+        permissions.requireAdminControl(activity, currentUserId);
 
         // 验证用户是否存在
         if (!userRepository.existsById(userId)) {
@@ -88,6 +134,7 @@ public class ActivityManagementService {
             throw new BusinessException(INVALID_OPERATION, "该用户已是管理员");
         }
 
+        permissions.clear(activity, userId);
         adminIds.add(userId);
         activity.setAdministrators(toJsonString(adminIds));
         activityRepository.save(activity);
@@ -100,13 +147,15 @@ public class ActivityManagementService {
      */
     @Transactional
     public void removeAdministrator(String activityId, String userId, String currentUserId) {
-        Activity activity = getActivityAndCheckPermission(activityId, currentUserId);
+        Activity activity = lockActivity(activityId);
+        permissions.requireAdminControl(activity, currentUserId);
 
         List<String> adminIds = parseJsonList(activity.getAdministrators());
         if (!adminIds.remove(userId)) {
             throw new NotFoundException("该用户不是管理员");
         }
 
+        permissions.clear(activity, userId);
         activity.setAdministrators(toJsonString(adminIds));
         activityRepository.save(activity);
 
@@ -178,6 +227,7 @@ public class ActivityManagementService {
      */
     public List<UserSimpleVO> getWhitelist(String activityId, String currentUserId) {
         Activity activity = getActivityAndCheckPermission(activityId, currentUserId);
+        permissions.requireLists(activity, currentUserId);
 
         List<String> whitelist = parseJsonList(activity.getWhitelist());
         if (whitelist.isEmpty()) {
@@ -215,9 +265,11 @@ public class ActivityManagementService {
     /**
      * 批量添加白名单
      */
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public WhitelistUpdateResultVO addToWhitelist(String activityId, List<String> phones, List<String> userIds, String currentUserId) {
-        Activity activity = getActivityAndCheckPermission(activityId, currentUserId);
+        Activity activity = activityRepository.findByIdAndIsDeletedFalseForUpdate(activityId)
+                .orElseThrow(() -> new NotFoundException("活动不存在"));
+        permissions.requireLists(activity, currentUserId);
 
         List<String> whitelist = parseJsonList(activity.getWhitelist());
         Set<String> whitelistSet = new HashSet<>(whitelist);
@@ -259,6 +311,7 @@ public class ActivityManagementService {
 
         activity.setWhitelist(toJsonString(new ArrayList<>(whitelistSet)));
         activityRepository.save(activity);
+        log.info("名单变更 activityId={} actor={} action=whitelist.add", activityId, currentUserId);
 
         // 若活动需要审核：本次新增/选择的白名单用户，自动通过其 pending 报名（受名额限制）
         int autoApprovedCount = 0;
@@ -286,7 +339,8 @@ public class ActivityManagementService {
      */
     @Transactional
     public void removeFromWhitelist(String activityId, String phone, String currentUserId) {
-        Activity activity = getActivityAndCheckPermission(activityId, currentUserId);
+        Activity activity = lockActivity(activityId);
+        permissions.requireLists(activity, currentUserId);
 
         List<String> whitelist = parseJsonList(activity.getWhitelist());
         boolean removed = whitelist.remove(phone);
@@ -306,6 +360,7 @@ public class ActivityManagementService {
 
         activity.setWhitelist(toJsonString(whitelist));
         activityRepository.save(activity);
+        log.info("名单变更 activityId={} actor={} action=whitelist.remove", activityId, currentUserId);
 
         log.info("从白名单移除成功，activityId={}", activityId);
     }
@@ -319,6 +374,7 @@ public class ActivityManagementService {
      */
     public List<BlacklistEntryVO> getBlacklist(String activityId, String currentUserId) {
         Activity activity = getActivityAndCheckPermission(activityId, currentUserId);
+        permissions.requireLists(activity, currentUserId);
 
         List<Map<String, Object>> entries = parseBlacklistEntries(activity.getBlacklist());
         if (entries.isEmpty()) {
@@ -381,7 +437,8 @@ public class ActivityManagementService {
      */
     @Transactional
     public BlacklistUpdateResultVO addToBlacklist(String activityId, List<String> userIds, List<String> phones, String reason, Integer expiryDays, String currentUserId) {
-        Activity activity = getActivityAndCheckPermission(activityId, currentUserId);
+        Activity activity = lockActivity(activityId);
+        permissions.requireLists(activity, currentUserId);
 
         List<Map<String, Object>> blacklist = parseBlacklistEntries(activity.getBlacklist());
 
@@ -451,6 +508,7 @@ public class ActivityManagementService {
 
         activity.setBlacklist(toJsonString(new ArrayList<>(byUserId.values())));
         activityRepository.save(activity);
+        log.info("名单变更 activityId={} actor={} action=blacklist.add", activityId, currentUserId);
 
         log.info("批量添加黑名单成功，activityId={}, added={}", activityId, addedCount);
 
@@ -467,7 +525,8 @@ public class ActivityManagementService {
      */
     @Transactional
     public void removeFromBlacklist(String activityId, String phone, String currentUserId) {
-        Activity activity = getActivityAndCheckPermission(activityId, currentUserId);
+        Activity activity = lockActivity(activityId);
+        permissions.requireLists(activity, currentUserId);
 
         List<Map<String, Object>> blacklist = parseBlacklistEntries(activity.getBlacklist());
 
@@ -487,6 +546,7 @@ public class ActivityManagementService {
 
         activity.setBlacklist(toJsonString(blacklist));
         activityRepository.save(activity);
+        log.info("名单变更 activityId={} actor={} action=blacklist.remove", activityId, currentUserId);
 
         log.info("从黑名单移除成功，activityId={}", activityId);
     }
@@ -496,7 +556,8 @@ public class ActivityManagementService {
      */
     @Transactional
     public void toggleBlacklistActive(String activityId, String key, String currentUserId) {
-        Activity activity = getActivityAndCheckPermission(activityId, currentUserId);
+        Activity activity = lockActivity(activityId);
+        permissions.requireLists(activity, currentUserId);
 
         List<Map<String, Object>> blacklist = parseBlacklistEntries(activity.getBlacklist());
         if (blacklist.isEmpty()) {
@@ -533,6 +594,7 @@ public class ActivityManagementService {
 
         activity.setBlacklist(toJsonString(blacklist));
         activityRepository.save(activity);
+        log.info("名单变更 activityId={} actor={} action=blacklist.toggle", activityId, currentUserId);
     }
 
     // ============================================
@@ -543,10 +605,14 @@ public class ActivityManagementService {
      * 获取活动并检查权限（仅组织者或管理员）
      */
     private Activity getActivityAndCheckPermission(String activityId, String currentUserId) {
-        Activity activity = activityRepository.findById(activityId)
+        Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
-        // 检查权限：必须是组织者或管理员
+        checkPermission(activity, currentUserId);
+        return activity;
+    }
+
+    private void checkPermission(Activity activity, String currentUserId) {
         boolean isOrganizer = activity.getOrganizerId().equals(currentUserId);
         boolean isAdmin = parseJsonList(activity.getAdministrators()).contains(currentUserId);
 
@@ -554,7 +620,6 @@ public class ActivityManagementService {
             throw new BusinessException(PERMISSION_DENIED, "无权限操作");
         }
 
-        return activity;
     }
 
     /**
@@ -567,7 +632,7 @@ public class ActivityManagementService {
         try {
             return objectMapper.readValue(json, new TypeReference<List<String>>() {});
         } catch (JsonProcessingException e) {
-            log.warn("JSON解析失败，返回空列表，json={}", json);
+            log.warn("JSON解析失败，返回空列表");
             return new ArrayList<>();
         }
     }
@@ -582,7 +647,7 @@ public class ActivityManagementService {
         try {
             return objectMapper.readValue(json, new TypeReference<List<Map<String, Object>>>() {});
         } catch (JsonProcessingException e) {
-            log.warn("JSON解析失败，返回空列表，json={}", json);
+            log.warn("JSON解析失败，返回空列表");
             return new ArrayList<>();
         }
     }
@@ -629,17 +694,6 @@ public class ActivityManagementService {
             return new AutoApproveResult(0, 0);
         }
 
-        Integer total = activity.getTotal();
-        if (total == null || total <= 0) {
-            return new AutoApproveResult(0, 0);
-        }
-
-        long currentApproved = registrationRepository.countByActivityIdAndStatus(activity.getId(), "approved");
-        int available = total - (int) currentApproved;
-        if (available <= 0) {
-            return new AutoApproveResult(0, 0);
-        }
-
         List<String> distinctUserIds = userIds.stream()
                 .filter(Objects::nonNull)
                 .map(String::trim)
@@ -662,82 +716,33 @@ public class ActivityManagementService {
 
         pendingRegs.sort(Comparator.comparing(Registration::getRegisteredAt, Comparator.nullsLast(Comparator.naturalOrder())));
 
+        if (Boolean.TRUE.equals(activity.getIsHidden()) || "cancelled".equals(activity.getStatus())
+                || "finished".equals(activity.getStatus())
+                || (activity.getEndTime() != null && !LocalDateTime.now().isBefore(activity.getEndTime()))) {
+            return new AutoApproveResult(0, 0);
+        }
+        RegistrationCapacity.Counts counts = capacity.load(activity);
         LocalDateTime now = LocalDateTime.now();
         List<Registration> toApprove = new ArrayList<>();
-        Map<String, Integer> groupDelta = new HashMap<>();
         for (Registration r : pendingRegs) {
-            if (available <= 0) {
-                break;
+            try {
+                counts.requireSpace(r.getGroupId());
+            } catch (BusinessException unavailable) {
+                // 该组名额不足或已被删除，保留待审状态，继续处理其他组。
+                continue;
             }
             r.setStatus("approved");
             r.setApprovedAt(now);
+            counts.change(r.getGroupId(), 1);
             toApprove.add(r);
-            available--;
-
-            if (r.getGroupId() != null && !r.getGroupId().isBlank()) {
-                groupDelta.merge(r.getGroupId(), 1, Integer::sum);
-            }
         }
-
         if (!toApprove.isEmpty()) {
             registrationRepository.saveAll(toApprove);
-
-            int oldJoined = activity.getJoined() != null ? activity.getJoined() : 0;
-            activity.setJoined(oldJoined + toApprove.size());
-            applyGroupJoinedDelta(activity, groupDelta);
+            counts.apply();
             activityRepository.save(activity);
         }
-
-        int skippedFull = Math.max(0, pendingRegs.size() - toApprove.size());
+        int skippedFull = pendingRegs.size() - toApprove.size();
         return new AutoApproveResult(toApprove.size(), skippedFull);
-    }
-
-    private void applyGroupJoinedDelta(Activity activity, Map<String, Integer> groupDelta) {
-        if (activity == null || groupDelta == null || groupDelta.isEmpty()) {
-            return;
-        }
-        if (activity.getGroups() == null || activity.getGroups().isBlank()) {
-            return;
-        }
-
-        try {
-            List<Map<String, Object>> groups = objectMapper.readValue(
-                    activity.getGroups(),
-                    new TypeReference<List<Map<String, Object>>>() {}
-            );
-
-            boolean updated = false;
-            for (Map<String, Object> group : groups) {
-                if (group == null) continue;
-                Object id = group.get("id");
-                if (id == null) continue;
-                String gid = String.valueOf(id);
-                Integer delta = groupDelta.get(gid);
-                if (delta == null || delta == 0) continue;
-
-                Integer current = null;
-                Object joinedObj = group.get("joined");
-                if (joinedObj instanceof Integer) {
-                    current = (Integer) joinedObj;
-                } else if (joinedObj instanceof Number) {
-                    current = ((Number) joinedObj).intValue();
-                } else if (joinedObj != null) {
-                    try {
-                        current = Integer.parseInt(String.valueOf(joinedObj));
-                    } catch (Exception ignored) {}
-                }
-                if (current == null) current = 0;
-
-                group.put("joined", Math.max(0, current + delta));
-                updated = true;
-            }
-
-            if (updated) {
-                activity.setGroups(objectMapper.writeValueAsString(groups));
-            }
-        } catch (Exception e) {
-            log.error("更新分组joined失败，活动ID={}", activity.getId(), e);
-        }
     }
 
     /**
@@ -791,7 +796,7 @@ public class ActivityManagementService {
             }
             return result;
         } catch (Exception e) {
-            log.warn("黑名单JSON解析失败，返回空列表，json={}", json);
+            log.warn("黑名单JSON解析失败，返回空列表");
             return new ArrayList<>();
         }
     }

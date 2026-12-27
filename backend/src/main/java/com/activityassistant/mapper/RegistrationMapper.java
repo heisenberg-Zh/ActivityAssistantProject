@@ -52,7 +52,30 @@ public class RegistrationMapper {
 
         User user = userRepository.findById(registration.getUserId()).orElse(null);
         Activity activity = activityRepository.findById(registration.getActivityId()).orElse(null);
+        return toVO(registration, includeSensitive, user, activity);
+    }
 
+    public RegistrationVO toPersonalVO(Registration registration, User user, Activity activity,
+                                        java.time.LocalDateTime now) {
+        RegistrationVO vo = toVO(registration, true, user, activity);
+        if (activity == null || Boolean.TRUE.equals(activity.getIsDeleted())
+                || Boolean.TRUE.equals(activity.getIsHidden())
+                || "draft".equals(activity.getStatus()) || "pending".equals(activity.getStatus())
+                || !(Boolean.TRUE.equals(activity.getIsPublic()) || "approved".equals(registration.getStatus())
+                     || "pending".equals(registration.getStatus()))) {
+            return vo;
+        }
+        vo.setActivitySummary(new RegistrationVO.ActivitySummary(activity.getId(), activity.getTitle(),
+                activity.getType(), activity.getImage(), activity.getStatus(), activity.getStartTime(),
+                activity.getEndTime(), activity.getRegisterDeadline(), activity.getPlace(), activity.getTotal(),
+                activity.getJoined(), activity.getNeedCheckin(), now));
+        if ("approved".equals(registration.getStatus()) && Boolean.TRUE.equals(activity.getNeedCheckin())) {
+            vo.setVerificationStatus(registration.getVerificationStatus());
+        }
+        return vo;
+    }
+
+    private RegistrationVO toVO(Registration registration, boolean includeSensitive, User user, Activity activity) {
         RegistrationVO.RegistrationVOBuilder builder = RegistrationVO.builder()
                 .id(registration.getId())
                 .activityId(registration.getActivityId())
@@ -64,8 +87,8 @@ public class RegistrationMapper {
                 .status(registration.getStatus())
                 .registeredAt(registration.getRegisteredAt())
                 .approvedAt(registration.getApprovedAt())
-                .checkinStatus(registration.getCheckinStatus())
-                .checkinTime(registration.getCheckinTime());
+                .checkinStatus(registration.attendanceStatus())
+                .checkinTime(registration.attendanceTime());
 
         if (user != null) {
             builder.userNickname(user.getNickname())
@@ -73,7 +96,9 @@ public class RegistrationMapper {
         }
 
         if (activity != null) {
-            builder.activityTitle(activity.getTitle());
+            builder.activityTitle(activity.getTitle()).activityStartTime(activity.getStartTime())
+                    .activityStatus(activity.getStatus()).activityDeleted(activity.getIsDeleted())
+                    .activityType(activity.getType());
         }
 
         // TODO: 设置分组名称（需要解析activity的groups JSON）

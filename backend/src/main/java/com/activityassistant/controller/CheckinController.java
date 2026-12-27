@@ -1,5 +1,7 @@
 package com.activityassistant.controller;
 
+import com.activityassistant.dto.request.VerificationRequest;
+import com.activityassistant.dto.response.VerificationVO;
 import com.activityassistant.dto.request.CreateCheckinRequest;
 import com.activityassistant.dto.response.ApiResponse;
 import com.activityassistant.dto.response.CheckinManagementOverviewVO;
@@ -45,6 +47,24 @@ public class CheckinController {
         return ApiResponse.success("签到成功", checkin);
     }
 
+    @PostMapping("/activity/{activityId}/verifications")
+    public ApiResponse<VerificationVO> apply(@PathVariable String activityId,
+                                            @Valid @RequestBody VerificationRequest request) {
+        return ApiResponse.success(checkinService.apply(activityId, request, SecurityUtils.getCurrentUserId()));
+    }
+
+    @PutMapping("/activity/{activityId}/verifications/{id}")
+    public ApiResponse<VerificationVO> review(@PathVariable String activityId, @PathVariable Long id,
+                                             @Valid @RequestBody VerificationRequest.Decision decision) {
+        return ApiResponse.success(checkinService.review(activityId, id, decision, SecurityUtils.getCurrentUserId()));
+    }
+
+    @GetMapping("/activity/{activityId}/verifications")
+    public ApiResponse<Page<VerificationVO>> history(@PathVariable String activityId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(checkinService.history(activityId, page, size, SecurityUtils.getCurrentUserId()));
+    }
+
     /**
      * 查询活动的签到记录（组织者/管理员）
      *
@@ -72,7 +92,7 @@ public class CheckinController {
             @RequestParam(defaultValue = "all") String status,
             @RequestParam(defaultValue = "0") Integer page,
             @RequestParam(defaultValue = "20") Integer size) {
-        if (!java.util.Set.of("all", "unchecked", "late", "out_of_range").contains(status)) {
+        if (!java.util.Set.of("all", "pending", "unchecked", "late", "out_of_range").contains(status)) {
             throw new com.activityassistant.exception.BusinessException(
                     com.activityassistant.constant.ErrorCode.INVALID_OPERATION, "签到筛选条件无效");
         }

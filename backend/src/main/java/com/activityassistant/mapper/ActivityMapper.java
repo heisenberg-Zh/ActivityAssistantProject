@@ -46,6 +46,9 @@ public class ActivityMapper {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private com.activityassistant.service.ActivityPermissions permissions;
+
     /**
      * Activity转ActivityVO
      *
@@ -86,6 +89,7 @@ public class ActivityMapper {
         log.debug("活动 {} 状态：数据库={}, 动态计算={}", activity.getId(), activity.getStatus(), dynamicStatus);
 
         ActivityVO.ActivityVOBuilder builder = ActivityVO.builder()
+                .serverTime(java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai")))
                 .id(activity.getId())
                 .title(activity.getTitle())
                 .desc(activity.getDesc())
@@ -94,8 +98,6 @@ public class ActivityMapper {
                 .description(activity.getDescription())
                 .requirements(activity.getRequirements())
                 .organizerId(activity.getOrganizerId())
-                .organizerPhone(activity.getOrganizerPhone())
-                .organizerWechat(activity.getOrganizerWechat())
                 .image(activity.getImage())
                 .hasGroups(activity.getHasGroups())
                 .type(activity.getType())
@@ -121,9 +123,8 @@ public class ActivityMapper {
                 .isDeleted(activity.getIsDeleted())
                 .groups(activity.getGroups())
                 .administrators(administratorList)
-                .whitelist(activity.getWhitelist())
-                .blacklist(activity.getBlacklist())
                 .customFields(activity.getCustomFields())
+                .descriptionFields(activity.getDescriptionFields())
                 .scheduledPublishTime(activity.getScheduledPublishTime())
                 .actualPublishTime(activity.getActualPublishTime())
                 .isRecurring(activity.getIsRecurring())
@@ -139,10 +140,26 @@ public class ActivityMapper {
 
         // 设置当前用户与活动的关系
         if (userId != null) {
-            builder.isOrganizer(userId.equals(activity.getOrganizerId()));
-            builder.isAdmin(isUserInAdminList(activity.getAdministrators(), userId));
+            boolean organizerUser = userId.equals(activity.getOrganizerId());
+            boolean admin = isUserInAdminList(activity.getAdministrators(), userId);
+            builder.isOrganizer(organizerUser).isAdmin(admin);
             // “已报名”口径：只认审核通过（pending 不算已报名）
-            builder.isRegistered(registrationRepository.existsByActivityIdAndUserIdAndStatus(activity.getId(), userId, "approved"));
+            var mine = registrationRepository.findByActivityIdAndUserId(activity.getId(), userId).orElse(null);
+            boolean approved = mine != null && "approved".equals(mine.getStatus());
+            builder.isRegistered(approved);
+            if (organizerUser || (admin && permissions.access(activity, userId).lists())) {
+                builder.whitelist(activity.getWhitelist()).blacklist(activity.getBlacklist());
+            }
+            if (organizerUser || admin || approved) {
+                builder.organizerPhone(activity.getOrganizerPhone()).organizerWechat(activity.getOrganizerWechat());
+            }
+            if (mine != null) {
+                builder.registrationStatus(mine.getStatus());
+                builder.myRegistration(new ActivityVO.MyRegistration(mine.getId(), activity.getId(),
+                        mine.getGroupId(), mine.getStatus(), mine.attendanceStatus(), mine.attendanceTime(),
+                        approved && Boolean.TRUE.equals(activity.getNeedCheckin())
+                                ? mine.getVerificationStatus() : null));
+            }
         }
 
         return builder.build();
@@ -221,6 +238,7 @@ public class ActivityMapper {
                 .whitelist(request.getWhitelist())
                 .blacklist(request.getBlacklist())
                 .customFields(request.getCustomFields())
+                .descriptionFields(validateDescriptions(request.getDescriptionFields()))
                 .scheduledPublishTime(request.getScheduledPublishTime())
                 .actualPublishTime(null)
                 .isRecurring(request.getIsRecurring() != null ? request.getIsRecurring() : false)
@@ -262,7 +280,7 @@ public class ActivityMapper {
 
             return objectMapper.writeValueAsString(groups);
         } catch (Exception e) {
-            log.warn("创建活动时清洗groups失败，保留原值。error={}", e.getMessage());
+                    log.warn("创建活动时清洗分组失败，保留原值，异常类型={}", e.getClass().getSimpleName());
             return groupsJson;
         }
     }
@@ -353,8 +371,13 @@ public class ActivityMapper {
         if (request.getIsPublic() != null) {
             activity.setIsPublic(request.getIsPublic());
         }
-        if (request.getGroups() != null) {
+        if (Boolean.FALSE.equals(request.getHasGroups())) {
+            activity.setGroups(null);
+        } else if (request.getGroups() != null) {
             activity.setGroups(request.getGroups());
+        }
+        if (request.getDescriptionFields() != null) {
+            activity.setDescriptionFields(validateDescriptions(request.getDescriptionFields()));
         }
         if (request.getWhitelist() != null) {
             activity.setWhitelist(request.getWhitelist());
@@ -365,6 +388,29 @@ public class ActivityMapper {
         if (request.getCustomFields() != null) {
             activity.setCustomFields(request.getCustomFields());
         }
+    }
+
+    private String validateDescriptions(String json) {
+        if (json == null) return null;
+        try {
+            var fields = objectMapper.readTree(json);
+            if (fields.isArray()) {
+                for (var field : fields) {
+                    if (!field.path("label").isTextual() || !field.path("value").isTextual()) {
+                        throw invalidDescriptions();
+                    }
+                }
+                return fields.toString();
+            }
+        } catch (JsonProcessingException ignored) {
+            // 与结构错误统一提示。
+        }
+        throw invalidDescriptions();
+    }
+
+    private com.activityassistant.exception.BusinessException invalidDescriptions() {
+        return new com.activityassistant.exception.BusinessException(
+                com.activityassistant.constant.ErrorCode.INVALID_OPERATION, "自定义报名说明格式不正确");
     }
 
     /**
@@ -398,7 +444,7 @@ public class ActivityMapper {
                             .build())
                     .collect(Collectors.toList());
         } catch (JsonProcessingException e) {
-            log.warn("解析管理员列表JSON失败: {}", administratorsJson, e);
+            log.warn("解析管理员列表JSON失败，异常类型={}", e.getClass().getSimpleName());
             return Collections.emptyList();
         }
     }
@@ -415,7 +461,7 @@ public class ActivityMapper {
             List<String> adminIds = objectMapper.readValue(administratorsJson, new TypeReference<List<String>>() {});
             return adminIds != null && adminIds.contains(userId);
         } catch (JsonProcessingException e) {
-            log.warn("解析administrators JSON失败: {}", administratorsJson, e);
+            log.warn("解析administrators JSON失败，异常类型={}", e.getClass().getSimpleName());
             return false;
         }
     }

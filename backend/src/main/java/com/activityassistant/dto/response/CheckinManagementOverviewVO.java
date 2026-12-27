@@ -28,5 +28,8 @@ public class CheckinManagementOverviewVO {
     private Long uncheckedCount;
     private Long lateCount;
     private Long outOfRangeCount;
+    private Long pendingCount;
+    private Long manualCount;
+    private Long manualLateCount;
     private Page<CheckinManagementParticipantVO> participants;
 }

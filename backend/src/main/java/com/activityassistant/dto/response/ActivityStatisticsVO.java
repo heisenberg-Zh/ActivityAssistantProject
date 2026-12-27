@@ -81,6 +81,10 @@ public class ActivityStatisticsVO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class CheckinStatsVO {
+        private Long expected;
+        private Long pending;
+        private Long manual;
+        private Long manualLate;
         /**
          * 已签到人数
          */

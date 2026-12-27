@@ -22,4 +22,7 @@ public class MyActivityCheckinStatusVO {
     private Boolean isLate;
     private Boolean isValid;
     private Integer distance;
+    private VerificationVO verification;
+    private LocalDateTime serverTime;
+    private boolean canCheckin;
 }

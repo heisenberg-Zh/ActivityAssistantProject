@@ -217,6 +217,9 @@ public class ActivityVO {
      */
     private String customFields;
 
+    /** 活动级报名说明 JSON 数组。省略表示保留，空数组表示清空。 */
+    private String descriptionFields;
+
     /**
      * 定时发布时间
      */
@@ -263,7 +266,16 @@ public class ActivityVO {
     private Boolean isRegistered;
 
     /**
-     * 当前用户报名状态（pending/approved）
+     * 当前用户的实际报名状态（含已取消、拒绝和移除）
      */
     private String registrationStatus;
+
+    private LocalDateTime serverTime;
+
+    /** 当前账号在此场的报名摘要，不包含表单或联系方式。 */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+    private MyRegistration myRegistration;
+
+    public record MyRegistration(String id, String activityId, String groupId, String status,
+                                 String checkinStatus, LocalDateTime checkinTime, String verificationStatus) {}
 }

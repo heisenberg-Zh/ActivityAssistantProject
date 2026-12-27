@@ -174,4 +174,7 @@ public class UpdateActivityRequest {
      * 自定义字段（JSON字符串）
      */
     private String customFields;
+
+    /** 活动级报名说明 JSON 数组。省略表示保留，空数组表示清空。 */
+    private String descriptionFields;
 }

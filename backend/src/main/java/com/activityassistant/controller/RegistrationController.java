@@ -2,6 +2,8 @@ package com.activityassistant.controller;
 
 import com.activityassistant.dto.request.ApproveRegistrationRequest;
 import com.activityassistant.dto.request.CreateRegistrationRequest;
+import com.activityassistant.dto.request.ManualArrivalRequest;
+import com.activityassistant.dto.response.ManualArrivalVO;
 import com.activityassistant.dto.request.SupplementRegistrationRequest;
 import com.activityassistant.dto.request.UpdateRegistrationRequest;
 import com.activityassistant.dto.response.ApiResponse;
@@ -78,25 +80,27 @@ public class RegistrationController {
             @PathVariable String activityId,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") Integer page,
-            @RequestParam(defaultValue = "10") Integer size
+            @RequestParam(defaultValue = "10") Integer size,
+            @RequestParam(required = false) String shareToken
     ) {
         if (appFeatureConfigService.isReviewModeEnabled()) {
             return ApiResponse.error(403, REVIEW_MODE_REGISTRATION_MESSAGE);
         }
         log.info("收到查询活动报名列表请求，活动ID: {}, 状态: {}", activityId, status);
         String userId = SecurityUtils.getCurrentUserIdOrNull();
-        Page<RegistrationVO> registrationPage = registrationService.getActivityRegistrations(activityId, status, page, size, userId);
+        Page<RegistrationVO> registrationPage = registrationService.getActivityRegistrations(activityId, status, page, size, userId, shareToken);
         return ApiResponse.success(registrationPage);
     }
 
     @GetMapping("/activity/{activityId}/participants")
     @Operation(summary = "查询活动参与成员名单", description = "仅向活动管理者或已通过报名的成员返回已配置为成员可见的字段")
-    public ApiResponse<List<ActivityParticipantVO>> getActivityParticipants(@PathVariable String activityId) {
+    public ApiResponse<List<ActivityParticipantVO>> getActivityParticipants(
+            @PathVariable String activityId, @RequestParam(required = false) String shareToken) {
         if (appFeatureConfigService.isReviewModeEnabled()) {
             return ApiResponse.error(403, REVIEW_MODE_REGISTRATION_MESSAGE);
         }
         String userId = SecurityUtils.getCurrentUserIdOrNull();
-        return ApiResponse.success(registrationService.getActivityParticipants(activityId, userId));
+        return ApiResponse.success(registrationService.getActivityParticipants(activityId, userId, shareToken));
     }
 
     @GetMapping("/activity/{activityId}/supplement-code")
@@ -125,6 +129,14 @@ public class RegistrationController {
         String userId = SecurityUtils.getCurrentUserId();
         RegistrationVO registration = registrationService.createManualSupplementRegistration(activityId, request, userId);
         return ApiResponse.success(registration);
+    }
+
+    @PostMapping("/activity/{activityId}/supplement/manual-arrival")
+    @Operation(summary = "手动补录并确认线下成员到场")
+    public ApiResponse<ManualArrivalVO> createManualSupplementWithArrival(
+            @PathVariable String activityId, @Valid @RequestBody ManualArrivalRequest request) {
+        return ApiResponse.success(registrationService.createManualSupplementWithArrival(
+                activityId, request, SecurityUtils.getCurrentUserId()));
     }
 
     @PostMapping("/activity/{activityId}/supplement/code")

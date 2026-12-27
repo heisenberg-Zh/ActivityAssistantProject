@@ -31,7 +31,8 @@ public interface StatisticsQueryRepository extends JpaRepository<Activity, Strin
 
     @Query("SELECT COUNT(DISTINCT a.id) FROM Registration r JOIN Activity a ON a.id = r.activityId " +
             "WHERE r.userId = :userId AND r.status = 'approved' AND a.isDeleted = false " +
-            "AND a.status <> 'cancelled' AND a.endTime <= :asOf AND (:start IS NULL OR a.startTime >= :start) " +
+            "AND a.needCheckin = true AND a.status IN ('published','ongoing','finished') AND a.endTime <= :asOf " +
+            "AND (:start IS NULL OR a.startTime >= :start) " +
             "AND (:end IS NULL OR a.startTime < :end)")
     long countCompletedApprovedActivities(@Param("userId") String userId,
                                          @Param("start") LocalDateTime start,
@@ -39,9 +40,9 @@ public interface StatisticsQueryRepository extends JpaRepository<Activity, Strin
                                          @Param("asOf") LocalDateTime asOf);
 
     @Query("SELECT COUNT(DISTINCT a.id) FROM Registration r JOIN Activity a ON a.id = r.activityId " +
-            "JOIN Checkin c ON c.activityId = a.id AND c.userId = r.userId " +
-            "WHERE r.userId = :userId AND r.status = 'approved' AND c.isValid = true AND a.isDeleted = false " +
-            "AND a.status <> 'cancelled' AND a.endTime <= :asOf AND (:start IS NULL OR a.startTime >= :start) " +
+            "WHERE r.userId = :userId AND r.status = 'approved' AND r.effectiveTime IS NOT NULL AND a.isDeleted = false " +
+            "AND a.needCheckin = true AND a.status IN ('published','ongoing','finished') AND a.endTime <= :asOf " +
+            "AND (:start IS NULL OR a.startTime >= :start) " +
             "AND (:end IS NULL OR a.startTime < :end)")
     long countCheckedInCompletedActivities(@Param("userId") String userId,
                                           @Param("start") LocalDateTime start,
@@ -49,26 +50,26 @@ public interface StatisticsQueryRepository extends JpaRepository<Activity, Strin
                                           @Param("asOf") LocalDateTime asOf);
 
     @Query("SELECT COUNT(r) FROM Registration r JOIN Activity a ON a.id = r.activityId " +
-            "WHERE a.organizerId = :userId AND a.isDeleted = false " +
-            "AND (:start IS NULL OR r.registeredAt >= :start) AND (:end IS NULL OR r.registeredAt < :end)")
+            "WHERE a.organizerId = :userId AND a.isDeleted = false AND r.status = 'approved' " +
+            "AND (:start IS NULL OR a.createdAt >= :start) AND (:end IS NULL OR a.createdAt < :end)")
     long countSubmittedRegistrationsForCreatedActivities(@Param("userId") String userId,
                                                          @Param("start") LocalDateTime start,
                                                          @Param("end") LocalDateTime end);
 
-    @Query("SELECT COUNT(c) FROM Checkin c WHERE c.userId = :userId " +
-            "AND (:start IS NULL OR c.checkinTime >= :start) AND (:end IS NULL OR c.checkinTime < :end)")
-    long countCheckins(@Param("userId") String userId,
-                       @Param("start") LocalDateTime start,
-                       @Param("end") LocalDateTime end);
+    @Query("SELECT COUNT(DISTINCT a.id) FROM Registration r JOIN Activity a ON a.id = r.activityId " +
+            "WHERE r.userId = :userId AND r.status = 'approved' AND r.effectiveStatus = 'late' AND a.isDeleted = false " +
+            "AND a.needCheckin = true AND a.status IN ('published','ongoing','finished') AND a.endTime <= :asOf " +
+            "AND (:start IS NULL OR a.startTime >= :start) " +
+            "AND (:end IS NULL OR a.startTime < :end)")
+    long countLateCheckins(@Param("userId") String userId, @Param("start") LocalDateTime start,
+                           @Param("end") LocalDateTime end, @Param("asOf") LocalDateTime asOf);
 
-    @Query("SELECT COUNT(c) FROM Checkin c WHERE c.userId = :userId AND c.isLate = true " +
-            "AND (:start IS NULL OR c.checkinTime >= :start) AND (:end IS NULL OR c.checkinTime < :end)")
-    long countLateCheckins(@Param("userId") String userId,
-                           @Param("start") LocalDateTime start,
-                           @Param("end") LocalDateTime end);
 
-    @Query("SELECT COUNT(c) FROM Checkin c WHERE c.userId = :userId AND c.isValid = false " +
-            "AND (:start IS NULL OR c.checkinTime >= :start) AND (:end IS NULL OR c.checkinTime < :end)")
+    @Query("SELECT COUNT(r) FROM Registration r JOIN Activity a ON a.id = r.activityId " +
+            "WHERE a.organizerId = :userId AND a.isDeleted = false AND a.needCheckin = true AND a.status <> 'cancelled' " +
+            "AND r.status = 'approved' AND r.effectiveTime IS NULL " +
+            "AND EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.userId = r.userId AND c.isValid = false) " +
+            "AND (:start IS NULL OR a.createdAt >= :start) AND (:end IS NULL OR a.createdAt < :end)")
     long countInvalidCheckins(@Param("userId") String userId,
                               @Param("start") LocalDateTime start,
                               @Param("end") LocalDateTime end);

@@ -80,7 +80,7 @@ public class UserService {
 
         // 5. 生成Token
         String token = jwtUtil.generateToken(user.getId(), user.getRole());
-        log.info("用户登录成功，userId={}, role={}", user.getId(), user.getRole());
+        log.info("用户登录成功");
 
         // 6. 返回登录响应
         return LoginResponse.builder()
@@ -164,7 +164,7 @@ public class UserService {
                 user.setAvatarSource(source != null ? source : inferAvatarSource(avatar));
             } else {
                 // 遇到非法头像URL（如 wxfile://tmp... / http://tmp...），按约定忽略该字段，不影响昵称/手机号保存
-                log.warn("忽略非法头像URL，userId={}", userId);
+                log.warn("忽略非法头像URL");
             }
         }
         if (request.getPhone() != null) {
@@ -182,7 +182,7 @@ public class UserService {
         }
 
         User savedUser = userRepository.save(user);
-        log.info("用户信息更新成功，userId={}", userId);
+        log.info("用户信息更新成功");
 
         return userMapper.toVOWithFullInfo(savedUser);
     }
@@ -331,7 +331,7 @@ public class UserService {
         try {
             return objectMapper.readValue(json, new TypeReference<List<String>>() {});
         } catch (JsonProcessingException e) {
-            log.warn("JSON解析失败，返回空列表，json={}", json);
+            log.warn("JSON解析失败，返回空列表");
             return new ArrayList<>();
         }
     }

@@ -41,6 +41,7 @@ import static org.mockito.Mockito.when;
 class CheckinManagementServiceTest {
 
     @Mock private CheckinRepository checkinRepository;
+    @Mock private com.activityassistant.repository.CheckinVerificationRepository verifications;
     @Mock private ActivityRepository activityRepository;
     @Mock private RegistrationRepository registrationRepository;
     @Mock private CheckinMapper checkinMapper;
@@ -110,17 +111,17 @@ class CheckinManagementServiceTest {
                 .id("member-1").nickname("账号昵称").avatar("avatar.jpg").build()));
         when(avatarUrlResolver.toDisplayUrl("avatar.jpg")).thenReturn("avatar.jpg");
         when(registrationRepository.countByActivityIdAndStatus("activity-1", "approved")).thenReturn(1L);
-        when(registrationRepository.countApprovedWithCheckin("activity-1")).thenReturn(1L);
-        when(registrationRepository.countApprovedWithoutCheckin("activity-1")).thenReturn(0L);
-        when(registrationRepository.countApprovedLateCheckins("activity-1")).thenReturn(1L);
+        when(registrationRepository.countApprovedWithCheckin("activity-1")).thenReturn(0L);
+        when(registrationRepository.countApprovedWithoutCheckin("activity-1")).thenReturn(1L);
+        when(registrationRepository.countApprovedLateCheckins("activity-1")).thenReturn(0L);
         when(registrationRepository.countApprovedOutOfRangeCheckins("activity-1")).thenReturn(1L);
 
         var overview = checkinService.getActivityCheckinOverview("activity-1", "all", 0, 20, "manager-1");
 
         assertEquals(1L, overview.getApprovedCount());
-        assertEquals(1L, overview.getCheckedCount());
-        assertEquals(0L, overview.getUncheckedCount());
-        assertEquals(1L, overview.getLateCount());
+        assertEquals(0L, overview.getCheckedCount());
+        assertEquals(1L, overview.getUncheckedCount());
+        assertEquals(0L, overview.getLateCount());
         assertEquals(1L, overview.getOutOfRangeCount());
         assertEquals("报名姓名", overview.getParticipants().getContent().get(0).getRegistrationName());
         assertEquals(1, overview.getParticipants().getContent().get(0).getVisibleFields().size());
@@ -181,7 +182,7 @@ class CheckinManagementServiceTest {
 
     private Activity activity(String administrators) {
         return Activity.builder().id("activity-1").title("测试活动").organizerId("organizer-1")
-                .administrators(administrators).isHidden(false).needCheckin(true).checkinRadius(500)
+                .administrators(administrators).status("published").isHidden(false).needCheckin(true).checkinRadius(500)
                 .startTime(LocalDateTime.of(2026, 12, 9, 9, 0))
                 .endTime(LocalDateTime.of(2026, 12, 9, 12, 0)).build();
     }

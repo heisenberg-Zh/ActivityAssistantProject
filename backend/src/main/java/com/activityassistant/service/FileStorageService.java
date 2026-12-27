@@ -93,16 +93,15 @@ public class FileStorageService {
             Path targetPath = uploadDir.resolve(uniqueFilename);
             Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
 
-            log.info("文件保存成功: {}", targetPath.toAbsolutePath());
+            log.info("文件保存成功");
 
             // 5. 返回完整的访问URL
             String fileUrl = baseUrl + urlPrefix + "/" + subDirectory + "/" + uniqueFilename;
-            log.info("文件访问URL（完整）: {}", fileUrl);
 
             return fileUrl;
 
         } catch (IOException e) {
-            log.error("文件保存失败", e);
+            log.error("文件保存失败，异常类型={}", e.getClass().getSimpleName());
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "文件保存失败: " + e.getMessage());
         }
     }

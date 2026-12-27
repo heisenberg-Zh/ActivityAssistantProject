@@ -29,6 +29,19 @@ public class RegistrationVO {
      * 活动标题
      */
     private String activityTitle;
+    private java.time.LocalDateTime activityStartTime;
+    private String activityStatus;
+    private Boolean activityDeleted;
+    private String activityType;
+
+    // 仅本人报名分页接口填充，避免列表逐条请求详情。
+    private ActivitySummary activitySummary;
+    private String verificationStatus;
+
+    public record ActivitySummary(String id, String title, String type, String image,
+                                  String status, LocalDateTime startTime, LocalDateTime endTime,
+                                  LocalDateTime registerDeadline, String place, Integer total,
+                                  Integer joined, Boolean needCheckin, LocalDateTime serverTime) {}
 
     /**
      * 分组ID

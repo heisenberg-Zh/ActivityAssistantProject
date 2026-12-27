@@ -25,4 +25,5 @@ public class CheckinManagementParticipantVO {
     private Boolean isLate;
     private Boolean isValid;
     private Integer distance;
+    private VerificationVO verification;
 }

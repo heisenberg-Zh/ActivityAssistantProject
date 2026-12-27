@@ -53,7 +53,7 @@ public class ActivityController {
 
     @PostMapping
     public ApiResponse<ActivityVO> createActivity(@Valid @RequestBody CreateActivityRequest request) {
-        log.info("收到创建活动请求: {}", request.getTitle());
+        log.debug("收到创建活动请求");
         String userId = SecurityUtils.getCurrentUserId();
         ActivityVO activity = activityService.createActivity(request, userId);
         return ApiResponse.success(activity);
@@ -61,7 +61,7 @@ public class ActivityController {
 
     @GetMapping
     public ApiResponse<Page<ActivityVO>> getActivityList(ActivityQueryRequest queryRequest) {
-        log.info("收到查询活动列表请求: {}", queryRequest);
+        log.debug("收到查询活动列表请求");
         String userId = SecurityUtils.getCurrentUserIdOrNull();
         Page<ActivityVO> activityPage = activityService.getActivityList(queryRequest, userId);
         return ApiResponse.success(activityPage);
@@ -171,12 +171,13 @@ public class ActivityController {
     @GetMapping("/export")
     public ResponseEntity<ByteArrayResource> exportActivities(
             @RequestParam(required = false) LocalDate startDate,
-            @RequestParam(required = false) LocalDate endDate) {
+            @RequestParam(required = false) LocalDate endDate,
+            @RequestParam(required = false) String scopeVersion) {
         String userId = SecurityUtils.getCurrentUserId();
-        ActivityExportService.ExportFile exportFile = activityExportService.exportCreatedAndManagedActivities(userId, startDate, endDate);
+        ActivityExportService.ExportFile exportFile = activityExportService.exportCreatedAndManagedActivities(userId, startDate, endDate, scopeVersion);
         String encodedFilename = URLEncoder.encode(exportFile.filename(), StandardCharsets.UTF_8).replace("+", "%20");
 
-        return ResponseEntity.ok()
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encodedFilename)
                 .contentLength(exportFile.content().length)

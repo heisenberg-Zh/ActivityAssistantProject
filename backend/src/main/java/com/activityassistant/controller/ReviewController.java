@@ -88,7 +88,7 @@ public class ReviewController {
         if (appFeatureConfigService.isReviewModeEnabled()) {
             return ApiResponse.error(403, REVIEW_MODE_MESSAGE);
         }
-        log.info("收到管理员删除评价请求，评价ID: {}, 原因: {}", id, request.getDeleteReason());
+        log.debug("收到管理员删除评价请求");
         String adminId = SecurityUtils.getCurrentUserId();
         reviewService.deleteReviewByAdmin(id, adminId, request.getDeleteReason());
         return ApiResponse.success("评价已删除");

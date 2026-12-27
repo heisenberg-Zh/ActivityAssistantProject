@@ -51,7 +51,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String userId = jwtUtil.getUserIdFromToken(token);
                 String role = jwtUtil.getRoleFromToken(token);
 
-                log.debug("Token验证成功，userId={}, role={}", userId, role);
+                log.debug("Token验证成功");
 
                 // 4. 构建Spring Security认证对象
                 UsernamePasswordAuthenticationToken authentication =
@@ -66,7 +66,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
 
             } catch (Exception e) {
-                log.error("Token解析失败", e);
+                log.error("Token解析失败，异常类型={}", e.getClass().getSimpleName());
             }
         } else if (token != null) {
             log.warn("Token验证失败或已过期");

@@ -50,7 +50,7 @@ public class StatisticsController {
     @GetMapping("/users/{id}")
     @Operation(summary = "获取用户统计", description = "获取用户的参与统计数据")
     public ApiResponse<UserStatisticsVO> getUserStatistics(@PathVariable String id) {
-        log.info("收到获取用户统计请求，用户ID: {}", id);
+        log.debug("收到获取用户统计请求");
         String currentUserId = SecurityUtils.getCurrentUserId();
         UserStatisticsVO statistics = statisticsService.getUserStatistics(id, currentUserId);
         return ApiResponse.success(statistics);

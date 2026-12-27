@@ -161,16 +161,28 @@ public class ActivityStatusUtils {
      * @return 是否可以签到
      */
     public static boolean canCheckin(Activity activity) {
-        if (activity == null || activity.getStartTime() == null || activity.getEndTime() == null) {
-            return false;
-        }
+        return canCheckin(activity, LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai")));
+    }
 
-        LocalDateTime now = LocalDateTime.now();
-        // 签到时间窗口：活动开始前30分钟到结束时间
-        LocalDateTime checkinStartTime = activity.getStartTime().minusMinutes(30);
+    public static boolean checkinEnabled(Activity activity) {
+        return activity != null && Boolean.TRUE.equals(activity.getNeedCheckin())
+                && !Boolean.TRUE.equals(activity.getIsDeleted()) && !Boolean.TRUE.equals(activity.getIsHidden())
+                && activity.getStartTime() != null && activity.getEndTime() != null
+                && ("published".equals(activity.getStatus()) || "ongoing".equals(activity.getStatus())
+                || "finished".equals(activity.getStatus()));
+    }
 
-        return (now.isAfter(checkinStartTime) || now.isEqual(checkinStartTime))
-            && now.isBefore(activity.getEndTime());
+    public static boolean inCheckinWindow(Activity activity, LocalDateTime time) {
+        return time != null && !time.isBefore(activity.getStartTime().minusMinutes(30))
+                && time.isBefore(activity.getEndTime());
+    }
+
+    public static boolean canCheckin(Activity activity, LocalDateTime time) {
+        return checkinEnabled(activity) && !"finished".equals(activity.getStatus()) && inCheckinWindow(activity, time);
+    }
+
+    public static boolean isLate(Activity activity, LocalDateTime arrival) {
+        return arrival.isAfter(activity.getStartTime().plusMinutes(10));
     }
 
     /**

@@ -32,14 +32,14 @@ public class UserController {
     @GetMapping("/profile")
     public ApiResponse<UserVO> getProfile() {
         String userId = SecurityUtils.getCurrentUserId();
-        log.info("获取用户信息，userId={}", userId);
+        log.debug("获取用户信息");
         UserVO userVO = userService.getUserProfile(userId);
         return ApiResponse.success(userVO);
     }
 
     @GetMapping("/{userId}")
     public ApiResponse<UserVO> getUserInfo(@PathVariable("userId") String targetUserId) {
-        log.info("获取用户公开信息，targetUserId={}", targetUserId);
+        log.debug("获取用户公开信息");
         UserVO userVO = userService.getUserInfo(targetUserId);
         return ApiResponse.success(userVO);
     }
@@ -50,7 +50,7 @@ public class UserController {
             request.setPhone(null);
         }
         String userId = SecurityUtils.getCurrentUserId();
-        log.info("更新用户信息，userId={}", userId);
+        log.debug("更新用户信息");
         UserVO userVO = userService.updateUserProfile(userId, request);
         return ApiResponse.success(userVO);
     }

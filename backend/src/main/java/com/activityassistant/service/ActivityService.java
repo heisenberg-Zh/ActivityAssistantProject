@@ -71,6 +71,8 @@ public class ActivityService {
 
     @Autowired
     private CheckinRepository checkinRepository;
+    @Autowired
+    private com.activityassistant.repository.CheckinVerificationRepository verifications;
 
     @Autowired
     private FavoriteRepository favoriteRepository;
@@ -85,6 +87,12 @@ public class ActivityService {
     private PrivateActivityAccessChecker privateActivityAccessChecker;
 
     @Autowired
+    private RegistrationCapacity capacity;
+
+    @Autowired
+    private ActivityPermissions permissions;
+
+    @Autowired
     private MessageService messageService;
 
     @Autowired
@@ -95,6 +103,9 @@ public class ActivityService {
 
     @Autowired
     private CreateActivityIdempotencyService createActivityIdempotencyService;
+
+    @Autowired
+    private ActivityRecapService activityRecapService;
 
     /**
      * 创建活动
@@ -118,7 +129,7 @@ public class ActivityService {
                     && !systemAdminAccessChecker.isSystemAdmin(organizerId)) {
                 throw new BusinessException(PERMISSION_DENIED, "当前仅系统管理员可创建活动");
             }
-            log.info("创建活动，组织者ID: {}, 标题: {}", organizerId, request.getTitle());
+            log.debug("创建活动");
 
             // 验证用户是否存在
             if (!userRepository.existsById(organizerId)) {
@@ -172,7 +183,7 @@ public class ActivityService {
      */
     @Transactional
     public String getOrCreatePrivateShareToken(String activityId, String userId) {
-        Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
+        Activity activity = activityRepository.findByIdAndIsDeletedFalseForUpdate(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
         if (Boolean.TRUE.equals(activity.getIsHidden()) && !canManageHiddenActivity(activity, userId)) {
@@ -278,7 +289,7 @@ public class ActivityService {
 
         Comparator<Activity> comparator = buildComparator(qr.getSortBy(), qr.getSortDirection());
         List<Activity> sorted = merged.values().stream()
-                .sorted(comparator)
+                .sorted(comparator.thenComparing(Activity::getId))
                 .toList();
 
         int fromIndex = (int) pageable.getOffset();
@@ -325,33 +336,6 @@ public class ActivityService {
                 .map(activity -> activityMapper.toVO(activity, userId))
                 .collect(Collectors.toList());
 
-        if (userId != null && !activities.isEmpty()) {
-            List<String> activityIds = activities.stream()
-                    .map(Activity::getId)
-                    .collect(Collectors.toList());
-
-            List<Registration> registrations = registrationRepository.findByUserIdAndActivityIdInAndStatusIn(
-                    userId,
-                    activityIds,
-                    List.of("approved", "pending")
-            );
-
-            Map<String, String> statusMap = new HashMap<>();
-            for (Registration registration : registrations) {
-                if (registration != null && registration.getActivityId() != null) {
-                    statusMap.put(registration.getActivityId(), registration.getStatus());
-                }
-            }
-
-            for (ActivityVO vo : vos) {
-                String registrationStatus = statusMap.get(vo.getId());
-                if (registrationStatus != null) {
-                    vo.setRegistrationStatus(registrationStatus);
-                    vo.setIsRegistered("approved".equals(registrationStatus));
-                }
-            }
-        }
-
         return new PageImpl<>(vos, pageable, activityPage.getTotalElements());
     }
 
@@ -363,11 +347,11 @@ public class ActivityService {
      * @return 活动列表（分页）
      */
     public Page<ActivityVO> getActivityList(ActivityQueryRequest queryRequest, String userId) {
-        log.info("查询活动列表，条件: {}", queryRequest);
+        log.info("查询活动列表");
 
         // 构建分页和排序
         Sort sort = buildSort(queryRequest.getSortBy(), queryRequest.getSortDirection());
-        Pageable pageable = PageRequest.of(queryRequest.getPage(), queryRequest.getSize(), sort);
+        Pageable pageable = PageRequest.of(queryRequest.getPage(), queryRequest.getSize(), sort.and(Sort.by("id")));
 
         // 构建查询条件
         Specification<Activity> spec = buildSpecification(queryRequest, userId);
@@ -383,12 +367,12 @@ public class ActivityService {
      * 系统管理员查询活动列表（不含草稿/待发布）
      */
     public Page<ActivityVO> getSystemAdminActivityList(ActivityQueryRequest queryRequest, String userId) {
-        log.info("系统管理员查询活动列表，条件: {}", queryRequest);
+        log.info("系统管理员查询活动列表");
 
         ActivityQueryRequest qr = (queryRequest != null) ? queryRequest : new ActivityQueryRequest();
 
         Sort sort = buildSort(qr.getSortBy(), qr.getSortDirection());
-        Pageable pageable = PageRequest.of(qr.getPage(), qr.getSize(), sort);
+        Pageable pageable = PageRequest.of(qr.getPage(), qr.getSize(), sort.and(Sort.by("id")));
 
         Specification<Activity> spec = (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -487,7 +471,7 @@ public class ActivityService {
      * @return 活动详情
      */
     public ActivityVO getActivityDetail(String activityId, String userId, String shareToken, boolean fromShare) {
-        log.info("查询活动详情，活动ID: {}, 用户ID: {}", activityId, userId);
+        log.debug("查询活动详情");
 
         // 查询活动
         Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
@@ -502,7 +486,10 @@ public class ActivityService {
             privateActivityAccessChecker.checkCanView(activity, userId, shareToken, fromShare);
         }
 
-        return activityMapper.toVO(activity, userId);
+        ActivityVO result = activityMapper.toVO(activity, userId);
+        // 旧记录中可能保留过期的 joined。读取时只修正返回值，避免 GET 写入历史数据。
+        capacity.load(activity).applyToView(result);
+        return result;
     }
 
     /**
@@ -515,16 +502,13 @@ public class ActivityService {
      */
     @Transactional
     public ActivityVO updateActivity(String activityId, UpdateActivityRequest request, String userId) {
-        log.info("更新活动，活动ID: {}, 用户ID: {}", activityId, userId);
+        log.debug("更新活动");
 
         // 查询活动
-        Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
+        Activity activity = activityRepository.findByIdAndIsDeletedFalseForUpdate(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
-        // 权限校验：只有组织者可以修改活动
-        if (!activity.getOrganizerId().equals(userId)) {
-            throw new BusinessException(PERMISSION_DENIED, "无权修改此活动");
-        }
+        permissions.requireEdit(activity, userId, request);
 
         // 验证时间有效性（如果有更新时间）
         LocalDateTime startTime = request.getStartTime() != null ? request.getStartTime() : activity.getStartTime();
@@ -540,9 +524,22 @@ public class ActivityService {
         LocalDateTime oldRegisterDeadline = activity.getRegisterDeadline();
         String oldPlace = activity.getPlace();
         String oldAddress = activity.getAddress();
+        var oldLatitude = activity.getLatitude();
+        var oldLongitude = activity.getLongitude();
         Boolean oldNeedCheckin = activity.getNeedCheckin();
 
+        boolean wasEnded = ActivityRecapService.normallyEnded(activity);
         activityMapper.updateEntity(activity, request);
+        if (wasEnded && !ActivityRecapService.normallyEnded(activity)) {
+            activityRecapService.stopForActivity(activityId);
+        }
+        if (request.getGroups() != null || Boolean.FALSE.equals(request.getHasGroups())) {
+            // 编辑表单携带的 joined 可能早于最近的报名或取消。
+            capacity.load(activity).apply();
+        }
+        if (Boolean.FALSE.equals(activity.getIsPublic()) && (activity.getShareToken() == null || activity.getShareToken().isBlank())) {
+            activity.setShareToken(generateShareToken());
+        }
 
         // 保存更新
         Activity updatedActivity = activityRepository.save(activity);
@@ -551,13 +548,19 @@ public class ActivityService {
 
         // 活动关键字段发生变化：通知已通过审核的报名用户（仅在 notifyUsers=true 时）
         try {
+            boolean locationChanged = !Objects.equals(oldPlace, updatedActivity.getPlace())
+                    || !Objects.equals(oldAddress, updatedActivity.getAddress())
+                    || !Objects.equals(oldLatitude, updatedActivity.getLatitude())
+                    || !Objects.equals(oldLongitude, updatedActivity.getLongitude());
             boolean changed = !Objects.equals(oldStartTime, updatedActivity.getStartTime())
                     || !Objects.equals(oldEndTime, updatedActivity.getEndTime())
                     || !Objects.equals(oldRegisterDeadline, updatedActivity.getRegisterDeadline())
-                    || !Objects.equals(oldPlace, updatedActivity.getPlace())
-                    || !Objects.equals(oldAddress, updatedActivity.getAddress())
+                    || locationChanged
                     || !Objects.equals(oldNeedCheckin, updatedActivity.getNeedCheckin());
 
+            if (changed) {
+                log.info("活动时间或地点等关键设置变更 activityId={} actor={}", activityId, userId);
+            }
             if (changed && Boolean.TRUE.equals(updatedActivity.getNotifyUsers())) {
                 List<String> changedParts = new ArrayList<>();
                 if (!Objects.equals(oldStartTime, updatedActivity.getStartTime()) || !Objects.equals(oldEndTime, updatedActivity.getEndTime())) {
@@ -566,7 +569,7 @@ public class ActivityService {
                 if (!Objects.equals(oldRegisterDeadline, updatedActivity.getRegisterDeadline())) {
                     changedParts.add("报名截止时间");
                 }
-                if (!Objects.equals(oldPlace, updatedActivity.getPlace()) || !Objects.equals(oldAddress, updatedActivity.getAddress())) {
+                if (locationChanged) {
                     changedParts.add("地点");
                 }
                 if (!Objects.equals(oldNeedCheckin, updatedActivity.getNeedCheckin())) {
@@ -612,10 +615,10 @@ public class ActivityService {
      */
     @Transactional
     public void deleteActivity(String activityId, String userId) {
-        log.info("删除活动，活动ID: {}, 用户ID: {}", activityId, userId);
+        log.debug("删除活动");
 
         // 查询活动
-        Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
+        Activity activity = activityRepository.findByIdAndIsDeletedFalseForUpdate(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
         boolean isOrganizer = activity.getOrganizerId().equals(userId);
@@ -633,6 +636,7 @@ public class ActivityService {
         }
 
         // 软删除
+        activityRecapService.stopForActivity(activityId);
         activity.setIsDeleted(true);
         activityRepository.save(activity);
 
@@ -646,10 +650,13 @@ public class ActivityService {
     public ActivityVO updateActivityHidden(String activityId, boolean hidden, String userId) {
         systemAdminAccessChecker.checkIsSystemAdmin(userId);
 
-        Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
+        Activity activity = activityRepository.findByIdAndIsDeletedFalseForUpdate(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
         activity.setIsHidden(hidden);
+        if (hidden) {
+            activityRecapService.stopForActivity(activityId);
+        }
         Activity savedActivity = activityRepository.save(activity);
         log.warn("系统管理员更新活动下架状态，userId={}, activityId={}, hidden={}", userId, activityId, hidden);
         return activityMapper.toVO(savedActivity, userId);
@@ -662,7 +669,7 @@ public class ActivityService {
     public void physicalDeleteActivity(String activityId, String confirmTitle, String userId) {
         systemAdminAccessChecker.checkIsSystemAdmin(userId);
 
-        Activity activity = activityRepository.findById(activityId)
+        Activity activity = activityRepository.findForPhysicalDeletion(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
         String expectedTitle = activity.getTitle() != null ? activity.getTitle().trim() : "";
@@ -671,6 +678,10 @@ public class ActivityService {
             throw new BusinessException(INVALID_PARAM, "确认标题与活动标题不一致");
         }
 
+        activityRecapService.stopForActivity(activityId);
+        activityRecapService.deleteForActivity(activityId);
+
+        verifications.deleteByActivityId(activityId);
         checkinRepository.deleteByActivityId(activityId);
         registrationRepository.deleteByActivityId(activityId);
         reviewRepository.deleteByActivityId(activityId);
@@ -678,7 +689,7 @@ public class ActivityService {
         messageRepository.deleteByActivityId(activityId);
         activityRepository.delete(activity);
 
-        log.warn("系统管理员物理删除活动完成，userId={}, activityId={}, title={}", userId, activityId, expectedTitle);
+        log.warn("系统管理员物理删除活动完成，userId={}, activityId={}", userId, activityId);
     }
 
     /**
@@ -690,7 +701,7 @@ public class ActivityService {
      */
     @Transactional
     public ActivityVO publishActivity(String activityId, String userId) {
-        log.info("发布活动，活动ID: {}, 用户ID: {}", activityId, userId);
+        log.debug("发布活动");
 
         // 查询活动
         Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
@@ -725,10 +736,10 @@ public class ActivityService {
      */
     @Transactional
     public ActivityVO cancelActivity(String activityId, String userId) {
-        log.info("取消活动，活动ID: {}, 用户ID: {}", activityId, userId);
+        log.debug("取消活动");
 
         // 查询活动
-        Activity activity = activityRepository.findByIdAndIsDeletedFalse(activityId)
+        Activity activity = activityRepository.findByIdAndIsDeletedFalseForUpdate(activityId)
                 .orElseThrow(() -> new NotFoundException("活动不存在"));
 
         boolean isOrganizer = activity.getOrganizerId().equals(userId);
@@ -746,6 +757,7 @@ public class ActivityService {
         }
 
         // 更新状态
+        activityRecapService.stopForActivity(activityId);
         activity.setStatus("cancelled");
         Activity savedActivity = activityRepository.save(activity);
 
@@ -784,54 +796,6 @@ public class ActivityService {
         }
 
         return activityMapper.toVO(savedActivity, userId);
-    }
-
-    /**
-     * 检查用户是否有权限访问私密活动
-     *
-     * 私密活动可见条件（满足任一条件即可）：
-     * 1. 活动组织者
-     * 2. 活动管理员
-     * 3. 已报名且状态为approved的参与者
-     *
-     * @param activity 活动实体
-     * @param userId   用户ID
-     */
-    private void checkPrivateActivityAccess(Activity activity, String userId) {
-        if (userId == null) {
-            throw new BusinessException(PERMISSION_DENIED, "私密活动需要登录访问");
-        }
-
-        // 1. 组织者可以访问
-        if (activity.getOrganizerId().equals(userId)) {
-            log.debug("用户{}是活动{}的组织者，允许访问私密活动", userId, activity.getId());
-            return;
-        }
-
-        // 2. 检查是否是管理员
-        if (activity.getAdministrators() != null && !activity.getAdministrators().isEmpty()) {
-            try {
-                // 解析管理员JSON列表：["userId1", "userId2", ...]
-                if (activity.getAdministrators().contains("\"" + userId + "\"")) {
-                    log.debug("用户{}是活动{}的管理员，允许访问私密活动", userId, activity.getId());
-                    return;
-                }
-            } catch (Exception e) {
-                log.warn("解析管理员列表失败: {}", e.getMessage());
-            }
-        }
-
-        // 3. 检查是否是已报名且状态为approved的参与者
-        boolean isRegistered = registrationRepository.existsByActivityIdAndUserIdAndStatus(
-                activity.getId(), userId, "approved");
-        if (isRegistered) {
-            log.debug("用户{}已报名活动{}，允许访问私密活动", userId, activity.getId());
-            return;
-        }
-
-        // 如果以上条件都不满足，拒绝访问
-        log.warn("用户{}无权访问私密活动{}", userId, activity.getId());
-        throw new BusinessException(PERMISSION_DENIED, "无权访问此私密活动");
     }
 
     /**
@@ -892,9 +856,12 @@ public class ActivityService {
             // 排除已删除
             predicates.add(criteriaBuilder.isFalse(root.get("isDeleted")));
 
-            // 普通活动列表不展示已下架活动；按组织者查询时保留发起者管理视图可见
-            if (queryRequest.getOrganizerId() == null) {
+            // 仅本人查询自己发起的活动时开放管理视图。不能靠指定组织者或 isPublic=false 查看私密活动。
+            boolean own = userId != null && !userId.isBlank() && userId.equals(queryRequest.getOrganizerId());
+            if (!own) {
                 predicates.add(criteriaBuilder.isFalse(root.get("isHidden")));
+                predicates.add(criteriaBuilder.isTrue(root.get("isPublic")));
+                predicates.add(root.get("status").in("published", "ongoing", "finished", "ended"));
             }
 
             // 按类型筛选
@@ -910,11 +877,6 @@ public class ActivityService {
             // 按公开/私密筛选
             if (queryRequest.getIsPublic() != null) {
                 predicates.add(criteriaBuilder.equal(root.get("isPublic"), queryRequest.getIsPublic()));
-            } else {
-                // 默认只显示公开活动（除非指定了组织者）
-                if (queryRequest.getOrganizerId() == null) {
-                    predicates.add(criteriaBuilder.isTrue(root.get("isPublic")));
-                }
             }
 
             // 按组织者筛选

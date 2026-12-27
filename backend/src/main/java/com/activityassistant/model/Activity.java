@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
  * @since 2025-11-10
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "activities")
 @Data
 @Builder
@@ -258,6 +259,13 @@ public class Activity {
     @JdbcTypeCode(SqlTypes.JSON)
     private String administrators;
 
+    /** 用户 ID -> 操作 -> 授权批次。只通过授权接口读写，不随活动复制或直接返回。 */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.ToString.Exclude
+    @Column(name = "management_grants", columnDefinition = "JSON")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private java.util.Map<String, java.util.Map<String, String>> managementGrants;
+
     /**
      * 白名单（JSON）
      */
@@ -278,6 +286,11 @@ public class Activity {
     @Column(name = "custom_fields", columnDefinition = "JSON")
     @JdbcTypeCode(SqlTypes.JSON)
     private String customFields;
+
+    /** 组织者填写的报名说明，与参与者需要填写的 customFields 分开存储。 */
+    @Column(name = "description_fields", columnDefinition = "JSON")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private String descriptionFields;
 
     /**
      * 定时发布时间

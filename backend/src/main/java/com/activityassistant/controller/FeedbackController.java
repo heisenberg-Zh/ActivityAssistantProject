@@ -44,7 +44,7 @@ public class FeedbackController {
             log.debug("匿名用户提交反馈");
         }
 
-        log.info("提交用户反馈，userId={}, type={}", userId, request.getType());
+        log.debug("提交用户反馈");
         feedbackService.submitFeedback(userId, request.getContent(), request.getContactInfo(), request.getType());
         return ApiResponse.success("感谢您的反馈，我们会尽快处理", null);
     }

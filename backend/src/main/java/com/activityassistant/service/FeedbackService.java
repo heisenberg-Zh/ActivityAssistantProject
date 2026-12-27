@@ -31,7 +31,7 @@ public class FeedbackService {
      */
     @Transactional
     public Feedback submitFeedback(String userId, String content, String contactInfo, String type) {
-        log.info("提交用户反馈，userId={}, type={}, contentLength={}", userId, type, content != null ? content.length() : 0);
+        log.debug("提交用户反馈");
 
         Feedback feedback = Feedback.builder()
                 .userId(userId)

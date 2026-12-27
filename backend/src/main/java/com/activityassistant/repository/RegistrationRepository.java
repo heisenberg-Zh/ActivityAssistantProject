@@ -22,6 +22,18 @@ import java.util.Optional;
 @Repository
 public interface RegistrationRepository extends JpaRepository<Registration, String>, JpaSpecificationExecutor<Registration> {
 
+    @Query("select r.activityId from Registration r where r.id = :id")
+    Optional<String> findActivityIdByRegistrationId(@Param("id") String id);
+
+    interface GroupCount {
+        String getGroupId();
+        long getApprovedCount();
+    }
+
+    @Query("select r.groupId as groupId, count(r) as approvedCount from Registration r " +
+           "where r.activityId = :id and r.status = 'approved' group by r.groupId")
+    List<GroupCount> approvedCounts(@Param("id") String id);
+
     /**
      * 根据活动ID和用户ID查询报名记录
      *
@@ -92,15 +104,10 @@ public interface RegistrationRepository extends JpaRepository<Registration, Stri
               AND r.status = 'approved'
               AND (
                 :checkinFilter = 'all'
-                OR (:checkinFilter = 'unchecked' AND NOT EXISTS (
-                    SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId
-                ))
-                OR (:checkinFilter = 'late' AND EXISTS (
-                    SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.isLate = true
-                ))
-                OR (:checkinFilter = 'out_of_range' AND EXISTS (
-                    SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.isValid = false
-                ))
+                OR (:checkinFilter = 'unchecked' AND r.effectiveTime IS NULL AND coalesce(r.verificationStatus, '') <> 'pending')
+                OR (:checkinFilter = 'pending' AND r.effectiveTime IS NULL AND r.verificationStatus = 'pending')
+                OR (:checkinFilter = 'late' AND r.effectiveStatus = 'late')
+                OR (:checkinFilter = 'out_of_range' AND r.effectiveTime IS NULL AND EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.userId = r.userId AND c.isValid = false))
               )
             """)
     Page<Registration> findCheckinManagementPage(
@@ -110,40 +117,46 @@ public interface RegistrationRepository extends JpaRepository<Registration, Stri
     );
 
     @Query("""
-            SELECT COUNT(r)
-            FROM Registration r
-            WHERE r.activityId = :activityId
-              AND r.status = 'approved'
-              AND EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId)
+            SELECT COUNT(r) FROM Registration r WHERE r.activityId = :activityId AND r.status = 'approved'
+            AND r.effectiveTime IS NOT NULL
             """)
     long countApprovedWithCheckin(@Param("activityId") String activityId);
 
     @Query("""
-            SELECT COUNT(r)
-            FROM Registration r
-            WHERE r.activityId = :activityId
-              AND r.status = 'approved'
-              AND NOT EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId)
+            SELECT COUNT(r) FROM Registration r WHERE r.activityId = :activityId AND r.status = 'approved'
+            AND r.effectiveTime IS NULL AND coalesce(r.verificationStatus, '') <> 'pending'
             """)
     long countApprovedWithoutCheckin(@Param("activityId") String activityId);
 
     @Query("""
-            SELECT COUNT(r)
-            FROM Registration r
-            WHERE r.activityId = :activityId
-              AND r.status = 'approved'
-              AND EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.isLate = true)
+            SELECT COUNT(r) FROM Registration r WHERE r.activityId = :activityId AND r.status = 'approved'
+            AND r.effectiveStatus = 'late'
             """)
     long countApprovedLateCheckins(@Param("activityId") String activityId);
 
     @Query("""
-            SELECT COUNT(r)
-            FROM Registration r
-            WHERE r.activityId = :activityId
-              AND r.status = 'approved'
-              AND EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.isValid = false)
+            SELECT COUNT(r) FROM Registration r WHERE r.activityId = :activityId AND r.status = 'approved'
+            AND r.effectiveTime IS NULL AND EXISTS (SELECT c.id FROM Checkin c WHERE c.registrationId = r.id AND c.activityId = r.activityId AND c.userId = r.userId AND c.isValid = false)
             """)
     long countApprovedOutOfRangeCheckins(@Param("activityId") String activityId);
+
+    @Query("""
+            SELECT COUNT(r) FROM Registration r WHERE r.activityId = :activityId AND r.status = 'approved'
+            AND r.effectiveTime IS NULL AND r.verificationStatus = 'pending'
+            """)
+    long countApprovedPending(@Param("activityId") String activityId);
+
+    @Query("""
+            SELECT COUNT(r) FROM Registration r WHERE r.activityId = :activityId AND r.status = 'approved'
+            AND r.effectiveTime IS NOT NULL AND r.verificationStatus = 'approved'
+            """)
+    long countApprovedManual(@Param("activityId") String activityId);
+
+    @Query("""
+            SELECT COUNT(r) FROM Registration r WHERE r.activityId = :activityId AND r.status = 'approved'
+            AND r.effectiveStatus = 'late' AND r.verificationStatus = 'approved'
+            """)
+    long countApprovedManualLate(@Param("activityId") String activityId);
 
     /**
      * Query all registrations for export by activity IDs.

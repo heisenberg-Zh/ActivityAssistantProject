@@ -44,6 +44,7 @@ public class ActivityPhotoService {
     private final UserRepository userRepository;
     private final ActivityPhotoStorageService storageService;
     private final ObjectMapper objectMapper;
+    private final ActivityRecapService recapService;
 
     @Transactional(readOnly = true)
     public ActivityPhotoListVO list(String activityId, String userId) {
@@ -106,6 +107,7 @@ public class ActivityPhotoService {
         photo.setDeleted(true);
         photo.setDeletedAt(LocalDateTime.now());
         photoRepository.save(photo);
+        recapService.photoDeleted(activityId, photoId);
         storageService.delete(activityId, photo.getStorageKey());
     }
 

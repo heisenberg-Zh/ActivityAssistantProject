@@ -29,6 +29,10 @@ public interface ActivityRepository extends JpaRepository<Activity, String>, Jpa
     @Query("SELECT a FROM Activity a WHERE a.id = :id AND a.isDeleted = false")
     Optional<Activity> findByIdAndIsDeletedFalseForUpdate(@Param("id") String id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Activity a WHERE a.id = :id")
+    Optional<Activity> findForPhysicalDeletion(@Param("id") String id);
+
     /**
      * 根据ID查询活动（排除已删除）
      *
@@ -159,7 +163,7 @@ public interface ActivityRepository extends JpaRepository<Activity, String>, Jpa
                       AND a.organizer_id <> :userId
                       AND a.administrators IS NOT NULL
                       AND JSON_CONTAINS(a.administrators, JSON_QUOTE(:userId))
-                    ORDER BY a.created_at DESC
+                    ORDER BY a.created_at DESC, a.id ASC
                     """,
             countQuery = """
                     SELECT COUNT(*)
