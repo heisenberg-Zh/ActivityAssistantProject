@@ -1,0 +1,59 @@
+<view class="page" wx:if="{{loadedOnce}}">
+  <view class="hero">
+    <image wx:if="{{cover}}" src="{{cover}}" class="hero-image" mode="aspectFill"/>
+    <view class="hero-shade"></view>
+    <text class="hero-label">{{status === 'PUBLISHED' ? '已发布' : status === 'STOPPED' ? '已停止' : '未发布'}}</text>
+    <view class="hero-copy"><text class="hero-title">{{recapTitle || '活动回顾'}}</text><text class="hero-sub">{{activityTitle}}　{{day}}</text></view>
+  </view>
+
+  <view class="section-card">
+    <view class="section-head">
+      <text class="section-title">回顾内容</text>
+      <text class="status-chip">{{status === 'PUBLISHED' ? '线上可见' : '仅管理者可见'}}</text>
+    </view>
+    <view class="input-label">标题</view>
+    <input class="title-input" maxlength="100" value="{{recapTitle}}" placeholder="写一个活动回顾标题" bindinput="onTitleInput" />
+    <view class="input-label">活动感想</view>
+    <view class="summary-editor-wrap">
+      <textarea class="summary-input" maxlength="2000" value="{{summary}}" placeholder="写下活动亮点或感想（选填）" bindinput="onSummaryInput" />
+      <cover-view class="expand-button" role="button" aria-label="全屏编辑回顾说明" bindtap="openSummaryEditor">
+        <cover-view class="expand-corner expand-top-left"></cover-view>
+        <cover-view class="expand-corner expand-top-right"></cover-view>
+        <cover-view class="expand-corner expand-bottom-left"></cover-view>
+        <cover-view class="expand-corner expand-bottom-right"></cover-view>
+      </cover-view>
+    </view>
+  </view>
+
+  <view class="section-card">
+    <view class="section-head">
+      <view><text class="section-title">精选照片</text><text class="section-caption">点击选择，长按预览。第一张用作封面。</text></view>
+      <text class="photo-count">{{selectedCount}} / 10</text>
+    </view>
+    <view wx:if="{{photos.length}}" class="photo-grid">
+      <view wx:for="{{photos}}" wx:key="id" class="photo-option {{item.selected ? 'photo-option-selected' : ''}}" data-index="{{index}}" data-src="{{item.displayUrl}}" bindtap="togglePhoto" bindlongpress="previewPhoto">
+        <image wx:if="{{item.displayUrl}}" class="photo-image" src="{{item.displayUrl}}" mode="aspectFill"/>
+        <view wx:else class="photo-unavailable">图片暂不可用</view>
+        <view class="selection-mark">{{item.selected ? '✓' : '+'}}</view>
+      </view>
+    </view>
+    <view wx:else class="empty-photos">
+      <text class="empty-title">还没有可选照片</text>
+      <text class="empty-caption">请先在活动详情的“活动照片”中添加照片</text>
+    </view>
+  </view>
+
+  <view class="live">{{status === 'PUBLISHED' ? '保存后立即更新，原回顾链接继续有效。' : '发布后，未参加本场活动的朋友也可凭链接登录查看。'}}</view>
+  <view class="safety-note">请确认照片已获授权，避免公开联系方式和报名信息。</view>
+  <button wx:if="{{status === 'PUBLISHED'}}" class="share-link" open-type="share">转发已发布的回顾</button>
+  <view class="bottom-actions">
+    <block wx:if="{{status === 'PUBLISHED'}}">
+      <button class="button stop" disabled="{{saving || busy}}" bindtap="stopSharing">停止发布</button>
+      <button class="button button-primary" disabled="{{saving || busy || !selectedCount}}" bindtap="handleSave" loading="{{saving}}">保存并更新</button>
+    </block>
+    <block wx:else>
+      <button class="button button-secondary" disabled="{{saving || busy}}" bindtap="handleSave" loading="{{saving}}">存草稿</button>
+      <button class="button button-primary" disabled="{{saving || busy || !selectedCount}}" bindtap="publishRecap" loading="{{busy}}">发布回顾</button>
+    </block>
+  </view>
+</view>

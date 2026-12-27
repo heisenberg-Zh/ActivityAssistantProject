@@ -1,23 +1,8 @@
 // pages/statistics/joined-detail.js
 const wxCharts = require('../utils/wxcharts-full.js');
-const { registrationAPI, activityAPI } = require('../../utils/api.js');
+const { registrationAPI, statisticsAPI } = require('../../utils/api.js');
+const { periodRows } = require('../utils/period.js');
 const { parseDate } = require('../../utils/date-helper.js');
-const app = getApp();
-
-async function mapWithConcurrency(items, concurrency, mapper) {
-  const results = new Array(items.length);
-  let nextIndex = 0;
-  const workerCount = Math.min(Math.max(concurrency, 1), items.length);
-  const workers = Array.from({ length: workerCount }, async () => {
-    while (nextIndex < items.length) {
-      const index = nextIndex;
-      nextIndex += 1;
-      results[index] = await mapper(items[index], index);
-    }
-  });
-  await Promise.all(workers);
-  return results;
-}
 
 Page({
   data: {
@@ -25,7 +10,7 @@ Page({
     activities: [],     // 存储对应的活动信息（用于类型统计）
     totalJoined: 0,
     checkedCount: 0,
-    checkinRate: '0.0',
+    checkinRate: '—',
     canvasWidth: 0,
     canvasHeight: 0,
     loading: true,
@@ -39,6 +24,7 @@ Page({
    * 生命周期函数--监听页面加载
    */
   onLoad(options) {
+    this.period = options?.period || 'all';
     console.log('📊 [joined-detail] 页面加载，使用 wx-charts');
     this._pageVisible = true;
     this._statisticsGeneration = 0;
@@ -80,6 +66,10 @@ Page({
     this._pieChart = null;
     this._barChart = null;
     wx.hideLoading();
+  },
+
+  retryStatistics() {
+    if (!this.data.loading) return this.loadStatistics();
   },
 
   renderReadyCharts() {
@@ -131,28 +121,15 @@ Page({
       wx.showLoading({ title: '加载中...' });
       this.setData({ loading: true, loadError: false, pieStatus: 'loading', pieMessage: '', barStatus: 'loading' });
 
-      const currentUserId = app.globalData.currentUserId || 'u1';
-      console.log('👤 [joined-detail] 当前用户ID:', currentUserId);
-
-      // 从后端API获取我的报名记录
-      const result = await registrationAPI.getMyRegistrations({ page: 0, size: 1000 });
-
-      if (result.code !== 0) {
-        throw new Error(result.message || '获取报名列表失败');
-      }
-
-      const allRegistrations = result.data.content || result.data || [];
-
-      // 筛选已通过审核的报名
-      const userRegistrations = allRegistrations.filter(r => r.status === 'approved');
-
-      console.log('📋 [joined-detail] 找到报名记录:', userRegistrations.length, '条');
-
+      const { code, data } = await statisticsAPI.getMyStatistics(this.period);
+      if (code !== 0 || !data) throw new Error('获取统计数据失败');
+      const rows = await periodRows(registrationAPI.getMyRegistrations, data, 'activityStartTime');
+      if (generation !== this._statisticsGeneration) return;
+      const userRegistrations = rows.filter(row => row.status === 'approved' &&
+        !row.activityDeleted && row.activityStatus && row.activityStatus !== 'cancelled');
       const totalJoined = userRegistrations.length;
-      const checkedCount = userRegistrations.filter(r => r.checkinStatus === 'checked').length;
-      const checkinRate = totalJoined > 0 ? ((checkedCount / totalJoined) * 100).toFixed(1) : '0.0';
-
-      console.log('📊 [joined-detail] 统计数据:', { totalJoined, checkedCount, checkinRate });
+      const checkedCount = data.totalCheckins || 0;
+      const checkinRate = data.checkinRate == null ? '—' : Number(data.checkinRate) + '%';
 
       this.setData({
         registrations: userRegistrations,
@@ -176,26 +153,8 @@ Page({
 
       if (totalJoined === 0 || generation !== this._statisticsGeneration) return;
 
-      const activityIds = Array.from(new Set(userRegistrations
-        .map(registration => registration.activityId)
-        .filter(activityId => activityId !== undefined && activityId !== null && activityId !== '')
-        .map(activityId => String(activityId))));
-
-      const activityResults = await mapWithConcurrency(activityIds, 5, async (activityId) => {
-        try {
-          const activityResult = await activityAPI.getDetail(activityId);
-          if (activityResult && activityResult.code === 0 && activityResult.data) return activityResult.data;
-          console.warn('[joined-detail] 活动详情返回无效数据:', activityId, activityResult);
-        } catch (error) {
-          console.warn(`[joined-detail] 获取活动 ${activityId} 详情失败:`, error);
-        }
-        return null;
-      });
-
-      if (generation !== this._statisticsGeneration) return;
-
-      const activities = activityResults.filter(Boolean);
-      this._piePartial = activities.length < activityIds.length;
+      const activities = userRegistrations.map(r => ({ id:r.activityId, type:r.activityType || '其他' }));
+      this._piePartial = false;
       this.setData({ activities }, () => {
         if (generation !== this._statisticsGeneration) return;
         this._pieDataReady = true;
@@ -317,7 +276,7 @@ Page({
     // 统计最近6个月的数据
     let hasDataInRecentMonths = false;
     userRegistrations.forEach(r => {
-      const regDate = parseDate(r.registeredAt || r.createdAt);
+      const regDate = parseDate(r.activityStartTime);
       const month = regDate.getMonth() + 1;
       const label = `${month}月`;
       if (recentMonthData.hasOwnProperty(label)) {
@@ -342,7 +301,7 @@ Page({
 
       // 提取所有报名的月份
       const allMonths = userRegistrations.map(r => {
-        const regDate = parseDate(r.registeredAt || r.createdAt);
+        const regDate = parseDate(r.activityStartTime);
         return {
           year: regDate.getFullYear(),
           month: regDate.getMonth() + 1,
@@ -366,7 +325,7 @@ Page({
       finalLabels.forEach(label => dataMonthData[label] = 0);
 
       userRegistrations.forEach(r => {
-        const regDate = parseDate(r.registeredAt || r.createdAt);
+        const regDate = parseDate(r.activityStartTime);
         const month = regDate.getMonth() + 1;
         const label = `${month}月`;
         if (dataMonthData.hasOwnProperty(label)) {

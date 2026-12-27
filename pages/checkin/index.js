@@ -88,8 +88,6 @@ Page({
 
     // 确保ID是字符串类型，并去除可能的空格
     const activityId = String(options.id || 'a1').trim();
-    console.log('签到页接收到的原始 options:', options);
-    console.log('处理后的活动 ID:', activityId, '类型:', typeof activityId);
     this.setData({ activityId });
     const loaded = await this.loadActivity(activityId);
     if (!loaded) return;
@@ -104,7 +102,6 @@ Page({
   // 加载活动信息
   async loadActivity(activityId) {
     try {
-      console.log('正在加载活动详情 ID:', activityId);
       wx.showLoading({ title: '加载中...' });
 
       // 从后端API获取活动详情
@@ -121,7 +118,6 @@ Page({
       }
 
       const activity = result.data;
-      console.log('成功加载活动:', activity.title);
 
       // 动态计算活动状态（根据时间）
       if (activity) {
@@ -150,16 +146,6 @@ Page({
       const inWindow = isInCheckinWindow(activity.startTime, 30, activity.endTime);
 
       // 【调试】输出签到时间检查详情
-      console.log('===== 签到时间检查 =====');
-      console.log('活动标题:', activity.title);
-      console.log('活动状态:', activity.status);
-      console.log('开始时间 (startTime):', activity.startTime);
-      console.log('结束时间 (endTime):', activity.endTime);
-      console.log('当前时间:', new Date().toISOString());
-      console.log('签到窗口开始:', new Date(new Date(activity.startTime).getTime() - 30 * 60 * 1000).toISOString());
-      console.log('签到窗口结束:', activity.endTime);
-      console.log('是否在签到窗口内 (inWindow):', inWindow);
-      console.log('======================');
 
       const message = inWindow
         ? '可以签到'
@@ -171,7 +157,7 @@ Page({
       });
       return true;
     } catch (err) {
-      console.error('加载活动信息失败:', err);
+      console.error('加载活动信息失败');
       wx.hideLoading();
       wx.showToast({
         title: '加载失败',
@@ -205,7 +191,6 @@ Page({
             registrationId: myRegistration.id,
             hasRegistered: true
           });
-          console.log('找到报名记录，registrationId:', myRegistration.id);
         } else {
           this.setData({
             registrationId: '',
@@ -217,7 +202,7 @@ Page({
         }
       }
     } catch (err) {
-      console.error('加载报名信息失败:', err);
+      console.error('加载报名信息失败');
       this.setData({
         registrationId: '',
         hasRegistered: false
@@ -261,12 +246,6 @@ Page({
         myCheckin = activityCheckins.find(c => c.userId === currentUserId);
       }
 
-      console.log('===== 当前用户签到状态 =====');
-      console.log('当前用户ID:', currentUserId);
-      console.log('报名ID:', registrationId);
-      console.log('我的签到记录:', myCheckin);
-      console.log('是否已签到:', !!myCheckin);
-      console.log('=========================');
 
       // 【关键修复】更新当前用户的签到状态
       if (myCheckin) {
@@ -308,7 +287,7 @@ Page({
         progress
       });
     } catch (err) {
-      console.error('加载签到记录失败:', err);
+      console.error('加载签到记录失败');
       // 失败时设置空数据，避免页面显示异常
       this.setData({
         records: [],
@@ -390,7 +369,7 @@ Page({
         });
       }
     } catch (err) {
-      console.error('获取位置失败:', err);
+      console.error('获取位置失败');
       this.setData({
         withinRange: false,
         currentLocation: null,
@@ -593,8 +572,7 @@ Page({
               errorMessage = '您不在签到范围内';
             }
 
-            console.log('签到失败 - 错误码:', result.code, '错误信息:', result.message);
-            console.log('显示给用户的提示:', errorMessage);
+        console.log('签到失败，错误码', result.code);
 
             wx.showToast({
               title: errorMessage,
@@ -604,7 +582,7 @@ Page({
           }
         } catch (err) {
           wx.hideLoading();
-          console.error('签到请求异常:', err);
+          console.error('签到请求异常');
 
           // 【修复】捕获异常时也要显示恰当的提示
           let errorMessage = '签到失败，请重试';

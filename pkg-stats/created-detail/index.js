@@ -1,6 +1,7 @@
 // pages/statistics/created-detail.js
 const wxCharts = require('../utils/wxcharts-full.js');
-const { activityAPI } = require('../../utils/api.js');
+const { activityAPI, statisticsAPI } = require('../../utils/api.js');
+const { periodRows } = require('../utils/period.js');
 const { getCreateActivityAccess } = require('../../utils/create-activity-access.js');
 const { parseDate } = require('../../utils/date-helper.js');
 const app = getApp();
@@ -25,6 +26,7 @@ Page({
    * 生命周期函数--监听页面加载
    */
   async onLoad(options) {
+    this.period = options?.period || 'all';
     console.log('📊 [created-detail] 页面加载，使用 wx-charts');
     this._pageVisible = true;
     this._statisticsGeneration = 0;
@@ -133,17 +135,10 @@ Page({
       wx.showLoading({ title: '加载中...' });
       this.setData({ loading: true, loadError: false, pieStatus: 'loading', pieMessage: '', barStatus: 'loading' });
 
-      const currentUserId = app.globalData.currentUserId || 'u1';
-      console.log('👤 [created-detail] 当前用户ID:', currentUserId);
-
-      // 从后端API获取我创建的活动列表
-      const result = await activityAPI.getMyActivities({ page: 0, size: 1000 });
-
-      if (result.code !== 0) {
-        throw new Error(result.message || '获取活动列表失败');
-      }
-
-      const userActivities = result.data.content || result.data || [];
+      const { code, data } = await statisticsAPI.getMyStatistics(this.period);
+      if (code !== 0 || !data) throw new Error('获取统计数据失败');
+      const userActivities = await periodRows(activityAPI.getMyActivities, data, 'createdAt');
+      if (generation !== this._statisticsGeneration) return;
 
       console.log('📋 [created-detail] 找到创建的活动:', userActivities.length, '个');
 

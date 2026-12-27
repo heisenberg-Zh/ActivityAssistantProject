@@ -1,4 +1,5 @@
 // pages/activities/create.js
+const { validPoint, chooseActivityLocation } = require('../../utils/activity-location.js');
 const { activityAPI, registrationAPI, userAPI, administratorAPI } = require('../../utils/api.js');
 const { validateActivityForm } = require('../utils/validator.js');
 const { formatDateTime } = require('../../utils/datetime.js');
@@ -27,6 +28,18 @@ const normalizeGroupsForNewActivity = (groups) => {
     ...g,
     joined: 0
   }));
+};
+
+const cloneDescriptions = fields => Array.isArray(fields) ? fields.map(field => ({ ...field })) : [];
+const nextDescriptionId = source => {
+  const fields = cloneDescriptions(source.descriptionFields);
+  for (const group of source.groups || []) {
+    cloneDescriptions(group.descriptionFields).forEach(field => fields.push(field));
+  }
+  return fields.reduce((next, field) => {
+    const match = /^desc_(\d+)$/.exec(field.id);
+    return match ? Math.max(next, Number(match[1]) + 1) : next;
+  }, 1);
 };
 
 const normalizeToJsonString = (value) => {
@@ -63,203 +76,9 @@ const getJsonArrayLength = (value) => {
   }
 };
 
-const padDatePart = (value) => String(value).padStart(2, '0');
-
-const toDateOnlyString = (date) => {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
-  return [date.getFullYear(), padDatePart(date.getMonth() + 1), padDatePart(date.getDate())].join('-');
-};
-
-const buildDateFromParts = (dateStr, timeStr) => {
-  if (!dateStr) return null;
-  return new Date(`${dateStr}T${timeStr || '00:00'}:00`);
-};
-
-const buildMidnightDate = (dateStr) => buildDateFromParts(dateStr, '00:00');
-
-const shiftDateString = (dateStr, offsetDays) => {
-  const baseDate = buildMidnightDate(dateStr);
-  if (!baseDate) return dateStr || '';
-  baseDate.setDate(baseDate.getDate() + offsetDays);
-  return toDateOnlyString(baseDate);
-};
-
-const formatDateTimePreview = (dateStr, timeStr) => {
-  if (!dateStr) return '--';
-  return `${dateStr} ${timeStr || '00:00'}`;
-};
-
-const calculateDayOffset = (fromDateStr, toDateStr) => {
-  const fromDate = buildMidnightDate(fromDateStr);
-  const toDate = buildMidnightDate(toDateStr);
-  if (!fromDate || !toDate) return 0;
-  const dayMs = 24 * 60 * 60 * 1000;
-  return Math.round((toDate.getTime() - fromDate.getTime()) / dayMs);
-};
-
-const buildCopyDateAdjustmentPlan = (form, nowDate = new Date()) => {
-  if (!form || !form.startDate) return null;
-
-  const targetStart = buildDateFromParts(toDateOnlyString(nowDate), form.startTime || '09:00');
-  if (!targetStart) return null;
-
-  let shiftedToTomorrow = false;
-  if (targetStart.getTime() <= nowDate.getTime()) {
-    targetStart.setDate(targetStart.getDate() + 1);
-    shiftedToTomorrow = true;
-  }
-
-  const newStartDate = toDateOnlyString(targetStart);
-  const endOffsetDays = calculateDayOffset(form.startDate, form.endDate || form.startDate);
-  const deadlineOffsetDays = calculateDayOffset(form.startDate, form.registerDeadlineDate || form.startDate);
-  const newEndDate = shiftDateString(newStartDate, endOffsetDays);
-  const newRegisterDeadlineDate = shiftDateString(newStartDate, deadlineOffsetDays);
-
-  return {
-    shiftedToTomorrow,
-    originalForm: {
-      startDate: form.startDate || '',
-      startTime: form.startTime || '09:00',
-      endDate: form.endDate || '',
-      endTime: form.endTime || '18:00',
-      registerDeadlineDate: form.registerDeadlineDate || '',
-      registerDeadlineTime: form.registerDeadlineTime || '09:00'
-    },
-    adjustedForm: {
-      startDate: newStartDate,
-      startTime: form.startTime || '09:00',
-      endDate: newEndDate,
-      endTime: form.endTime || '18:00',
-      registerDeadlineDate: newRegisterDeadlineDate,
-      registerDeadlineTime: form.registerDeadlineTime || '09:00'
-    },
-    preview: {
-      originalStart: formatDateTimePreview(form.startDate, form.startTime || '09:00'),
-      newStart: formatDateTimePreview(newStartDate, form.startTime || '09:00') + (shiftedToTomorrow ? '（已顺延至明天）' : ''),
-      originalEnd: formatDateTimePreview(form.endDate, form.endTime || '18:00'),
-      newEnd: formatDateTimePreview(newEndDate, form.endTime || '18:00'),
-      originalDeadline: formatDateTimePreview(form.registerDeadlineDate, form.registerDeadlineTime || '09:00'),
-      newDeadline: formatDateTimePreview(newRegisterDeadlineDate, form.registerDeadlineTime || '09:00')
-    }
-  };
-};
-
-const hasCopyDateAdjustment = (datePlan) => {
-  if (!datePlan || !datePlan.originalForm || !datePlan.adjustedForm) return false;
-  const keys = ['startDate', 'endDate', 'registerDeadlineDate'];
-  for (let index = 0; index < keys.length; index += 1) {
-    const key = keys[index];
-    if ((datePlan.originalForm[key] || '') !== (datePlan.adjustedForm[key] || '')) {
-      return true;
-    }
-  }
-  return false;
-};
-
-const buildDateVariants = (dateStr) => {
-  if (!dateStr) return [];
-  const parts = String(dateStr).split('-');
-  if (parts.length !== 3) return [dateStr];
-  const year = parts[0];
-  const month = Number(parts[1]);
-  const day = Number(parts[2]);
-  const monthPad = padDatePart(month);
-  const dayPad = padDatePart(day);
-  return Array.from(new Set([
-    `${year}-${monthPad}-${dayPad}`,
-    `${year}/${monthPad}/${dayPad}`,
-    `${year}年${month}月${day}日`,
-    `${year}年${monthPad}月${dayPad}日`,
-    `${month}月${day}日`,
-    `${monthPad}月${dayPad}日`
-  ]));
-};
-
-const replaceAllLiteral = (source, from, to) => {
-  if (!source || !from || from === to) return { text: source || '', count: 0 };
-  const segments = String(source).split(from);
-  const count = Math.max(0, segments.length - 1);
-  return {
-    text: count > 0 ? segments.join(to) : String(source),
-    count
-  };
-};
-
-const syncCopyTextDates = (payload, datePlan) => {
-  const summary = [];
-  if (!payload || !payload.form || !datePlan) return summary;
-
-  const replacementPairs = [];
-  const dateKeyPairs = [
-    ['startDate', 'startDate'],
-    ['endDate', 'endDate'],
-    ['registerDeadlineDate', 'registerDeadlineDate']
-  ];
-
-  dateKeyPairs.forEach(([fromKey, toKey]) => {
-    const fromDate = datePlan.originalForm[fromKey];
-    const toDate = datePlan.adjustedForm[toKey];
-    if (!fromDate || !toDate || fromDate === toDate) return;
-    const fromVariants = buildDateVariants(fromDate);
-    const toVariants = buildDateVariants(toDate);
-    for (let i = 0; i < fromVariants.length; i += 1) {
-      replacementPairs.push({ from: fromVariants[i], to: toVariants[Math.min(i, toVariants.length - 1)] || toDate });
-    }
-  });
-
-  const replaceFieldText = (container, fieldKey, label) => {
-    const originalText = container && typeof container[fieldKey] === 'string' ? container[fieldKey] : '';
-    if (!originalText) return;
-    let nextText = originalText;
-    let hitCount = 0;
-    replacementPairs.forEach(pair => {
-      const result = replaceAllLiteral(nextText, pair.from, pair.to);
-      nextText = result.text;
-      hitCount += result.count;
-    });
-    if (hitCount > 0) {
-      container[fieldKey] = nextText;
-      summary.push({ label, count: hitCount });
-    }
-  };
-
-  replaceFieldText(payload.form, 'title', '活动标题');
-  replaceFieldText(payload.form, 'desc', '活动描述');
-  replaceFieldText(payload.form, 'requirements', '报名要求');
-  replaceFieldText(payload.form, 'description', '活动说明');
-
-  if (Array.isArray(payload.groups)) {
-    let groupRequirementsHits = 0;
-    let groupDescriptionHits = 0;
-    payload.groups.forEach(group => {
-      if (!group || typeof group !== 'object') return;
-      let nextRequirements = typeof group.requirements === 'string' ? group.requirements : '';
-      let nextDescription = typeof group.description === 'string' ? group.description : '';
-      replacementPairs.forEach(pair => {
-        const requirementsResult = replaceAllLiteral(nextRequirements, pair.from, pair.to);
-        nextRequirements = requirementsResult.text;
-        groupRequirementsHits += requirementsResult.count;
-        const descriptionResult = replaceAllLiteral(nextDescription, pair.from, pair.to);
-        nextDescription = descriptionResult.text;
-        groupDescriptionHits += descriptionResult.count;
-      });
-      if (groupRequirementsHits > 0) {
-        group.requirements = nextRequirements;
-      }
-      if (groupDescriptionHits > 0) {
-        group.description = nextDescription;
-      }
-    });
-    if (groupRequirementsHits > 0) {
-      summary.push({ label: '分组报名要求', count: groupRequirementsHits });
-    }
-    if (groupDescriptionHits > 0) {
-      summary.push({ label: '分组活动说明', count: groupDescriptionHits });
-    }
-  }
-
-  return summary;
-};
+const drafts = require('../../utils/activity-drafts.js');
+const { planCopy, syncCopyTextDates } = require('../utils/copy-date.js');
+const { stamp } = require('../../utils/attendance.js');
 
 Page({
   data: {
@@ -273,8 +92,16 @@ Page({
     currentStep: 1,
     todayDate: '', // 今天的日期，用于限制选择范围
     canPublish: false, // 是否可以发布（所有必填步骤已完成）
-    // 地点选择模式（生产环境默认使用真实定位）
-    useRealLocation: true, // true=真实定位模式（生产环境）, false=测试模式（开发）
+    locating: false,
+    locationState: '',
+    locationReady: false,
+    locationMessages: {
+      deny: {title:'需要位置权限', message:'请在微信设置中允许使用位置，再回到地图选择活动地点。', action:'去设置'},
+      privacy: {title:'请先查看隐私指引', message:'同意位置使用说明后，可在地图上选择集合地点。', action:'查看指引'},
+      error: {title:'暂时打不开地图', message:'请检查网络后重试。已填写的活动信息会保留。', action:'重新选择'},
+      edit: {title:'未更改原地点', message:'这次选址未完成。可继续使用原地点，或重新打开地图。', action:'重新选择'},
+      done: {title:'已确认活动地点', message:'请核对地图选点与实际集合位置是否一致。', action:'下一步'}
+    },
     // 页面显示控制
     pageTitle: '创建活动', // 页面标题
     showDraftButtons: true, // 是否显示草稿和复制按钮
@@ -287,11 +114,12 @@ Page({
     copiedAdministratorIds: [], // 复制来源的活动管理员ID列表
     showCopyExtrasDialog: false, // 是否显示“复制附带信息”弹窗
     copyExtrasCounts: { whitelist: 0, blacklist: 0, administrators: 0 }, // 弹窗中仅展示数量
-    copyExtrasOptions: { whitelist: true, blacklist: true, administrators: true }, // 默认全选
-    showCopyDateDialog: false, // 是否显示复制日期调整弹窗
+    copyExtrasOptions: { whitelist: false, blacklist: false, administrators: false },
+    copyFields: [{key:'whitelist', label:'白名单'}, {key:'blacklist', label:'黑名单'}, {key:'administrators', label:'活动管理员'}],
     copyDateDialogPreview: null, // 日期调整预览信息
-    showCopyTextSyncResultDialog: false, // 是否显示文本日期同步结果弹窗
-    copyTextSyncSummary: [], // 文本日期同步结果
+    copyNextTitle: '',
+    copyDateMatchCount: 0,
+    hasCopyExtras: false,
     copySourceActivityId: '', // 复制来源活动ID
     steps: [
       { index: 1, label: '基本信息', active: true, completed: false },
@@ -433,8 +261,8 @@ Page({
         break;
 
       case 3: // 地点设置
-        if (!form.place || !form.address) {
-          wx.showToast({ title: '请选择活动地点', icon: 'none' });
+        if (this.data.locating || !this.hasUsableLocation(form)) {
+          wx.showToast({ title: '请从地图选择活动地点', icon: 'none' });
           return false;
         }
         if (form.needCheckin && (!form.checkinRadius || form.checkinRadius < 10)) {
@@ -549,12 +377,12 @@ Page({
     // 必填项检查
     const hasBasicInfo = form.title && form.type; // 步骤1
     const hasTimeInfo = form.startDate && form.startTime && form.endDate && form.endTime; // 步骤2
-    const hasLocationInfo = form.place && form.address; // 步骤3
+    const hasLocationInfo = this.hasUsableLocation(form);
     const hasParticipantInfo = form.total && form.total > 0; // 步骤4
 
     const canPublish = hasBasicInfo && hasTimeInfo && hasLocationInfo && hasParticipantInfo;
 
-    this.setData({ canPublish });
+    this.setData({ canPublish:!!canPublish, locationReady:hasLocationInfo });
   },
 
   // 表单输入
@@ -640,6 +468,7 @@ Page({
       this.setData({ enableRecurring: enabled });
     } else {
       this.setData({ [`form.${field}`]: e.detail.value });
+      if (field === 'needCheckin') this.checkCanPublish();
     }
   },
 
@@ -861,7 +690,7 @@ Page({
     const groups = [];
     for (let i = 0; i < count; i++) {
       groups.push({
-        id: `g${i + 1}`,
+        id: this.data.groups[i]?.id ?? `g${i + 1}`,
         name: this.data.groups[i]?.name || `分组${i + 1}`, // 保留已有的名称
         total: this.data.groups[i]?.total || 10,
         fee: this.data.groups[i]?.fee || 0,
@@ -869,7 +698,7 @@ Page({
         requirements: this.data.groups[i]?.requirements || '',
         description: this.data.groups[i]?.description || '',
         customFields: this.data.groups[i]?.customFields || JSON.parse(JSON.stringify(this.data.defaultCustomFields)),
-        descriptionFields: this.data.groups[i]?.descriptionFields || [] // 活动说明自定义字段
+        descriptionFields: cloneDescriptions(this.data.groups[i]?.descriptionFields || this.data.descriptionFields)
       });
     }
     this.setData({ groups, currentGroupIndex: 0 });
@@ -912,6 +741,7 @@ Page({
       feeType: firstGroup.feeType,
       requirements: firstGroup.requirements,
       description: firstGroup.description,
+      descriptionFields: cloneDescriptions(firstGroup.descriptionFields),
       customFields: JSON.parse(JSON.stringify(firstGroup.customFields))
     };
 
@@ -943,9 +773,32 @@ Page({
     });
   },
 
+  // 仅在复制后修改日期且文字中仍有对应旧日期时提醒。确认时按当前文字重新匹配。
+  promptCopyDateSync(previous) {
+    const { mode, form, copySourceActivityId } = this.data;
+    if (mode !== 'copy' || !copySourceActivityId) return;
+    const { startDate, endDate, registerDeadlineDate } = form;
+    const next = { startDate, endDate, registerDeadlineDate };
+    if (!syncCopyTextDates(this.data, previous, next).count) return;
+    wx.showModal({
+      title: '活动日期已变更',
+      content: '是否同步更新活动名称及说明中的日期和星期？',
+      cancelText: '暂不同步',
+      confirmText: '同步更新',
+      success: res => {
+        if (!res.confirm || this._unloaded || !this.draftStore().active() ||
+            this.data.mode !== 'copy' || this.data.copySourceActivityId !== copySourceActivityId ||
+            Object.keys(next).some(key => this.data.form[key] !== next[key])) return;
+        const { changes, count } = syncCopyTextDates(this.data, previous, next);
+        if (count) this.setData(changes);
+      }
+    });
+  },
+
   // 开始时间改变
   onStartTimeChange(e) {
     const { date, time } = e.detail;
+    const previous = { ...this.data.form };
     this.setData({
       'form.startDate': date || this.data.form.startDate,
       'form.startTime': time || this.data.form.startTime
@@ -959,29 +812,34 @@ Page({
     }
 
     this.checkCanPublish();
+    if (date && date !== previous.startDate) this.promptCopyDateSync(previous);
   },
 
   // 结束时间改变
   onEndTimeChange(e) {
     const { date, time } = e.detail;
+    const previous = { ...this.data.form };
     this.setData({
       'form.endDate': date || this.data.form.endDate,
       'form.endTime': time || this.data.form.endTime
     });
 
     this.checkCanPublish();
+    if (date && date !== previous.endDate) this.promptCopyDateSync(previous);
   },
 
   // 报名截止时间改变
   onRegisterDeadlineChange(e) {
     const { date, time } = e.detail;
+    const previous = { ...this.data.form };
     this.setData({
       'form.registerDeadlineDate': date || this.data.form.registerDeadlineDate,
       'form.registerDeadlineTime': time || this.data.form.registerDeadlineTime
     });
 
     // 实时校验报名截止时间
-    this.validateRegisterDeadline();
+    const valid = this.validateRegisterDeadline();
+    if (valid && date && date !== previous.registerDeadlineDate) this.promptCopyDateSync(previous);
 
     this.checkCanPublish();
   },
@@ -1018,327 +876,64 @@ Page({
     return true;
   },
 
-  // 切换地点选择模式
-  toggleLocationMode() {
-    const useRealLocation = !this.data.useRealLocation;
-    this.setData({ useRealLocation });
-    wx.showToast({
-      title: useRealLocation ? '已切换到真实定位' : '已切换到测试模式',
-      icon: 'success',
-      duration: 2000
-    });
+  // 原有活动仅修改其他内容时，保留已有地点和历史签到设置。
+  hasUsableLocation(form) {
+    if (!form.place?.trim() || !form.address?.trim()) return false;
+    if (form.needCheckin === false || validPoint(form)) return true;
+    const old = this.data.originalActivity;
+    return this.data.mode === 'edit' && old?.needCheckin === true &&
+      old.place === form.place && old.address === form.address &&
+      old.latitude === form.latitude && old.longitude === form.longitude;
   },
 
-  // 选择地点 - 根据模式选择不同的方式
   chooseLocation() {
-    console.log('点击选择地点，当前模式:', this.data.useRealLocation ? '真实定位' : '测试模式');
-
-    if (this.data.useRealLocation) {
-      // 真实定位模式 - 使用微信原生API
-      this.useRealLocationPicker();
-    } else {
-      // 测试模式 - 使用预设地点列表
-      this.showLocationPicker();
-    }
-  },
-
-  // 真实GPS定位选择器
-  useRealLocationPicker() {
-    console.log('✅ [定位] 开始使用真实GPS定位');
-
-    // 首先检查位置权限
-    wx.getSetting({
-      success: (res) => {
-        console.log('✅ [定位] 当前权限设置:', res.authSetting);
-
-        // 检查位置权限状态
-        const hasLocationAuth = res.authSetting['scope.userLocation'];
-
-        if (hasLocationAuth === false) {
-          // 用户之前拒绝过位置权限
-          console.warn('⚠️ [定位] 用户之前拒绝了位置权限');
-          wx.showModal({
-            title: '需要位置权限',
-            content: '真实定位功能需要访问您的位置信息，请在设置中开启位置权限',
-            confirmText: '去设置',
-            cancelText: '使用测试模式',
-            success: (modalRes) => {
-              if (modalRes.confirm) {
-                // 打开设置页面
-                wx.openSetting({
-                  success: (settingRes) => {
-                    console.log('✅ [定位] 设置页返回:', settingRes.authSetting);
-                    if (settingRes.authSetting['scope.userLocation']) {
-                      wx.showToast({ title: '权限已开启', icon: 'success' });
-                      // 重新调用选择地点
-                      setTimeout(() => {
-                        this.callChooseLocation();
-                      }, 1000);
-                    }
-                  }
-                });
-              } else {
-                // 切换到测试模式
-                this.setData({ useRealLocation: false });
-                wx.showToast({ title: '已切换到测试模式', icon: 'success' });
-              }
-            }
-          });
-          return;
-        }
-
-        // 如果有权限或者首次请求，直接调用选择地点
-        console.log('✅ [定位] 权限正常，调用选择地点');
-        this.callChooseLocation();
-      },
-      fail: (err) => {
-        console.error('❌ [定位] 获取权限设置失败:', err);
-        // 降级处理，直接尝试调用
-        this.callChooseLocation();
+    const store = this.draftStore();
+    if (this.data.isPublishing || this.data.locating || !store.active()) return;
+    this.setData({ locating:true });
+    chooseActivityLocation(wx, (state, point) => {
+      if (this._unloaded || !store.active()) return;
+      if (!point) {
+        const status = state === 'cancel' ? (this.data.form.place ? 'edit' : '') : state;
+        this.setData({ locating:false, locationState:status });
+        return;
       }
+      this.setData({
+        'form.place':point.place, 'form.address':point.address,
+        'form.latitude':point.latitude, 'form.longitude':point.longitude,
+        locating:false, locationState:'done'
+      });
+      this.checkCanPublish();
     });
   },
 
-  // 调用微信选择地点API
-  callChooseLocation() {
-    console.log('✅ [定位] 调用 wx.chooseLocation');
-
-    // 检查是否需要隐私授权（微信基础库 2.32.3 及以上）
-    if (wx.requirePrivacyAuthorize) {
-      wx.requirePrivacyAuthorize({
-        success: () => {
-          console.log('✅ [定位] 隐私授权成功');
-          this.doChooseLocation();
+  locationAction() {
+    if (this.data.locating || this.data.isPublishing || !this.draftStore().active()) return;
+    const state = this.data.locationState;
+    if (state === 'done') return this.next();
+    if (state === 'deny') {
+      wx.openSetting({
+        success: res => {
+          if (!this._unloaded && res.authSetting?.['scope.userLocation']) this.chooseLocation();
         },
-        fail: (err) => {
-          console.error('❌ [定位] 隐私授权失败:', err);
-          wx.showToast({
-            title: '需要同意隐私协议才能使用定位功能',
-            icon: 'none',
-            duration: 3000
-          });
-        }
+        fail: () => wx.showToast({ title:'暂时无法打开设置，请重试', icon:'none' })
       });
+    } else if (state === 'privacy') {
+      const policy = () => wx.navigateTo({ url:'/pages/policy/index' });
+      if (wx.openPrivacyContract) wx.openPrivacyContract({ fail:policy });
+      else policy();
     } else {
-      // 低版本微信，直接调用
-      this.doChooseLocation();
+      this.chooseLocation();
     }
   },
 
-  // 执行选择地点操作
-  doChooseLocation() {
-    wx.chooseLocation({
-      success: (res) => {
-        console.log('✅ [定位] 选择地点成功:', res);
-
-        this.setData({
-          'form.place': res.name,
-          'form.address': res.address,
-          'form.latitude': res.latitude,
-          'form.longitude': res.longitude
-        });
-
-        wx.showToast({
-          title: '已选择：' + res.name,
-          icon: 'success',
-          duration: 2000
-        });
-
-        // 检查是否可以发布
-        this.checkCanPublish();
-      },
-      fail: (err) => {
-        console.error('❌ [定位] 选择地点失败:', err);
-
-        // 友好的错误提示
-        if (err.errMsg && err.errMsg.includes('cancel')) {
-          // 用户取消选择
-          console.log('⚠️ [定位] 用户取消选择地点');
-          return;
-        } else if (err.errMsg && (err.errMsg.includes('authorize') || err.errMsg.includes('auth'))) {
-          // 权限未授予
-          console.warn('⚠️ [定位] 权限未授予');
-          wx.showModal({
-            title: '需要位置权限',
-            content: '请在设置中允许小程序访问您的位置信息',
-            confirmText: '去设置',
-            cancelText: '使用测试模式',
-            success: (modalRes) => {
-              if (modalRes.confirm) {
-                wx.openSetting({
-                  success: (settingRes) => {
-                    if (settingRes.authSetting['scope.userLocation']) {
-                      wx.showToast({ title: '权限已开启，请重新选择', icon: 'success' });
-                    }
-                  }
-                });
-              } else {
-                this.setData({ useRealLocation: false });
-                wx.showToast({ title: '已切换到测试模式', icon: 'success' });
-              }
-            }
-          });
-          return;
-        } else if (err.errMsg && err.errMsg.includes('privacy')) {
-          console.warn('⚠️ [定位] 隐私协议未授权');
-          wx.showModal({
-            title: '需要同意隐私政策',
-            content: '真实定位依赖隐私授权，请先在弹出的隐私指引中同意授权，或切换回测试模式使用预设地点。',
-            confirmText: '切换测试模式',
-            cancelText: '稍后再试',
-            success: (modalRes) => {
-              if (modalRes.confirm) {
-                this.setData({ useRealLocation: false });
-                wx.showToast({ title: '已切换到测试模式', icon: 'success' });
-              }
-            }
-          });
-          return;
-        } else {
-          // 其他错误
-          console.error('❌ [定位] 其他错误:', err.errMsg);
-          wx.showModal({
-            title: '选择地点失败',
-            content: '定位功能暂时无法使用，建议切换到测试模式使用预设地点\n\n错误信息：' + (err.errMsg || '未知错误'),
-            confirmText: '切换测试模式',
-            cancelText: '我知道了',
-            success: (modalRes) => {
-              if (modalRes.confirm) {
-                this.setData({ useRealLocation: false });
-                wx.showToast({ title: '已切换到测试模式', icon: 'success' });
-              }
-            }
-          });
-        }
-      }
-    });
+  locationSecondary() {
+    if (this.data.locating || this.data.isPublishing || !this.draftStore().active()) return;
+    if (this.data.locationState === 'done') return this.chooseLocation();
+    if (this.data.form.place || !this.data.showDraftButtons) this.setData({ locationState:'' });
+    else this.saveDraft();
   },
 
-  // 原生地点选择器（已禁用，避免隐私协议问题）
-  useNativeLocationPicker() {
-    console.log('原生选择器已禁用，使用自定义选择器');
-    // 直接使用自定义选择器
-    this.showLocationPicker();
-  },
-
-  // 显示地点选择器（用于模拟器）
-  showLocationPicker() {
-    console.log('显示地点选择器');
-
-    const that = this;
-    const presetLocations = [
-      { name: '北京大学', address: '北京市海淀区颐和园路5号', latitude: 39.9925, longitude: 116.3061 },
-      { name: '清华大学', address: '北京市海淀区清华园1号', latitude: 39.9990, longitude: 116.3262 },
-      { name: '中关村创业大街', address: '北京市海淀区中关村大街', latitude: 39.9796, longitude: 116.3089 },
-      { name: '国家图书馆', address: '北京市海淀区中关村南大街33号', latitude: 39.9354, longitude: 116.3235 },
-      { name: '鸟巢（国家体育场）', address: '北京市朝阳区国家体育场南路1号', latitude: 39.9928, longitude: 116.3972 },
-      { name: '手动输入', address: '', latitude: 39.9042, longitude: 116.4074 }
-    ];
-
-    wx.showActionSheet({
-      itemList: ['北京大学', '清华大学', '中关村创业大街', '国家图书馆', '鸟巢（国家体育场）', '手动输入'],
-      success: function(res) {
-        console.log('选择了索引:', res.tapIndex);
-        const selected = presetLocations[res.tapIndex];
-
-        if (selected.name === '手动输入') {
-          // 手动输入地点
-          that.manualInputLocation();
-        } else {
-          // 使用预设地点
-          console.log('设置地点:', selected);
-          that.setData({
-            'form.place': selected.name,
-            'form.address': selected.address,
-            'form.latitude': selected.latitude,
-            'form.longitude': selected.longitude
-          });
-          wx.showToast({
-            title: '已选择：' + selected.name,
-            icon: 'success',
-            duration: 2000
-          });
-          // 检查是否可以发布
-          that.checkCanPublish();
-        }
-      },
-      fail: function(err) {
-        console.log('取消选择或失败:', err);
-      }
-    });
-  },
-
-  // 手动输入地点
-  manualInputLocation() {
-    console.log('手动输入地点');
-
-    try {
-      wx.showModal({
-        title: '输入地点名称',
-        editable: true,
-        placeholderText: '例如：北京大学',
-        success: (res) => {
-          console.log('第一步输入结果:', res);
-          if (res.confirm && res.content) {
-            const placeName = res.content.trim();
-
-            if (!placeName) {
-              wx.showToast({ title: '地点名称不能为空', icon: 'none' });
-              return;
-            }
-
-            // 第二步：输入详细地址
-            try {
-              wx.showModal({
-                title: '输入详细地址',
-                editable: true,
-                placeholderText: '例如：北京市海淀区颐和园路5号',
-                success: (addrRes) => {
-                  console.log('第二步输入结果:', addrRes);
-                  if (addrRes.confirm && addrRes.content) {
-                    const address = addrRes.content.trim();
-
-                    if (!address) {
-                      wx.showToast({ title: '地址不能为空', icon: 'none' });
-                      return;
-                    }
-
-                    // 使用默认坐标（北京市中心）
-                    const latitude = 39.9042 + Math.random() * 0.1;
-                    const longitude = 116.4074 + Math.random() * 0.1;
-
-                    console.log('设置地点数据:', { placeName, address, latitude, longitude });
-
-                    this.setData({
-                      'form.place': placeName,
-                      'form.address': address,
-                      'form.latitude': latitude,
-                      'form.longitude': longitude
-                    });
-
-                    wx.showToast({ title: '地点已设置', icon: 'success' });
-
-                    // 检查是否可以发布
-                    this.checkCanPublish();
-                  } else {
-                    console.log('用户取消输入地址');
-                  }
-                }
-              });
-            } catch (error) {
-              console.error('输入地址异常:', error);
-              wx.showToast({ title: '输入失败，请重试', icon: 'none' });
-            }
-          } else {
-            console.log('用户取消输入地点名称');
-          }
-        }
-      });
-    } catch (error) {
-      console.error('输入地点名称异常:', error);
-      wx.showToast({ title: '输入失败，请重试', icon: 'none' });
-    }
-  },
+  onUnload() { this._unloaded = true; },
 
   // 添加自定义字段
   addField() {
@@ -1741,7 +1336,6 @@ Page({
         // 返回选定照片的本地文件路径列表，tempFilePath可以作为img标签的src属性显示图片
         const tempFilePath = res.tempFilePaths[0];
 
-        console.log('海报已选择:', tempFilePath);
 
         // 保存到表单数据
         this.setData({
@@ -1755,7 +1349,7 @@ Page({
         });
       },
       fail: (err) => {
-        console.error('选择图片失败:', err);
+        console.error('选择图片失败');
 
         // 友好的错误提示
         let errorMsg = '选择图片失败';
@@ -1778,7 +1372,23 @@ Page({
   },
 
   // 保存草稿
+  draftStore() {
+    if (!this._drafts) this._drafts = drafts.forAccount(app, wx);
+    return this._drafts;
+  },
+
+  onShow() {
+    if (this._drafts && !this._drafts.active()) {
+      this.cancelCopyExtras();
+      this.setData({ form: {}, groups: [], descriptionFields: [], defaultCustomFields: [],
+        copiedWhitelist:'', copiedBlacklist:'', copiedAdministratorIds:[], copySource:null, copyDateDialogPreview:null,
+        currentDraftId:'', canPublish:false });
+      wx.switchTab({ url: '/pages/home/index' });
+    }
+  },
+
   saveDraft() {
+    if (this.data.isPublishing) return;
     try {
       const { form, groups, defaultCustomFields, descriptionFields, currentDraftId } = this.data;
 
@@ -1788,58 +1398,31 @@ Page({
         return;
       }
 
-      // 获取现有草稿列表
-      let drafts = wx.getStorageSync('activity_drafts') || [];
-      const nowIso = new Date().toISOString();
-
-      const buildDraftPayload = (draftId, createdAt) => ({
-        draftId,
-        form: { ...form },
-        groups: groups.map(g => ({ ...g })),
-        defaultCustomFields: JSON.parse(JSON.stringify(defaultCustomFields)),
-        descriptionFields: JSON.parse(JSON.stringify(descriptionFields)),
-        createdAt: createdAt || nowIso,
-        updatedAt: nowIso
-      });
-
-      if (currentDraftId) {
-        const existingIndex = drafts.findIndex(d => d.draftId === currentDraftId);
-        if (existingIndex >= 0) {
-          const existing = drafts[existingIndex] || {};
-          const updated = buildDraftPayload(currentDraftId, existing.createdAt);
-          drafts.splice(existingIndex, 1);
-          drafts.unshift(updated); // 更新后置顶
-          drafts = drafts.slice(0, 10);
-          wx.setStorageSync('activity_drafts', drafts);
-          wx.showToast({ title: '草稿已更新', icon: 'success' });
-          return;
-        }
-
-        // 找不到对应草稿：重新生成一条并提示
-        const newId = `draft_${Date.now()}`;
-        drafts.unshift(buildDraftPayload(newId, nowIso));
-        drafts = drafts.slice(0, 10);
-        wx.setStorageSync('activity_drafts', drafts);
-        this.setData({ currentDraftId: newId });
-        wx.showToast({ title: '草稿不存在，已重新生成并保存', icon: 'success' });
-        return;
-      }
-
-      // 首次保存：生成新草稿并记住 draftId，后续保存更新同一条
-      const newId = `draft_${Date.now()}`;
-      drafts.unshift(buildDraftPayload(newId, nowIso)); // 最新的放在最前面
-      drafts = drafts.slice(0, 10);
-      wx.setStorageSync('activity_drafts', drafts);
-      this.setData({ currentDraftId: newId });
-      wx.showToast({ title: '草稿已保存', icon: 'success' });
+      const store = this.draftStore();
+      const entries = store.read();
+      const existing = entries.find(d => d.draftId === currentDraftId);
+      const now = new Date().toISOString();
+      const draftId = existing?.draftId || 'draft_' + Date.now();
+      const draft = {
+        draftId, form, groups, defaultCustomFields, descriptionFields,
+        createdAt: existing?.createdAt || now, updatedAt: now
+      };
+      store.save([draft].concat(entries.filter(d => d.draftId !== draftId)));
+      this.setData({ currentDraftId: draftId });
+      wx.showToast({ title: existing ? '草稿已更新' : '草稿已保存', icon: 'success' });
     } catch (err) {
-      console.error('保存草稿失败:', err);
+      console.error('保存草稿失败');
       wx.showToast({ title: '保存失败', icon: 'none' });
     }
   },
 
   // 复制活动 - 跳转到选择页面
   copyActivity() {
+    if (!this.draftStore().active() || this.data.isPublishing) return;
+    // 编辑定时活动时单独进入新建流程，避免复制后仍以原 ID 更新。
+    if (this.data.mode === 'edit') {
+      return wx.navigateTo({ url:'/pkg-biz/create/index?mode=copy' });
+    }
     wx.navigateTo({
       url: '/pages/activities/copy-activity'
     });
@@ -1847,13 +1430,8 @@ Page({
 
   // 从复制页面返回后加载选中的活动/草稿
   loadCopiedActivity(selectedId) {
-    const { activities } = this.data;
-
-    // 查找选中的项
-    const drafts = wx.getStorageSync('activity_drafts') || [];
-    const draft = drafts.find(d => d.draftId === selectedId);
-
-    if (draft) {
+    if (!this.draftStore().active()) return;
+    if (String(selectedId).startsWith('draft_')) {
       // 加载草稿
       this.loadDraftData(selectedId);
     } else {
@@ -1862,157 +1440,107 @@ Page({
     }
   },
 
-  // 复制活动：附带信息选择弹窗
+  // 每次从原活动重新生成，预览与最终带入使用同一份结果。
   openCopyExtrasDialog(pendingPayload, pendingExtras, counts) {
     this._pendingCopyPayload = pendingPayload;
     this._pendingCopyExtras = pendingExtras;
-    this._pendingCopyDatePlan = null;
-
+    const options = {};
+    this.data.copyFields.forEach(({ key }) => { options[key] = counts[key] > 0; });
     this.setData({
       showCopyExtrasDialog: true,
-      showCopyDateDialog: false,
-      copyDateDialogPreview: null,
-      showCopyTextSyncResultDialog: false,
-      copyTextSyncSummary: [],
-      copyExtrasCounts: counts || { whitelist: 0, blacklist: 0, administrators: 0 },
-      copyExtrasOptions: { whitelist: true, blacklist: true, administrators: true }
+      copySource: { id: pendingPayload.copySourceActivityId, title: pendingPayload.form.title,
+        image: pendingPayload.previewImageUrl, date: pendingPayload.form.startDate },
+      copyExtrasCounts: counts,
+      copyExtrasOptions: options,
+      hasCopyExtras: Object.values(options).some(Boolean),
+      ...this.prepareCopyDate('recommended')
     });
   },
 
   noop() {},
 
-  copyExtrasSelectAll(e) {
-    const value = String(e.currentTarget?.dataset?.value || '1');
-    const checked = value === '1';
-    this.setData({
-      copyExtrasOptions: { whitelist: checked, blacklist: checked, administrators: checked }
-    });
+  copyNow() {
+    return Date.now() + (this._serverOffset || 0);
+  },
+
+  prepareCopyDate(mode, selectedDate) {
+    const payload = this._pendingCopyPayload;
+    const form = payload.form;
+    const plan = planCopy(form, this.copyNow(), mode === 'original' ? form.startDate : selectedDate);
+    const adjusted = plan && mode !== 'original' ? plan.adjustedForm : {};
+    const { changes, count } = syncCopyTextDates(payload, form, adjusted);
+    changes.form.title = changes.form.title.replace(/(?:\s+\(副本\))+\s*$/, '') || form.title;
+    this._preparedCopy = { ...payload, ...changes, form: { ...changes.form, ...adjusted } };
+    return {
+      copyDateMode: mode,
+      copyDateDialogPreview: plan,
+      copyNextTitle: changes.form.title,
+      copyDateMatchCount: count
+    };
+  },
+
+  selectCopyDate(e) {
+    if (!this._pendingCopyPayload) return;
+    const mode = e.currentTarget.dataset.mode;
+    this.setData(this.prepareCopyDate(mode, mode === 'custom' ? e.detail.value : undefined));
+  },
+
+  copyExtrasSelectAll() {
+    const { copyExtrasOptions: options, copyExtrasCounts: counts, copyFields } = this.data;
+    const checked = copyFields.some(item => counts[item.key] > 0 && !options[item.key]);
+    const next = {};
+    copyFields.forEach(item => { next[item.key] = checked && counts[item.key] > 0; });
+    this.setData({ copyExtrasOptions: next });
   },
 
   onCopyExtrasChange(e) {
-    const values = Array.isArray(e.detail?.value) ? e.detail.value : [];
-    this.setData({
-      copyExtrasOptions: {
-        whitelist: values.includes('whitelist'),
-        blacklist: values.includes('blacklist'),
-        administrators: values.includes('administrators')
-      }
-    });
+    const key = e.currentTarget.dataset.key;
+    if (this.data.copyExtrasCounts[key] > 0) this.setData({ ['copyExtrasOptions.' + key]: !!e.detail.value });
+  },
+
+  clearPendingCopy() {
+    this._pendingCopyPayload = null;
+    this._pendingCopyExtras = null;
+    this._preparedCopy = null;
   },
 
   cancelCopyExtras() {
-    this._pendingCopyPayload = null;
-    this._pendingCopyExtras = null;
-    this._pendingCopyDatePlan = null;
-    this.setData({ showCopyExtrasDialog: false });
-  },
-
-  finalizeCopyActivityPayload(payload, textSyncSummary = []) {
-    const safeSummary = Array.isArray(textSyncSummary) ? textSyncSummary : [];
-
-    this._pendingCopyPayload = null;
-    this._pendingCopyExtras = null;
-    this._pendingCopyDatePlan = null;
-
-    this.setData({
-      ...payload,
-      showCopyExtrasDialog: false,
-      showCopyDateDialog: false,
-      copyDateDialogPreview: null,
-      showCopyTextSyncResultDialog: safeSummary.length > 0,
-      copyTextSyncSummary: safeSummary
-    });
-
-    this.checkCanPublish();
-    if (safeSummary.length === 0) {
-      wx.showToast({ title: '复制成功', icon: 'success' });
-    }
-  },
-
-  openCopyDateDialog(payload) {
-    const datePlan = buildCopyDateAdjustmentPlan(payload?.form, new Date());
-    if (!hasCopyDateAdjustment(datePlan)) {
-      this.finalizeCopyActivityPayload(payload);
-      return;
-    }
-
-    this._pendingCopyPayload = payload;
-    this._pendingCopyDatePlan = datePlan;
-
-    this.setData({
-      showCopyExtrasDialog: false,
-      showCopyDateDialog: true,
-      copyDateDialogPreview: datePlan
-    });
-  },
-
-  keepCopyOriginalDates() {
-    if (!this._pendingCopyPayload) {
-      this.setData({
-        showCopyDateDialog: false,
-        copyDateDialogPreview: null
-      });
-      return;
-    }
-
-    this.finalizeCopyActivityPayload(this._pendingCopyPayload);
-  },
-
-  applyCopyDateAdjustment() {
-    const payload = this._pendingCopyPayload;
-    const datePlan = this._pendingCopyDatePlan;
-
-    if (!payload || !datePlan) {
-      this.setData({
-        showCopyDateDialog: false,
-        copyDateDialogPreview: null
-      });
-      return;
-    }
-
-    const nextPayload = JSON.parse(JSON.stringify(payload));
-    nextPayload.form = {
-      ...nextPayload.form,
-      ...datePlan.adjustedForm
-    };
-
-    const textSyncSummary = syncCopyTextDates(nextPayload, datePlan);
-    this.finalizeCopyActivityPayload(nextPayload, textSyncSummary);
-  },
-
-  closeCopyTextSyncResultDialog() {
-    this.setData({
-      showCopyTextSyncResultDialog: false,
-      copyTextSyncSummary: []
-    });
+    this.clearPendingCopy();
+    this.setData({ showCopyExtrasDialog:false, copySource:null, copyDateDialogPreview:null,
+      copyNextTitle:'', copyDateMatchCount:0 });
   },
 
   confirmCopyExtras() {
-    const payload = this._pendingCopyPayload;
+    const payload = this._preparedCopy;
     const extras = this._pendingCopyExtras;
-    const { copyExtrasOptions } = this.data;
+    const { copyExtrasOptions, copyDateMode, copyDateDialogPreview } = this.data;
+    if (!payload || !extras || !this.draftStore().active()) return this.cancelCopyExtras();
 
-    if (!payload || !extras) {
-      this.setData({ showCopyExtrasDialog: false });
-      return;
+    if (copyDateMode === 'recommended' && copyDateDialogPreview &&
+        planCopy(this._pendingCopyPayload.form, this.copyNow())?.adjustedForm.startDate !== payload.form.startDate) {
+      this.setData(this.prepareCopyDate('recommended'));
+      return wx.showToast({ title: '推荐日期已变化，请核对', icon: 'none' });
     }
 
-    const copiedWhitelist = copyExtrasOptions.whitelist ? (extras.copiedWhitelist || '') : '';
-    const copiedBlacklist = copyExtrasOptions.blacklist ? (extras.copiedBlacklist || '') : '';
-    const copiedAdministratorIds = copyExtrasOptions.administrators ? (extras.copiedAdministratorIds || []) : [];
-
-    const resolvedPayload = {
+    this.clearPendingCopy();
+    this.setData({
       ...payload,
-      copiedWhitelist,
-      copiedBlacklist,
-      copiedAdministratorIds
-    };
-
-    this.openCopyDateDialog(resolvedPayload);
+      copiedWhitelist: copyExtrasOptions.whitelist ? extras.copiedWhitelist : '',
+      copiedBlacklist: copyExtrasOptions.blacklist ? extras.copiedBlacklist : '',
+      copiedAdministratorIds: copyExtrasOptions.administrators ? extras.copiedAdministratorIds : [],
+      locationState:'', locating:false, originalActivity:null,
+      mode:'copy', activityId:'', pageTitle:'创建活动', publishButtonText:'发布',
+      currentDraftId:'', currentGroupIndex:0, currentPublishRequestId:'', enableScheduledPublish:false,
+      showCopyExtrasDialog:false, copySource:null, copyDateDialogPreview:null,
+      copyNextTitle:'', copyDateMatchCount:0
+    });
+    this.checkCanPublish();
+    wx.showToast({ title: '已带入创建页', icon: 'success' });
   },
 
   // 发布活动
   async publish() {
+    if (!this.draftStore().active()) return this.onShow();
     if (this.data.isPublishing) {
       wx.showToast({ title: '正在提交，请勿重复操作', icon: 'none' });
       return;
@@ -2031,6 +1559,12 @@ Page({
       copySourceActivityId
     } = this.data;
 
+    if (this.data.locating) return;
+    if (form.place && !this.hasUsableLocation(form)) {
+      this.setCurrentStep(3);
+      wx.showToast({ title:'请从地图选择活动地点', icon:'none' });
+      return;
+    }
     // 检查是否可以发布
     if (!canPublish) {
       wx.showToast({ title: '请完善必填信息', icon: 'none', duration: 2000 });
@@ -2194,6 +1728,7 @@ Page({
       activityData.requirements = form.requirements || '';
       activityData.description = form.description || '';
       activityData.customFields = defaultCustomFields;
+      activityData.descriptionFields = cloneDescriptions(this.data.descriptionFields);
     }
 
     // 复制（含列表复制/页内复制）后可带入白名单/黑名单
@@ -2244,6 +1779,7 @@ Page({
       activityData.actualPublishTime = `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;  // 【修复】使用 'T' 分隔符
     }
 
+    if (!this.draftStore().active()) return this.onShow();
     const guardKey = this.getPublishGuardKey();
     if (!submitGuard.lock(guardKey, 10000)) {
       wx.showToast({ title: '正在提交，请勿重复操作', icon: 'none' });
@@ -2278,6 +1814,7 @@ Page({
         result = await activityAPI.create(activityData);
       }
 
+      if (!this.draftStore().active()) { wx.hideLoading(); return this.onShow(); }
       if (result.code === 0) {
         const targetId = isEdit ? activityId : result.data.id;
         let adminCopyResult = null;
@@ -2288,7 +1825,7 @@ Page({
         }
 
         wx.hideLoading();
-
+        if (!this.draftStore().active()) return this.onShow();
         // 如果启用了定时发布，添加定时任务
         if (enableScheduledPublish) {
           const scheduledDateTime = `${scheduledPublishDate} ${scheduledPublishTime}`;
@@ -2316,19 +1853,16 @@ Page({
           }, 1600);
         }
 
-        // 发布成功后：自动删除对应草稿（按 currentDraftId），并兼容清理旧 key
+        // 发布成功后仅删除本次编辑的本人草稿。
         try {
           const draftId = this.data.currentDraftId;
           if (draftId) {
-            const drafts = wx.getStorageSync('activity_drafts') || [];
-            const nextDrafts = drafts.filter(d => d.draftId !== draftId);
-            wx.setStorageSync('activity_drafts', nextDrafts);
+            this.draftStore().remove(draftId);
             this.setData({ currentDraftId: '' });
           }
         } catch (e) {
-          console.warn('发布成功后清理草稿失败（不影响发布）:', e);
+          console.warn('发布成功后清理草稿失败（不影响发布）');
         }
-        wx.removeStorageSync('activity_draft');
 
         // 跳转到我的活动页面
         setTimeout(() => {
@@ -2353,7 +1887,7 @@ Page({
       }
     } catch (err) {
       wx.hideLoading();
-      console.error('操作失败:', err);
+      console.error('操作失败');
 
       // 解析并展示错误信息
       if (err && err.data) {
@@ -2387,6 +1921,7 @@ Page({
 
     let success = 0;
     for (let userIndex = 0; userIndex < uniqueIds.length; userIndex += 1) {
+      if (!this.draftStore().active()) break;
       const userId = uniqueIds[userIndex];
       try {
         const res = await administratorAPI.addAdministratorSilent(activityId, userId);
@@ -2513,7 +2048,7 @@ Page({
       return; // 中止页面加载
     }
     // ========== 登录检查结束 ==========
-
+    this.draftStore();
     // 设置今天的日期
     const today = new Date();
     const todayDate = formatDateTime(today.toISOString(), 'YYYY-MM-DD');
@@ -2526,6 +2061,7 @@ Page({
 
     if (isRestrictedCreateMode(mode)) {
       const access = await getCreateActivityAccess();
+      if (!this.draftStore().active()) return this.onShow();
       if (!access.canCreate) {
         wx.showModal({
           title: '无权限进入',
@@ -2556,7 +2092,7 @@ Page({
         this.loadActivityForCopy(activityId);
       } else {
         // 显示选择对话框
-        this.showCopySourceDialog();
+        this.copyActivity();
       }
     } else if (mode === 'draft') {
       // 草稿模式
@@ -2573,8 +2109,9 @@ Page({
   // 创建模式：加载用户资料作为默认联系人信息
   async loadUserProfileForCreate() {
     try {
+      const store = this.draftStore();
       const result = await userAPI.getProfile();
-
+      if (!store.active() || this.data.copySourceActivityId || this.data.showCopyExtrasDialog) return;
       if (result.code === 0 && result.data) {
         const profile = result.data;
 
@@ -2583,14 +2120,9 @@ Page({
           'form.organizerPhone': profile.phone || '',
           'form.organizerWechat': profile.nickname || ''
         });
-
-        console.log('已加载用户资料作为默认联系人信息:', {
-          phone: profile.phone || '(空)',
-          wechat: profile.nickname || '(空)'
-        });
       }
     } catch (err) {
-      console.warn('加载用户资料失败，使用空默认值:', err);
+      console.warn('加载用户资料失败，使用空默认值');
       // 失败时不影响创建流程，保持空值即可
     }
   },
@@ -2600,11 +2132,12 @@ Page({
     try {
       wx.showLoading({ title: '加载中...' });
 
-      const currentUserId = app.globalData.currentUserId || 'u1';
+      const store = this.draftStore();
+      const currentUserId = app.globalData.currentUserId;
 
       // 从后端API获取活动详情
       const detailResult = await activityAPI.getDetail(activityId);
-
+      if (!store.active()) return wx.hideLoading();
       if (detailResult.code !== 0) {
         throw new Error(detailResult.message || '获取活动详情失败');
       }
@@ -2763,19 +2296,12 @@ Page({
       if (match) maxCustomId = Math.max(maxCustomId, Number(match[1]));
     });
 
-    let maxDescId = 0;
-    const descFieldsForScan = form.hasGroups
-      ? normalizedGroups.reduce((acc, g) => acc.concat(g.descriptionFields || []), [])
-      : (this.data.descriptionFields || []);
-    descFieldsForScan.forEach(f => {
-      const match = String((f && f.id) || '').match(/^desc_(\d+)$/);
-      if (match) maxDescId = Math.max(maxDescId, Number(match[1]));
-    });
 
     // 判断活动状态，已发布的活动不显示草稿和复制按钮
     const isPublished = activity.status && activity.status !== '草稿';
 
     this.setData({
+        locationState:'',
       form,
       groups: normalizedGroups,
       originalActivity: activity,
@@ -2783,16 +2309,14 @@ Page({
       fieldEditability,
       defaultCustomFields,
       nextFieldId: Math.max(this.data.nextFieldId || 1, maxCustomId + 1),
-      nextDescFieldId: Math.max(this.data.nextDescFieldId || 1, maxDescId + 1),
+      descriptionFields: cloneDescriptions(activity.descriptionFields),
+      nextDescFieldId: nextDescriptionId(activity),
       previewImageUrl: getActivityImage(activity.image, activity.type), // 设置预览图片
       copiedWhitelist: '',
       copiedBlacklist: '',
       copiedAdministratorIds: [],
       copySourceActivityId: '',
-      showCopyDateDialog: false,
       copyDateDialogPreview: null,
-      showCopyTextSyncResultDialog: false,
-      copyTextSyncSummary: [],
       // 编辑模式的显示控制
       pageTitle: '活动编辑',
       showDraftButtons: !isPublished, // 已发布活动不显示草稿和复制按钮
@@ -2808,7 +2332,7 @@ Page({
       wx.hideLoading();
     } catch (err) {
       wx.hideLoading();
-      console.error('加载活动数据失败:', err);
+      console.error('加载活动数据失败');
       wx.showModal({
         title: '加载失败',
         content: err.message || '无法加载活动数据',
@@ -2821,11 +2345,14 @@ Page({
   // 加载活动数据用于复制
   async loadActivityForCopy(activityId) {
     try {
+      const store = this.draftStore();
+      if (!store.active()) return;
+      const request = this._copyRequest = (this._copyRequest || 0) + 1;
       wx.showLoading({ title: '加载中...' });
 
       // 从后端API获取活动详情
       const detailResult = await activityAPI.getDetail(activityId);
-
+      if (!store.active() || request !== this._copyRequest) return wx.hideLoading();
       if (detailResult.code !== 0) {
         throw new Error(detailResult.message || '获取活动详情失败');
       }
@@ -2835,12 +2362,10 @@ Page({
       if (!activity) {
         wx.hideLoading();
         wx.showToast({ title: '活动不存在', icon: 'none' });
-        setTimeout(() => {
-          this.showCopySourceDialog();
-        }, 1500);
         return;
       }
-
+      const server = stamp(activity.serverTime);
+      this._serverOffset = Number.isFinite(server) ? server - Date.now() : 0;
       // 复制活动数据（但不包括ID和状态）
       // 【修复】使用统一的日期时间解析函数
       const parseDateTime = (dateTimeStr) => {
@@ -2871,7 +2396,7 @@ Page({
         : startDateTime;
 
       const form = {
-        title: `${activity.title} (副本)`,
+        title: activity.title || '',
         desc: activity.desc || '',
         type: activity.type,
         typeIndex: TYPE_OPTIONS.indexOf(activity.type),
@@ -2892,11 +2417,9 @@ Page({
         longitude: activity.longitude,
         checkinRadius: activity.checkinRadius || 500,
         needCheckin: activity.needCheckin !== undefined ? activity.needCheckin : true,
-        needCheckin: activity.needCheckin !== undefined ? activity.needCheckin : true,
         total: activity.total,
         minParticipants: activity.minParticipants || 0,
         needReview: activity.needReview || false,
-        notifyUsers: activity.notifyUsers === true,
         notifyUsers: activity.notifyUsers === true,
         fee: activity.fee || 0,
         feeType: activity.feeType || '免费',
@@ -2913,7 +2436,8 @@ Page({
       // 复制白名单和黑名单
       const copiedWhitelist = normalizeToJsonString(activity.whitelist);
       const copiedBlacklist = normalizeToJsonString(activity.blacklist);
-      const copiedAdministratorIds = Array.isArray(activity.administrators)
+      const isOwner = String(activity.organizerId) === drafts.owner(app);
+      const copiedAdministratorIds = isOwner && Array.isArray(activity.administrators)
         ? Array.from(new Set(activity.administrators
           .map(a => a && (a.id || a.userId))
           .filter(Boolean)))
@@ -2952,14 +2476,6 @@ Page({
         if (match) maxCustomId = Math.max(maxCustomId, Number(match[1]));
       });
 
-      let maxDescId = 0;
-      const descFieldsForScan = form.hasGroups
-        ? normalizedGroups.reduce((acc, g) => acc.concat(g.descriptionFields || []), [])
-        : (this.data.descriptionFields || []);
-      descFieldsForScan.forEach(f => {
-        const match = String((f && f.id) || '').match(/^desc_(\d+)$/);
-        if (match) maxDescId = Math.max(maxDescId, Number(match[1]));
-      });
 
       const steps = this.data.steps.map(s => ({ ...s, completed: true }));
 
@@ -2968,7 +2484,8 @@ Page({
         groups: normalizedGroups,
         defaultCustomFields,
         nextFieldId: Math.max(this.data.nextFieldId || 1, maxCustomId + 1),
-        nextDescFieldId: Math.max(this.data.nextDescFieldId || 1, maxDescId + 1),
+        descriptionFields: cloneDescriptions(activity.descriptionFields),
+        nextDescFieldId: nextDescriptionId(activity),
         previewImageUrl: getActivityImage(activity.image, activity.type),
         copySourceActivityId: activity.id,
         steps
@@ -2988,15 +2505,12 @@ Page({
       );
     } catch (err) {
       wx.hideLoading();
-      console.error('加载活动数据失败:', err);
+      console.error('加载活动数据失败');
       wx.showToast({
         title: err.message || '加载失败',
         icon: 'none',
         duration: 2000
       });
-      setTimeout(() => {
-        this.showCopySourceDialog();
-      }, 2000);
     }
   },
 
@@ -3005,7 +2519,7 @@ Page({
   loadDraft(draftId) {
     try {
       // 获取草稿列表
-      const drafts = wx.getStorageSync('activity_drafts') || [];
+      const drafts = this.draftStore().read();
       const draft = drafts.find(d => d.draftId === draftId);
 
       if (!draft) {
@@ -3018,22 +2532,21 @@ Page({
 
       // 恢复草稿数据
       this.setData({
+        locationState:'', originalActivity:null,
         currentDraftId: draftId,
         form: draft.form,
-        groups: draft.groups || [],
+        groups: (draft.groups || []).map(g => ({ ...g, descriptionFields: cloneDescriptions(g.descriptionFields) })),
         defaultCustomFields: draft.defaultCustomFields || [
           { id: 'name', label: '昵称', required: true, desc: '默认获取微信昵称，可修改', isCustom: false },
           { id: 'mobile', label: '联系方式', required: false, desc: '用于联系参与者', isCustom: false }
         ],
-        descriptionFields: draft.descriptionFields || [],
+        descriptionFields: cloneDescriptions(draft.descriptionFields),
+        nextDescFieldId: nextDescriptionId(draft),
         copiedWhitelist: '',
         copiedBlacklist: '',
         copiedAdministratorIds: [],
         copySourceActivityId: '',
-        showCopyDateDialog: false,
         copyDateDialogPreview: null,
-        showCopyTextSyncResultDialog: false,
-        copyTextSyncSummary: [],
         pageTitle: '编辑草稿',
         publishButtonText: '发布'
       });
@@ -3043,7 +2556,7 @@ Page({
         let completed = false;
         if (index === 0 && draft.form.title && draft.form.type) completed = true;
         if (index === 1 && draft.form.startDate && draft.form.endDate) completed = true;
-        if (index === 2 && draft.form.place && draft.form.address) completed = true;
+        if (index === 2 && this.hasUsableLocation(draft.form)) completed = true;
         if (index === 3 && draft.form.total) completed = true;
         return { ...s, completed };
       });
@@ -3053,7 +2566,7 @@ Page({
 
       wx.showToast({ title: '已加载草稿', icon: 'success' });
     } catch (err) {
-      console.error('加载草稿失败:', err);
+      console.error('加载草稿失败');
       wx.showToast({ title: '加载失败', icon: 'none' });
     }
   },
@@ -3062,7 +2575,7 @@ Page({
   // 加载草稿数据（不跳转，直接加载到当前表单）
   loadDraftData(draftId) {
     try {
-      const drafts = wx.getStorageSync('activity_drafts') || [];
+      const drafts = this.draftStore().read();
       const draft = drafts.find(d => d.draftId === draftId);
 
       if (!draft) {
@@ -3072,19 +2585,20 @@ Page({
 
       // 将草稿数据复制到当前表单
       this.setData({
+        locationState:'', originalActivity:null,
+        mode:'copy', activityId:'', pageTitle:'创建活动', publishButtonText:'发布',
+        currentDraftId:'', currentGroupIndex:0, currentPublishRequestId:'', enableScheduledPublish:false,
         form: { ...draft.form },
-        groups: draft.groups.map(g => ({ ...g })),
-        defaultCustomFields: JSON.parse(JSON.stringify(draft.defaultCustomFields)),
-        descriptionFields: JSON.parse(JSON.stringify(draft.descriptionFields)),
+        groups: (draft.groups || []).map(g => ({ ...g, descriptionFields: cloneDescriptions(g.descriptionFields) })),
+        defaultCustomFields: JSON.parse(JSON.stringify(draft.defaultCustomFields || this.data.defaultCustomFields)),
+        descriptionFields: cloneDescriptions(draft.descriptionFields),
+        nextDescFieldId: nextDescriptionId(draft),
         // 加载草稿时不带入上一次复制的名单
         copiedWhitelist: '',
         copiedBlacklist: '',
         copiedAdministratorIds: [],
         copySourceActivityId: '',
-        showCopyDateDialog: false,
         copyDateDialogPreview: null,
-        showCopyTextSyncResultDialog: false,
-        copyTextSyncSummary: [],
         previewImageUrl: getActivityImage(null, draft.form.type)
       });
 
@@ -3093,7 +2607,7 @@ Page({
         let completed = false;
         if (index === 0 && draft.form.title && draft.form.type) completed = true;
         if (index === 1 && draft.form.startDate && draft.form.endDate) completed = true;
-        if (index === 2 && draft.form.place && draft.form.address) completed = true;
+        if (index === 2 && this.hasUsableLocation(draft.form)) completed = true;
         if (index === 3 && draft.form.total) completed = true;
         return { ...s, completed };
       });
@@ -3103,90 +2617,13 @@ Page({
 
       wx.showToast({ title: '已复制草稿内容', icon: 'success' });
     } catch (err) {
-      console.error('加载草稿失败:', err);
+      console.error('加载草稿失败');
       wx.showToast({ title: '加载失败', icon: 'none' });
     }
   },
 
-  // 加载活动数据（不跳转，直接加载到当前表单）
-  async loadActivityData(activityId) {
-    try {
-      wx.showLoading({ title: '加载中...' });
-
-      // 从后端API获取活动详情
-      const result = await activityAPI.getDetail(activityId);
-
-      if (result.code !== 0 || !result.data) {
-        throw new Error(result.message || '活动不存在');
-      }
-
-      const activity = result.data;
-
-      // 解析活动数据到表单
-      const startDateTime = (activity.startTime || activity.date || '').split(' ');
-      const endDateTime = (activity.endTime || activity.date || '').split(' ');
-      const registerDeadline = activity.registerDeadline ? activity.registerDeadline.split(' ') : startDateTime;
-
-      const form = {
-        title: activity.title,
-        desc: activity.desc || '',
-        type: activity.type,
-        typeIndex: TYPE_OPTIONS.indexOf(activity.type),
-        isPublic: activity.isPublic !== undefined ? activity.isPublic : true,
-        organizerPhone: activity.organizerPhone || '',
-        organizerWechat: activity.organizerWechat || '',
-        hasGroups: activity.hasGroups || false,
-        groupCount: activity.groups ? activity.groups.length : 2,
-        startDate: startDateTime[0] || '',
-        startTime: startDateTime[1] || '09:00',
-        endDate: endDateTime[0] || '',
-        endTime: endDateTime[1] || '18:00',
-        registerDeadlineDate: registerDeadline[0] || '',
-        registerDeadlineTime: registerDeadline[1] || '09:00',
-        place: activity.place || '',
-        address: activity.address || '',
-        latitude: activity.latitude,
-        longitude: activity.longitude,
-        checkinRadius: activity.checkinRadius || 500,
-        total: activity.total,
-        minParticipants: activity.minParticipants || 0,
-        needReview: activity.needReview || false,
-        fee: activity.fee || 0,
-        feeType: activity.feeType || '免费',
-        requirements: activity.requirements || '',
-        description: activity.description || ''
-      };
-
-      // 如果有分组，加载分组数据
-      let groups = [];
-      if (activity.hasGroups && activity.groups) {
-        groups = normalizeGroupsForNewActivity(activity.groups.map(g => ({ ...g })));
-      }
-
-      this.setData({
-        form,
-        groups,
-        previewImageUrl: getActivityImage(activity.image, activity.type),
-        copiedWhitelist: normalizeToJsonString(activity.whitelist),
-        copiedBlacklist: normalizeToJsonString(activity.blacklist)
-      });
-
-      // 标记所有步骤为已完成
-      const steps = this.data.steps.map(s => ({ ...s, completed: true }));
-      this.setData({ steps });
-
-      this.checkCanPublish();
-
-      wx.hideLoading();
-      wx.showToast({ title: '已复制活动内容', icon: 'success' });
-    } catch (err) {
-      console.error('加载活动数据失败:', err);
-      wx.hideLoading();
-      wx.showToast({
-        title: err.message || '加载失败',
-        icon: 'none',
-        duration: 2000
-      });
-    }
+  // 兼容旧调用，统一经过日期和名单核对。
+  loadActivityData(activityId) {
+    return this.loadActivityForCopy(activityId);
   }
 });

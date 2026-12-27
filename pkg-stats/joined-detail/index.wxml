@@ -12,11 +12,12 @@
         <text class="summary-label">签到次数</text>
       </view>
       <view class="summary-item">
-        <text class="summary-value">{{checkinRate}}%</text>
+        <text class="summary-value">{{checkinRate}}</text>
         <text class="summary-label">签到率</text>
       </view>
     </view>
   </view>
+  <view class="summary-note">签到率仅统计已结束、需要签到且报名通过的活动。</view>
 
   <!-- 活动类型分布 - 饼图 -->
   <view class="chart-section">

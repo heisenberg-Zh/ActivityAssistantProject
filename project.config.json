@@ -37,6 +37,10 @@
       },
       {
         "type": "folder",
+        "value": "backup"
+      },
+      {
+        "type": "folder",
         "value": "images/ui-icons-extracted"
       },
       {

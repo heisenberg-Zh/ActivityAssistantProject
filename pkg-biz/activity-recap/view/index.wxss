@@ -1,0 +1,17 @@
+@import "../cover.wxss";
+.story-card { margin-top: 20rpx; padding: 28rpx 30rpx; border-radius: 22rpx; background: #fff; box-shadow: 0 8rpx 28rpx rgba(43,67,55,.04); }
+.story-label { color: #7e9b85; font-size: 21rpx; font-weight: 700; letter-spacing: 2rpx; }.story-text { display: block; margin-top: 13rpx; color: #526259; font-size: 26rpx; line-height: 1.8; white-space: pre-wrap; }
+.gallery-section { margin-top: 30rpx; }.gallery-heading { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4rpx 16rpx; }.gallery-title { color: #34463b; font-weight: 700; font-size: 30rpx; }.gallery-count { color: #98a199; font-size: 21rpx; }
+.gallery-photo { overflow: hidden; margin-bottom: 16rpx; border-radius: 20rpx; background: #e9ede8; box-shadow: 0 8rpx 24rpx rgba(37,57,45,.06); }.gallery-image { display: block; width: 100%; }.gallery-image-failed { display: flex; height: 360rpx; align-items: center; justify-content: center; color: #89958e; font-size: 23rpx; }
+.story-card .story-text{margin:0;color:#162437;line-height:1.9;font-size:29rpx;word-break:break-all}
+.action-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; gap: 14rpx; padding: 16rpx 28rpx calc(54rpx + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); box-shadow: 0 -8rpx 24rpx rgba(37,57,45,.06); }
+.action-bar button { height: 84rpx; border-radius: 18rpx; line-height: 84rpx; font-size: 26rpx; font-weight: 600; }.action-bar button::after { border: 0; }
+.like-button { display: flex; align-items: center; justify-content: center; gap: 8rpx; width: 42%; color: #557260; background: #edf3ee; }.heart { font-size: 34rpx; line-height: 1; }.like-count { color: #87958b; font-size: 22rpx; }.is-liked { color: #b15e57; background: #f8eeec; }
+.share-button{flex:1;background:#195ed2;color:white}
+.report-link{text-align:center;display:block;margin:32rpx auto;padding:18rpx 0;color:#62748a;font-size:24rpx}
+.action-bar button{border-radius:26rpx;font-size:28rpx}
+.action-bar{padding-bottom:calc(22rpx + env(safe-area-inset-bottom))}
+.like-button:not(.is-liked){color:#195ed2;background:#e9f1ff}
+.like-count{color:inherit}
+.state-card { margin-top: 180rpx; padding: 48rpx 38rpx; text-align: center; border-radius: 24rpx; background: #fff; color: #78867d; font-size: 25rpx; line-height: 1.7; }.loading-dot { width: 40rpx; height: 40rpx; margin: 0 auto 22rpx; border: 5rpx solid #e1e9e2; border-top-color: #6f987c; border-radius: 50%; animation: spin 1s linear infinite; }@keyframes spin { to { transform: rotate(360deg); } }
+.unavailable-mark { width: 70rpx; height: 70rpx; margin: 0 auto 20rpx; border-radius: 50%; color: #8e9d91; background: #edf2ed; font-size: 42rpx; line-height: 70rpx; font-weight: 500; }.unavailable-title { display: block; color: #425449; font-size: 29rpx; font-weight: 700; }.unavailable-copy { display: block; margin-top: 14rpx; color: #89948d; font-size: 23rpx; }.back-button { margin-top: 28rpx; color: #fff; background: #5c8167; font-size: 25rpx; }.back-button::after { border: 0; }

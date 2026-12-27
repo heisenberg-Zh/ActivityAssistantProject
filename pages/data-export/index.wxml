@@ -1,49 +1,19 @@
 <view class="export-page">
-  <view class="hero-card shadow-card">
-    <view class="hero-mark"><image src="/images/ui-icons-mini/refresh-v2/export-green.png" mode="aspectFit" /></view>
-    <view class="hero-copy">
-      <text class="hero-title">活动报名数据导出</text>
-      <text class="hero-desc">按活动开始日期导出我发起和我管理的活动。生成文件即时下载，不在服务器留存。</text>
-    </view>
-  </view>
-
-  <view class="section-card shadow-card">
-    <view class="section-head">
-      <text class="section-title">导出范围</text>
-      <text class="section-subtitle">仅本人可查看导出记录</text>
-    </view>
-
-    <view class="rule-list">
-      <view class="rule-item">
-        <text class="rule-dot"></text>
-        <text class="rule-text">活动范围：我发起的活动、我管理的活动</text>
-      </view>
-      <view class="rule-item">
-        <text class="rule-dot"></text>
-        <text class="rule-text">筛选依据：活动开始日期（起止日期均包含）</text>
-      </view>
-      <view class="rule-item">
-        <text class="rule-dot"></text>
-        <text class="rule-text">报名记录：仅统计已通过报名</text>
-      </view>
-    </view>
-  </view>
-
   <view class="section-card shadow-card">
     <view class="section-head">
       <text class="section-title">选择日期</text>
-      <text class="section-subtitle">可只选择开始或结束日期</text>
+      <text class="section-subtitle">按活动开始日期筛选，可只选一端</text>
     </view>
 
     <view class="date-grid">
-      <picker mode="date" value="{{exportStartDate}}" bindchange="onStartDateChange">
+      <picker disabled="{{exporting}}" mode="date" value="{{exportStartDate}}" bindchange="onStartDateChange">
         <view class="date-field">
           <text class="date-label">开始日期</text>
           <text class="date-value {{exportStartDate ? '' : 'is-muted'}}">{{exportStartDate || '不限'}}</text>
         </view>
       </picker>
 
-      <picker mode="date" value="{{exportEndDate}}" bindchange="onEndDateChange">
+      <picker disabled="{{exporting}}" mode="date" value="{{exportEndDate}}" bindchange="onEndDateChange">
         <view class="date-field">
           <text class="date-label">结束日期</text>
           <text class="date-value {{exportEndDate ? '' : 'is-muted'}}">{{exportEndDate || '不限'}}</text>
@@ -55,17 +25,24 @@
       <view class="continuation-copy">
         <text class="continuation-title">接续上次导出</text>
         <text class="continuation-desc" wx:if="{{continuationStartDate}}">从 {{continuationStartDate}} 开始，结束日期由你选择</text>
-        <text class="continuation-desc" wx:else>导出过记录后，可从上次截至日期的次日继续</text>
+        <text class="continuation-desc" wx:else>导出过记录后，可从上次截止日期的次日继续</text>
       </view>
-      <switch color="#0f766e" checked="{{continueFromLast}}" disabled="{{!continuationStartDate || exporting}}" bindchange="onContinuationChange" />
+      <switch color="#195ed2" checked="{{continueFromLast}}" disabled="{{!continuationStartDate || exporting}}" bindchange="onContinuationChange" />
     </view>
 
-    <view class="action-row">
-      <button class="action-btn action-btn--primary" loading="{{exporting}}" disabled="{{exporting}}" bindtap="exportExcel">
-        {{exporting ? '导出中...' : '导出 Excel'}}
-      </button>
-      <button class="action-btn action-btn--plain" disabled="{{exporting}}" bindtap="clearDateRange">清空日期</button>
+    <view wx:if="{{scopeLoading}}" class="scope-note">正在统计可导出数据…</view>
+    <view wx:elif="{{scopeError}}" class="scope-note scope-error">
+      <text>{{scopeError}}</text>
+      <text wx:if="{{!exportStartDate || !exportEndDate || exportStartDate <= exportEndDate}}" class="scope-retry" bindtap="loadScope">重试</text>
     </view>
+    <block wx:elif="{{scope}}">
+      <view class="scope-metrics">
+        <view><text>{{scope.activityCount}}</text>可导出活动（场）</view>
+        <view><text>{{scope.registrationCount}}</text>已通过报名（条）</view>
+      </view>
+      <view wx:if="{{!scope.activityCount}}" class="scope-note">所选日期内暂无可导出活动。</view>
+      <view wx:elif="{{scope.singleUseCount}}" class="scope-note scope-warning">本次将使用 {{scope.singleUseCount}} 次单场授权，文件生成后授权失效。</view>
+    </block>
   </view>
 
   <view class="section-card history-card shadow-card" wx:if="{{isLoggedIn}}">
@@ -126,5 +103,9 @@
   <view class="hint-card">
     <text class="hint-title">使用提示</text>
     <text class="hint-text">记录只包含导出范围、数量和活动清单，不包含报名人员明细。重新导出时会按当前数据和权限重新生成文件。</text>
+  </view>
+  <view class="scope-foot">
+    <button class="action-btn action-btn--plain" disabled="{{exporting}}" bindtap="clearDateRange">清空日期</button>
+    <button class="action-btn action-btn--primary" loading="{{exporting}}" disabled="{{exporting || scopeLoading || !scope.activityCount}}" bindtap="exportExcel">{{exporting ? '导出中…' : '确认导出 · ' + (scope.activityCount || 0) + ' 场'}}</button>
   </view>
 </view>

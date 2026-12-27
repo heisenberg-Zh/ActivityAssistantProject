@@ -142,7 +142,7 @@ const clearAllUserStorage = () => {
     'currentUserId',
     'currentUser',
     'user_token',
-    'activity_drafts',
+    // 本机草稿由所属账号单独管理，保留无法确认归属的旧草稿。
     'favoriteActivityIds',
     'scheduled_tasks',
     'notifications'

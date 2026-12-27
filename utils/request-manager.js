@@ -166,7 +166,7 @@ const requestWithRetry = async (requestFn, options = {}) => {
 
       } catch (error) {
         lastError = error;
-        console.warn(`[Request] 第 ${attemptCount} 次请求失败:`, error);
+      console.warn('[Request] 请求失败，HTTP 状态码', Number(error?.statusCode) || 0);
 
         // 仅瞬时错误允许重试；403/404/401/解析错误等直接结束
         if (i < config.retryCount && shouldRetryError(error)) {
@@ -192,7 +192,7 @@ const requestWithRetry = async (requestFn, options = {}) => {
     const errorType = error.type || NetworkErrorType.REQUEST_FAIL;
     const errorMessage = getErrorMessage(errorType, error);
 
-    console.error(`[Request] 请求最终失败 (尝试 ${attemptCount} 次):`, error);
+    console.error('[Request] 请求最终失败，尝试次数', attemptCount, '错误类型', errorType);
 
     // 显示错误提示
     if (config.showError && errorType !== 'SESSION_CHANGED') {
@@ -332,7 +332,6 @@ class RequestCache {
       return null;
     }
 
-    console.log(`[Cache] 命中缓存: ${key}`);
     return cached.data;
   }
 
@@ -346,7 +345,6 @@ class RequestCache {
       data,
       timestamp: Date.now()
     });
-    console.log(`[Cache] 缓存数据: ${key}`);
   }
 
   /**

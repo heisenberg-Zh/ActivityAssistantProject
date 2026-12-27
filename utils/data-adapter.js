@@ -45,7 +45,7 @@ function formatDate(dateTime) {
 
     return `${month}月${day}日 ${hour}:${minute}`;
   } catch (err) {
-    console.error('日期格式化失败:', dateTime, err);
+    console.error('日期格式化失败');
     return dateTime;
   }
 }
@@ -88,7 +88,7 @@ function formatTimeRange(startTime, endTime) {
 
     return `${month}月${day}日 ${startHour}:${startMinute}-${endHour}:${endMinute}`;
   } catch (err) {
-    console.error('时间范围格式化失败:', startTime, endTime, err);
+    console.error('时间范围格式化失败');
     return '';
   }
 }
@@ -135,7 +135,7 @@ function toBackendDateTime(dateTimeStr) {
     // 保持原样
     return dateStr;
   } catch (err) {
-    console.error('后端日期转换失败:', dateTimeStr, err);
+    console.error('后端日期转换失败');
     return dateTimeStr;
   }
 }
@@ -152,9 +152,9 @@ function toFrontendDateTime(dateTime) {
     // 兼容iOS：保持ISO格式（使用'T'分隔符）
     // HTML datetime-local 输入框也需要 'T' 格式
     // 去掉秒数和毫秒，保留格式为 '2025-12-23T19:00'
-    return dateTime.replace(/:\d{2}(\.\d+)?$/, '');
+    return dateTime.replace(/([T ]\d{2}:\d{2}):\d{2}(?:\.\d+)?$/, '$1');
   } catch (err) {
-    console.error('前端日期转换失败:', dateTime, err);
+    console.error('前端日期转换失败');
     return dateTime;
   }
 }
@@ -168,34 +168,28 @@ function transformActivityFromBackend(activity) {
   if (!activity) return null;
 
   try {
-    // 解析JSON字段
-    let groups = null;
-    let customFields = null;
+    // 线上接口使用 JSON 字符串，草稿和部分旧接口可能直接提供数组。
+    const readList = value => {
+      if (!value) return [];
+      try {
+        const items = typeof value === 'string' ? JSON.parse(value) : value;
+        return Array.isArray(items) ? items : [];
+      } catch (_) {
+        return [];
+      }
+    };
+    const groups = readList(activity.groups);
+    const customFields = readList(activity.customFields);
+    const descriptionFields = readList(activity.descriptionFields);
     let recurringConfig = null;
-    let tags = [];
-
-    try {
-      if (activity.groups && activity.groups !== '[]') {
-        groups = JSON.parse(activity.groups);
-      }
-    } catch (e) {
-      console.warn('解析groups失败:', e);
-    }
-
-    try {
-      if (activity.customFields) {
-        customFields = JSON.parse(activity.customFields);
-      }
-    } catch (e) {
-      console.warn('解析customFields失败:', e);
-    }
+    const tags = [];
 
     try {
       if (activity.recurringConfig) {
         recurringConfig = JSON.parse(activity.recurringConfig);
       }
     } catch (e) {
-      console.warn('解析recurringConfig失败:', e);
+      console.warn('解析recurringConfig失败');
     }
 
     // 从活动类型生成标签
@@ -242,6 +236,9 @@ function transformActivityFromBackend(activity) {
       timeRange: formatTimeRange(activity.startTime, activity.endTime),
 
       // 前端需要的格式化时间（保留原始格式供表单使用）
+      receivedAt: Date.now(),
+      checkinStart: activity.startTime,
+      checkinEnd: activity.endTime,
       startTime: toFrontendDateTime(activity.startTime),
       endTime: toFrontendDateTime(activity.endTime),
       registerDeadline: toFrontendDateTime(activity.registerDeadline),
@@ -249,7 +246,8 @@ function transformActivityFromBackend(activity) {
       // 解析JSON字段
       hasGroups: !!groups && groups.length > 0,
       groups: groups || [],
-      customFields: customFields || [],
+      customFields,
+      descriptionFields,
       recurringConfig: recurringConfig,
 
       // 添加前端需要的额外字段
@@ -261,7 +259,7 @@ function transformActivityFromBackend(activity) {
       description: normalizedDescription
     };
   } catch (err) {
-    console.error('活动数据转换失败:', err, activity);
+    console.error('活动数据转换失败');
     return activity;
   }
 }
@@ -290,8 +288,8 @@ function transformActivityToBackend(activity) {
       ...activity,
 
       // 字段名适配
-      desc: activity.desc || '',
-      description: activity.description || '',
+      desc: activity.desc,
+      description: activity.description,
 
       // 日期格式转换
       startTime: toBackendDateTime(activity.startTime),
@@ -303,17 +301,21 @@ function transformActivityToBackend(activity) {
       // JSON字段
       groups: groups,
       customFields: customFields,
+      // 兼容部分更新，只有显式的空数组才清空自定义说明。
+      descriptionFields: Array.isArray(activity.descriptionFields)
+        ? JSON.stringify(activity.descriptionFields) : activity.descriptionFields,
       recurringConfig: recurringConfig,
 
       // 移除前端专用字段（后端不需要）
+      checkinStart: undefined, checkinEnd: undefined, serverTime: undefined, receivedAt: undefined,
       date: undefined,
       timeRange: undefined,
-      hasGroups: undefined,
+      hasGroups: activity.hasGroups,
       tags: undefined,
       banner: undefined
     };
   } catch (err) {
-    console.error('活动数据提交转换失败:', err, activity);
+    console.error('活动数据提交转换失败');
     return activity;
   }
 }
@@ -334,7 +336,7 @@ function transformRegistrationFromBackend(registration) {
         formData = JSON.parse(registration.formData);
       }
     } catch (e) {
-      console.warn('解析formData失败:', e);
+      console.warn('解析formData失败');
     }
 
     const rawRegisteredAt =
@@ -351,6 +353,7 @@ function transformRegistrationFromBackend(registration) {
 
     return {
       ...registration,
+      ...(registration.activitySummary ? { activitySummary: { ...registration.activitySummary, receivedAt: Date.now() } } : {}),
       formData: formData || {},
       // 报名时间：优先使用后端 registeredAt
       registeredAt: toFrontendDateTime(rawRegisteredAt),
@@ -359,7 +362,7 @@ function transformRegistrationFromBackend(registration) {
       updatedAt: toFrontendDateTime(rawUpdatedAt)
     };
   } catch (err) {
-    console.error('报名数据转换失败:', err, registration);
+    console.error('报名数据转换失败');
     return registration;
   }
 }
@@ -382,7 +385,7 @@ function transformRegistrationToBackend(registration) {
       registeredAt: undefined
     };
   } catch (err) {
-    console.error('报名数据提交转换失败:', err, registration);
+    console.error('报名数据提交转换失败');
     return registration;
   }
 }
@@ -402,7 +405,7 @@ function transformCheckinFromBackend(checkin) {
       createdAt: toFrontendDateTime(checkin.createdAt)
     };
   } catch (err) {
-    console.error('签到数据转换失败:', err, checkin);
+    console.error('签到数据转换失败');
     return checkin;
   }
 }
@@ -419,7 +422,7 @@ function transformCheckinToBackend(checkin) {
       checkinTime: toBackendDateTime(checkin.checkinTime)
     };
   } catch (err) {
-    console.error('签到数据提交转换失败:', err, checkin);
+    console.error('签到数据提交转换失败');
     return checkin;
   }
 }
@@ -474,6 +477,7 @@ function transformResponse(data, url) {
     }
 
     // 签到相关接口
+    if (url.includes('/verifications')) return data;
     if (url.includes('/api/checkins')) {
       if (Array.isArray(data)) {
         return data.map(item => transformCheckinFromBackend(item));
@@ -503,7 +507,7 @@ function transformResponse(data, url) {
       // 如果是 list 格式
       if (data.list && Array.isArray(data.list)) {
         // 转换为标准格式
-        return data.list;
+        return { ...data, content: data.list };
       }
       // 直接返回数据（可能是数组或对象）
       return data;
@@ -511,7 +515,7 @@ function transformResponse(data, url) {
 
     return data;
   } catch (err) {
-    console.error('响应数据转换失败:', err, url, data);
+    console.error('响应数据转换失败');
     return data;
   }
 }
@@ -523,24 +527,27 @@ function transformRequest(data, url, method) {
   if (!data || method === 'GET') return data;
 
   try {
+    // 回顾使用独立的请求结构，不能注入活动编辑表单的默认值。
+    if (url.includes('/recap/manage') || /\/grants(?:\/|$)/.test(url)) return data;
     // 活动相关接口
     if (url.includes('/api/activities') && (method === 'POST' || method === 'PUT')) {
       return transformActivityToBackend(data);
     }
 
     // 报名相关接口
+    if (url.endsWith('/supplement/manual-arrival')) return data;
     if (url.includes('/api/registrations') && method === 'POST') {
       return transformRegistrationToBackend(data);
     }
 
     // 签到相关接口
-    if (url.includes('/api/checkins') && method === 'POST') {
+    if (url === '/api/checkins' && method === 'POST') {
       return transformCheckinToBackend(data);
     }
 
     return data;
   } catch (err) {
-    console.error('请求数据转换失败:', err, url, data);
+    console.error('请求数据转换失败');
     return data;
   }
 }

@@ -1,5 +1,18 @@
 <!-- pages/activities/detail.wxml -->
 
+<template name="memberFaces">
+  <view class="mini-faces">
+    <block wx:for="{{faces}}" wx:key="id">
+      <view class="mini-slot" wx:if="{{index < limit}}">
+        <image wx:if="{{item.avatar}}" class="mini-face" src="{{item.avatar}}" mode="aspectFill"
+          data-index="{{index}}" data-id="{{item.id}}" data-group-id="{{groupId}}" binderror="onMemberAvatarError"/>
+        <text wx:else class="mini-face" style="background: {{item.bgColor}}">{{item.initial}}</text>
+      </view>
+    </block>
+    <text wx:if="{{joined > limit}}" class="mini-more">+{{joined - limit}}</text>
+  </view>
+</template>
+
 <!-- 无权限提示页面 -->
 <view wx:if="{{!hasPermission}}" class="permission-denied-page">
   <view class="permission-denied-content">
@@ -8,9 +21,7 @@
     <text class="permission-message">{{permissionDeniedReason}}</text>
     <text class="permission-hint">{{permissionDeniedHint}}</text>
     <view class="permission-actions">
-      <!-- 如果是通过分享进来的，提供返回按钮 -->
       <button wx:if="{{fromShare}}" class="btn btn--primary" bindtap="goBack">返回</button>
-      <!-- 如果不是通过分享进来的，提供返回首页按钮 -->
       <navigator wx:else url="/pages/home/index" open-type="switchTab" class="btn btn--primary">返回首页</navigator>
       <!-- 浏览公开活动按钮 -->
       <navigator url="/pages/activities/list" open-type="switchTab" class="btn btn--secondary">浏览公开活动</navigator>
@@ -19,408 +30,213 @@
 </view>
 
 <!-- 正常活动详情页面 -->
-<view wx:else class="activity-detail-page">
-<view class="detail-header">
-  <text class="detail-title">{{detail.title}}</text>
-  <view class="favorite-icon {{isFavorited ? 'favorite-icon--active' : ''}}" bindtap="toggleFavorite">
-    <view class="star-icon"></view>
-  </view>
-</view>
-
-<view class="detail-cover-container">
-  <image class="detail-cover-image" src="{{detail.imageUrl}}" mode="aspectFill"></image>
-  <view class="detail-cover-overlay"></view>
-
-  <!-- 活动类型标签 - 右上角 -->
-  <view class="detail-type-badge">
-    <text class="detail-type-text">{{detail.type}}</text>
+<view wx:elif="{{hasLoadedOnce}}" class="activity-detail-page">
+  <view class="detail-cover">
+    <image class="cover-image" src="{{detail.imageUrl}}" mode="aspectFill" />
+    <view class="cover-top">
+      <text class="privacy-pill">{{detail.privacyText}}活动</text>
+      <view class="favorite-icon {{isFavorited ? 'favorite-icon--active' : ''}}" bindtap="toggleFavorite" role="button" aria-label="{{isFavorited ? '取消收藏' : '收藏活动'}}">{{isFavorited ? '★' : '☆'}}</view>
+    </view>
+    <view class="cover-copy">
+      <text class="cover-status">{{detail.type}} · {{detail.status}}</text>
+      <text class="cover-title">{{detail.title}}</text>
+    </view>
   </view>
 
-  <!-- 活动状态标签 - 左下角 -->
-  <view class="detail-status-badge detail-status-badge--{{detail.statusClass}}">
-    <text class="detail-status-text">{{detail.status}}</text>
-  </view>
 
-  <!-- 公开/私密标签 - 右下角 -->
-  <view class="detail-privacy-badge detail-privacy-badge--{{detail.privacyClass}}">
-    <text class="detail-privacy-text">{{detail.privacyText}}</text>
-  </view>
-</view>
-
-<view class="section">
-  <view class="card shadow-card detail-card">
+  <view class="section card detail-base">
     <view class="organizer">
-      <!-- 组织者头像：优先图片，无图片则显示首字母 -->
-      <view class="organizer-avatar-wrapper">
-        <image
-          wx:if="{{organizer.avatar}}"
-          class="organizer-avatar-img"
-          src="{{organizer.avatar}}"
-          mode="aspectFill"
-          binderror="onOrganizerAvatarError"
-        />
-        <view wx:else class="organizer-avatar">{{extra.organizerInitial}}</view>
+      <image wx:if="{{organizer.avatar}}" class="organizer-photo" src="{{organizer.avatar}}" mode="aspectFill" binderror="onOrganizerAvatarError"/>
+      <text wx:else class="organizer-initial">{{extra.organizerInitial}}</text>
+      <view class="detail-flex">
+        <text class="organizer-name">{{extra.organizer}}</text>
+        <text class="detail-muted">活动组织者</text>
       </view>
-      <view class="flex-col">
-        <text class="text-md text-gray-800">{{extra.organizer}}</text>
-        <text class="text-xs text-gray-500">活动组织者</text>
-      </view>
-
-      <!-- 联系按钮 -->
-      <view class="contact-buttons" wx:if="{{canViewContact}}">
-        <!-- 电话按钮 -->
-        <view wx:if="{{detail.organizerPhone}}" class="contact-btn contact-btn--v1" bindtap="callOrganizer" aria-label="拨打电话">
-          <view class="contact-glyph contact-glyph--phone"></view>
-        </view>
-      </view>
-
-      <!-- 未报名提示 -->
-      <view class="contact-buttons-locked" wx:if="{{!canViewContact}}">
-        <view class="contact-btn-locked">
-          <view class="contact-icon contact-icon--lock"></view>
-          <text class="contact-btn__text-gray">报名后可查看联系方式</text>
-        </view>
+      <button wx:if="{{canViewContact && detail.organizerPhone}}" class="detail-link" bindtap="callOrganizer">联系组织者</button>
+      <text wx:elif="{{!canViewContact}}" class="contact-hint">{{notes.needReview ? '审核通过后可联系' : '报名成功后可联系'}}</text>
+    </view>
+    <view class="detail-line">
+      <image class="detail-icon" src="/images/ui-icons-mini/refresh-v2/calendar-blue.png" />
+      <view class="detail-flex">
+        <text class="detail-value">{{detail.timeRange}}</text>
+          <text class="detail-muted" wx:if="{{deadlineText}}">{{deadlineText}}</text>
       </view>
     </view>
-
-    <view class="info-list">
-      <view class="info-item">
-        <view class="info-item__icon info-item__icon--gray"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/clock-gray.png" mode="aspectFit" /></view>
-        <view class="flex-col info-item__body">
-          <text class="info-label">活动时间</text>
-          <text class="info-value">{{detail.timeRange}}</text>
-          <text class="info-hint">报名截止：{{extra.deadline}}</text>
-        </view>
+      <view class="detail-line" bindtap="openMap" role="{{extra.hasLocation ? 'button' : 'text'}}">
+      <image class="detail-icon" src="/images/ui-icons-mini/refresh-v2/location-orange.png" />
+      <view class="detail-flex">
+        <text class="detail-value">{{detail.place || '地点待定'}}</text>
+        <text wx:if="{{extra.addressDetail}}" class="detail-muted">{{extra.addressDetail}}</text>
       </view>
-      <view class="info-item" bindtap="openMap">
-        <view class="info-item__icon info-item__icon--orange"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" /></view>
-        <view class="flex-col info-item__body">
-          <text class="info-label">活动地点</text>
-          <text class="info-value">{{detail.place}}</text>
-          <text class="info-hint">{{extra.addressDetail}}</text>
-        </view>
+        <text wx:if="{{extra.hasLocation}}" class="detail-link">导航 ›</text>
+    </view>
+      <view class="detail-line member-line" bindtap="viewAllMembers" role="{{detail.joined > 0 ? 'button' : 'text'}}">
+        <image class="detail-icon" src="/images/ui-icons-mini/refresh-v2/users-green.png" />
+        <text class="detail-value member-count {{detail.status==='已满员'?'member-count--full':''}}">已报 {{detail.joined || 0}} / {{detail.total || '—'}} 人</text>
+          <block wx:if="{{members.length}}">
+            <template is="memberFaces" data="{{faces: members, limit: faceLimit, joined: detail.joined, groupId: ''}}"/>
+          </block>
+        <text wx:elif="{{detail.joined > 0}}" class="member-link">查看成员</text>
+        <text wx:else class="detail-muted">暂无报名</text>
+        <view wx:if="{{detail.joined > 0}}" class="member-arrow"></view>
       </view>
-      <view class="info-item">
-        <view class="info-item__icon info-item__icon--green"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" /></view>
-        <view class="flex-col info-item__body">
-          <text class="info-label">参与人数</text>
-          <text class="info-value">{{detail.joined}} / {{detail.total}} 人</text>
-          <view class="progress mt-12"><view class="bar" style="width: {{progress}}%"></view></view>
-        </view>
+    <view class="detail-track"><view style="width: {{progress}}%"></view></view>
+      <view wx:if="{{personalLabel}}" class="personal-row {{personalTone === 'warm' ? 'personal-warm' : ''}}">
+        <text class="detail-flex">{{personalLabel}}</text>
+        <button wx:if="{{isApproved && checkinAction && verificationStatus && !isCheckedIn && finalStatus}}" class="detail-link" bindtap="goCheckin">{{checkinAction}}</button>
+        <button wx:if="{{checkinAction && canCancelRegistration}}" class="detail-link" bindtap="cancelRegistration">取消报名</button>
       </view>
-      <view class="info-item">
-        <view class="info-item__icon info-item__icon--blue"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/event-number-blue.png" mode="aspectFit" /></view>
-        <view class="flex-col info-item__body">
-          <text class="info-label">活动编号</text>
-          <text class="info-value">{{detail.id}}</text>
-          <text class="info-hint">活动唯一标识</text>
-        </view>
-      </view>
+    <view class="detail-number">
+      <text class="detail-muted detail-flex">活动编号 {{detail.id}}</text>
+      <button class="detail-link" bindtap="scrollToRules">报名说明<view class="section-chevron"></view></button>
     </view>
   </view>
-</view>
 
-<!-- 签到提示卡片（已审核通过时显示） -->
-<view class="section" wx:if="{{detail.needCheckin !== false && isApproved && detail.status === '进行中'}}">
-  <view class="card shadow-card checkin-notice-card">
-    <view class="checkin-notice-icon"><image src="/images/ui-icons-mini/refresh-v2/activity-reminder-gold.png" mode="aspectFit" /></view>
-    <view class="checkin-notice-content">
-      <text class="checkin-notice-title" wx:if="{{isCheckedIn}}">已签到</text>
-      <text class="checkin-notice-title" wx:elif="{{canCheckin}}">签到时间已到</text>
-      <text class="checkin-notice-title" wx:else>活动进行中</text>
-      <text class="checkin-notice-text" wx:if="{{isCheckedIn}}">{{checkinCheckedHint}}</text>
-      <text class="checkin-notice-text" wx:elif="{{canCheckin}}">活动正在进行中，点击下方"签到"按钮完成签到</text>
-      <text class="checkin-notice-text" wx:else>{{checkinTimeHint || '签到功能即将开放'}}</text>
+  <view wx:if="{{notes.introduction}}" class="section card detail-panel">
+    <view class="detail-heading" bindtap="toggleActivityDescription">
+      <text>活动描述</text>
+        <view wx:if="{{finalStatus}}" class="section-chevron {{collapsedActivityDescription ? '' : 'section-chevron--open'}}"></view>
     </view>
-    <button class="btn btn--primary btn--small {{isCheckedIn ? 'btn--disabled' : ''}}" bindtap="goCheckin" disabled="{{!canCheckin || isCheckedIn}}">{{isCheckedIn ? '已签到' : (canCheckin ? '立即签到' : '暂不可签到')}}</button>
+      <block wx:if="{{!collapsedActivityDescription}}">
+        <text class="notes-body description-copy {{!finalStatus && !descriptionExpanded ? 'description-preview' : ''}}">{{notes.introduction}}</text>
+        <block wx:if="{{!finalStatus}}">
+          <view class="description-test" aria-hidden="true">
+            <text class="notes-body description-measure">{{notes.introduction}}</text>
+            <text class="notes-body description-line">行</text>
+          </view>
+          <button wx:if="{{longDescription}}" class="album-action description-toggle" bindtap="toggleDescriptionText">{{descriptionExpanded ? '收起全文' : '展开全文'}}</button>
+        </block>
+      </block>
   </view>
-</view>
 
-<!-- 活动描述（有分组时：固定不随分组切换变化，展示在分组模块之上） -->
-<view class="section" wx:if="{{detail.hasGroups && detail.desc}}">
-  <view class="card shadow-card activity-desc-card">
-    <view class="desc-header desc-header--toggle" bindtap="toggleActivityDescription">
-      <image class="desc-icon" src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" />
-      <text class="desc-title">活动描述</text>
-      <view wx:if="{{detail.status === '已结束'}}" class="section-chevron {{collapsedActivityDescription ? '' : 'section-chevron--open'}}" aria-hidden="true"></view>
-    </view>
-    <view wx:if="{{!collapsedActivityDescription}}" class="desc-content">
-      <text class="desc-text">{{detail.desc}}</text>
-    </view>
-  </view>
-</view>
-
-<!-- 分组信息 -->
-<view class="section" wx:if="{{detail.hasGroups && detail.groups && detail.groups.length > 0}}">
-  <view class="card shadow-card groups-section">
-    <view class="groups-header">
-      <text class="groups-title">活动分组</text>
-      <text class="groups-subtitle">共 {{detail.groups.length}} 个分组</text>
-    </view>
-
-    <!-- 分组选择器 - 横向滚动 -->
-    <scroll-view scroll-x class="groups-scroll" show-scrollbar="{{false}}">
-      <view class="groups-tabs">
-        <block wx:for="{{detail.groups}}" wx:key="id" wx:for-item="group" wx:for-index="idx">
-          <view class="group-tab-card {{currentGroupIndex === idx ? 'group-tab-card--active' : ''}}" bindtap="switchGroup" data-index="{{idx}}">
-            <view class="group-tab-header">
-              <text class="group-tab-name">{{group.name}}</text>
-              <view class="group-tab-status {{group.joined >= group.total ? 'status-full' : 'status-ok'}}">
-                <text class="status-text">{{group.joined >= group.total ? '已满' : '可报'}}</text>
-              </view>
+  <view id="signup-rules">
+    <view wx:if="{{groupOptions.length}}" class="section card detail-panel">
+        <view class="detail-heading"><text>活动分组</text><text class="detail-muted">{{groupOptions.length > 2 ? '左右滑动 · ' : ''}}共 {{groupOptions.length}} 组</text></view>
+      <scroll-view class="groups-scroll" scroll-x scroll-into-view="{{groupScrollTarget}}" show-scrollbar="{{false}}">
+        <view class="group-strip">
+          <view wx:for="{{groupOptions}}" wx:key="id" id="group-{{index}}" data-index="{{index}}"
+            class="group-tab {{currentGroupIndex === index ? 'group-tab--selected' : ''}}" bindtap="switchGroup" role="button" aria-pressed="{{currentGroupIndex === index}}">
+            <view class="group-row">
+              <view class="detail-flex group-label"><text>{{item.name}}</text><text wx:if="{{item.mine}}" class="group-mine {{!isApproved ? 'personal-warm' : ''}}">{{item.mine}}</text></view>
+              <text class="selection-mark">{{currentGroupIndex === index ? '✓' : ''}}</text>
             </view>
-            <view class="group-tab-count">
-              <text class="count-text">{{group.joined}}/{{group.total}} 人</text>
+            <text class="detail-muted">已报 {{item.joined}} / {{item.total}} 人</text>
+            <view class="group-row group-price">
+              <text>{{item.fee}}</text>
+              <text wx:if="{{detail.status !== '已结束' && detail.status !== '已取消'}}" class="group-remain">{{item.full ? '已满' : '余 ' + item.remaining}}</text>
             </view>
+          </view>
+        </view>
+      </scroll-view>
+      <view wx:if="{{groupOptions.length > 1 && selectedGroup}}" class="detail-line group-member-line"
+        bindtap="viewGroupMembers" role="{{selectedGroup.joined > 0 ? 'button' : 'text'}}">
+        <view class="group-member-label"><text class="group-member-name">{{selectedGroup.name}}</text><text>成员</text></view>
+        <block wx:if="{{groupMembers.length}}">
+          <template is="memberFaces" data="{{faces: groupMembers, limit: groupFaceLimit, joined: selectedGroup.joined, groupId: currentGroupId}}"/>
+        </block>
+        <text wx:elif="{{selectedGroup.joined > 0}}" class="member-link">查看成员</text>
+        <text wx:else class="detail-muted">暂无报名</text>
+        <view wx:if="{{selectedGroup.joined > 0}}" class="member-arrow"></view>
+      </view>
+        <text wx:if="{{notes.settlement}}" class="group-summary">{{notes.settlement}}</text>
+    </view>
+    <view class="section card detail-panel">
+      <view class="detail-heading" bindtap="toggleRules">
+        <text class="detail-flex">报名说明{{selectedGroup ? ' · ' + selectedGroup.name : ''}}</text>
+        <text class="review-label {{notes.needReview ? 'review-label--required' : ''}}">{{notes.needReview ? '需审核' : '免审核'}}</text>
+          <view wx:if="{{finalStatus}}" class="section-chevron {{collapsedRules ? '' : 'section-chevron--open'}}"></view>
+      </view>
+      <text wx:if="{{!selectedGroup}}" class="group-summary">{{notes.feeInfo}}</text>
+      <view wx:if="{{!collapsedRules}}" class="notes-content">
+        <view wx:if="{{notes.requirements}}" class="detail-line">
+          <image class="detail-icon" src="/images/ui-icons-mini/refresh-v2/flag-orange.png" />
+          <view class="detail-flex"><text class="notes-title">报名要求</text><text class="notes-body">{{notes.requirements}}</text></view>
+        </view>
+        <view wx:if="{{notes.description}}" class="detail-line">
+          <image class="detail-icon" src="/images/ui-icons-mini/refresh-v2/event-notice-gold.png" />
+          <view class="detail-flex"><text class="notes-title">活动说明及注意事项</text><text class="notes-body">{{notes.description}}</text></view>
+        </view>
+        <view wx:for="{{notes.extras}}" wx:key="key" class="detail-line">
+          <image class="detail-icon" src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" />
+          <view class="detail-flex"><text class="notes-title">{{item.label}}</text><text class="notes-body">{{item.value}}</text></view>
+        </view>
+        <text wx:if="{{!notes.requirements && !notes.description && !notes.extras.length}}" class="notes-body">{{notes.needReview ? '报名后请等待组织者审核。' : '提交成功后即可参加活动。'}}</text>
+      </view>
+    </view>
+  </view>
+
+    <!-- 仅显示有权限的照片。普通成员确认无照片后隐藏整张卡片。 -->
+    <view class="section card detail-panel album" wx:if="{{canManagePhotos || (isApproved && (activityPhotoCount || photoLoadFailed))}}">
+      <view class="detail-heading">
+        <view class="album-title">
+          <text>活动照片</text>
+          <text wx:if="{{!photoLoadFailed && (!photoLoading || activityPhotoCount)}}" class="detail-muted">{{canManagePhotos ? activityPhotoCount + '/' + activityPhotoLimit : activityPhotoCount + ' 张'}}</text>
+        </view>
+        <view class="album-tools" wx:if="{{canManagePhotos && !photoLoadFailed && !photoLoading}}">
+          <button wx:if="{{activityPhotoCount}}" class="album-action" bindtap="togglePhotoManagement"
+            disabled="{{photoUploading || photoDeleting}}">{{managingPhotos ? '完成' : '管理'}}</button>
+          <button wx:if="{{!managingPhotos && activityPhotoCount < activityPhotoLimit}}" class="album-action album-add"
+            bindtap="addActivityPhotos" disabled="{{photoUploading || photoDeleting}}">＋ 添加</button>
+        </view>
+      </view>
+
+      <view wx:if="{{photoUploading}}" class="album-progress">
+        <view class="detail-track"><view style="width:{{photoUploadProgress}}%"></view></view>
+        <view class="album-result"><text>{{photoUploadSummary}}</text><text>{{photoUploadProgress}}%</text></view>
+      </view>
+      <view wx:elif="{{failedPhotoCount && canManagePhotos}}" class="album-result">
+        <text>{{photoUploadSummary}}</text>
+        <button class="album-action" disabled="{{photoLoading || photoLoadFailed || photoDeleting}}" bindtap="retryFailedActivityPhotos">重试失败项</button>
+      </view>
+
+      <view wx:if="{{activityPhotos.length}}" class="album-grid {{activityPhotoCount === 1 ? 'album-one' : activityPhotoCount === 2 ? 'album-two' : ''}}">
+        <block wx:for="{{activityPhotos}}" wx:key="id">
+          <view wx:if="{{index < photoPreviewLimit || photosExpanded || managingPhotos}}" class="album-tile"
+            bindtap="previewActivityPhoto" data-id="{{item.id}}" role="button" aria-label="{{item.failed ? '重试加载照片' : '预览照片' + (index+1)}}">
+            <image wx:if="{{item.displayUrl}}" src="{{item.displayUrl}}" mode="aspectFill" class="album-image" data-id="{{item.id}}" binderror="activityPhotoFailed" />
+            <view wx:else class="album-wait {{item.failed ? 'album-retry' : ''}}">{{item.failed ? '点击重试' : '加载中…'}}</view>
+            <button wx:if="{{canManagePhotos && managingPhotos}}" class="album-delete" catchtap="deleteActivityPhoto"
+              data-id="{{item.id}}" disabled="{{photoDeleting || photoUploading || photoLoading}}">删除</button>
           </view>
         </block>
       </view>
-    </scroll-view>
-
-    <!-- 活动结束后保留分组选择，分组报名规则默认收起 -->
-    <view wx:if="{{detail.status === '已结束' && detail.groups[currentGroupIndex]}}" class="ended-group-summary" bindtap="toggleGroupRules">
-      <view class="ended-group-summary-copy">
-        <text class="ended-group-summary-title">分组信息与报名规则</text>
-        <text class="ended-group-summary-subtitle">{{detail.groups[currentGroupIndex].name}} · 点击{{collapsedGroupRules ? '展开' : '收起'}}</text>
+      <view wx:elif="{{photoLoadFailed}}" class="album-result album-error">
+        <text>照片暂时无法加载</text>
+        <button class="album-action" bindtap="retryLoadActivityPhotos">重试</button>
       </view>
-      <view class="section-chevron {{collapsedGroupRules ? '' : 'section-chevron--open'}}" aria-hidden="true"></view>
+      <text wx:elif="{{photoLoading && !photoUploading}}" class="detail-muted">正在加载照片…</text>
+      <button wx:if="{{activityPhotoCount > photoPreviewLimit && !managingPhotos}}" class="album-action album-more"
+        bindtap="togglePhotos">{{photosExpanded ? '收起照片' : '展开其余 ' + (activityPhotoCount - photoPreviewLimit) + ' 张'}}<view class="section-chevron {{photosExpanded ? 'section-chevron--open' : ''}}"></view></button>
     </view>
 
-    <view wx:if="{{detail.groups[currentGroupIndex] && (detail.status !== '已结束' || !collapsedGroupRules)}}" class="group-detail-section">
-      <!-- 审核提示 -->
-      <view wx:if="{{detail.groups[currentGroupIndex].needReview}}" class="detail-info-card detail-info-card--review">
-        <view class="info-icon info-icon--blue"><image src="/images/ui-icons-mini/refresh-v2/registration-review-blue.png" mode="aspectFit" /></view>
-        <view class="info-content">
-          <text class="info-label">报名审核</text>
-          <text class="info-text">本分组需要审核，报名后请耐心等待组织者审核通过</text>
-        </view>
-      </view>
-
-      <!-- 费用信息 -->
-      <view class="detail-info-card detail-info-card--fee">
-        <view class="info-icon info-icon--orange"><image src="/images/ui-icons-mini/refresh-v2/event-fee-orange.png" mode="aspectFit" /></view>
-        <view class="info-content">
-          <text class="info-label">活动费用</text>
-          <text class="info-value">{{detail.groups[currentGroupIndex].feeType}} {{detail.groups[currentGroupIndex].feeType !== '免费' ? '￥' + detail.groups[currentGroupIndex].fee : ''}}</text>
-        </view>
-      </view>
-
-      <!-- 报名要求（随分组切换；若分组无值则回退到顶层 requirements；为空则隐藏） -->
-      <view wx:if="{{detail.groups[currentGroupIndex].requirements || detail.requirements}}" class="detail-info-card detail-info-card--notice">
-        <view class="info-icon info-icon--gold"><image src="/images/ui-icons-mini/refresh-v2/event-notice-gold.png" mode="aspectFit" /></view>
-        <view class="info-content">
-          <text class="info-label">报名要求</text>
-          <text class="info-text">{{detail.groups[currentGroupIndex].requirements || detail.requirements}}</text>
-        </view>
-      </view>
-
-      <!-- 活动说明及注意事项（随分组切换；若分组无值则回退到顶层 description；为空则隐藏） -->
-      <view wx:if="{{detail.groups[currentGroupIndex].description || detail.description}}" class="detail-info-card detail-info-card--info">
-        <view class="info-icon info-icon--blue"><image src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" /></view>
-        <view class="info-content">
-          <text class="info-label">活动说明及注意事项</text>
-          <text class="info-text">{{detail.groups[currentGroupIndex].description || detail.description}}</text>
-        </view>
-      </view>
+    <view wx:if="{{canManage}}" class="section card detail-panel registration-shortcut" bindtap="goRegistrationManagement" role="button">
+      <text>报名管理</text>
+      <text class="registration-scope">{{selectedGroup ? selectedGroup.name : '全部成员'}}</text>
+      <view class="member-arrow"></view>
     </view>
+
+  <view class="detail-spacer"></view>
+  <view class="fixed-footer">
+    <button wx:if="{{canManage}}" class="btn btn--secondary footer-btn" bindtap="goManagement">管理</button>
+    <block wx:if="{{detail.status === '已结束' || detail.status === '已取消'}}">
+        <button wx:if="{{canManagePhotos && detail.status === '已结束' && !detail.isHidden}}" class="btn btn--primary footer-btn" bindtap="openActivityRecap">活动回顾</button>
+      <button wx:elif="{{!canManage}}" class="btn btn--secondary footer-btn" bindtap="goBack">返回</button>
+    </block>
+    <block wx:elif="{{isRegistered}}">
+      <button wx:if="{{canEditOwnRegistration}}" class="btn btn--secondary footer-btn" bindtap="editOwnRegistration">修改信息</button>
+        <button wx:if="{{isApproved && checkinAction}}" class="btn btn--primary footer-btn" bindtap="goCheckin" disabled="{{isCheckedIn}}">{{checkinAction}}</button>
+      <button wx:elif="{{canCancelRegistration}}" class="btn btn--danger footer-btn" bindtap="cancelRegistration">取消报名</button>
+    </block>
+    <block wx:else>
+      <view wx:if="{{!canSupplementByCode}}" class="footer-fee">
+        <text>{{notes.price}}</text>
+        <text class="detail-muted">{{selectedGroup ? selectedGroup.name : '活动费用'}}</text>
+      </view>
+      <button wx:if="{{!canSupplementByCode || canRegister}}" class="btn btn--primary footer-btn" bindtap="goRegister" disabled="{{!canRegister || (selectedGroup && selectedGroup.full)}}">{{canRegister && selectedGroup && selectedGroup.full ? '该组已满' : registerButtonText}}</button>
+      <button wx:if="{{canSupplementByCode}}" class="btn btn--primary footer-btn" bindtap="openSupplementCodeInput">现场补录</button>
+    </block>
   </view>
 </view>
-
-<!-- 无分组时的费用和说明信息 -->
-<view class="section" wx:if="{{!detail.hasGroups}}">
-  <view class="card shadow-card">
-    <!-- 审核提示 -->
-    <view wx:if="{{detail.needReview}}" class="info-item review-notice">
-      <view class="info-item__icon info-item__icon--blue"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/registration-review-blue.png" mode="aspectFit" /></view>
-      <view class="flex-col info-item__body">
-        <text class="info-label">报名审核</text>
-        <text class="info-value">本活动需要审核，报名后请耐心等待组织者审核通过</text>
-      </view>
-    </view>
-
-    <view class="info-item">
-      <view class="info-item__icon info-item__icon--orange"><image class="info-item__icon-image" src="/images/ui-icons-mini/refresh-v2/event-fee-orange.png" mode="aspectFit" /></view>
-      <view class="flex-col info-item__body">
-        <text class="info-label">活动费用</text>
-        <text class="info-value">{{extra.feeInfo}}</text>
-      </view>
-    </view>
-  </view>
-</view>
-
-<!-- 活动描述（醒目展示） -->
-<view class="section" wx:if="{{!detail.hasGroups && detail.desc}}">
-  <view class="card shadow-card activity-desc-card">
-    <view class="desc-header desc-header--toggle" bindtap="toggleActivityDescription">
-      <image class="desc-icon" src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" />
-      <text class="desc-title">活动描述</text>
-      <view wx:if="{{detail.status === '已结束'}}" class="section-chevron {{collapsedActivityDescription ? '' : 'section-chevron--open'}}" aria-hidden="true"></view>
-    </view>
-    <view wx:if="{{!collapsedActivityDescription}}" class="desc-content">
-      <text class="desc-text">{{detail.desc}}</text>
-    </view>
-  </view>
-</view>
-
-<!-- 无分组活动的报名要求及详细说明：已结束后收起，费用等基础信息仍保持展开 -->
-<view class="section" wx:if="{{!detail.hasGroups && (detail.requirements || detail.description)}}">
-  <view class="card shadow-card ended-info-card">
-    <view class="ended-info-heading" bindtap="toggleEndedInfo">
-      <view class="ended-info-copy">
-        <text class="ended-info-title">报名要求与活动说明</text>
-        <text class="ended-info-subtitle">{{detail.status === '已结束' && collapsedEndedInfo ? '活动已结束，点击查看详情' : '查看活动要求及补充说明'}}</text>
-      </view>
-      <view wx:if="{{detail.status === '已结束'}}" class="section-chevron {{collapsedEndedInfo ? '' : 'section-chevron--open'}}" aria-hidden="true"></view>
-    </view>
-    <view wx:if="{{detail.status !== '已结束' || !collapsedEndedInfo}}" class="ended-info-body">
-      <view wx:if="{{detail.requirements}}" class="ended-info-block">
-        <text class="ended-info-label">报名要求</text>
-        <text class="ended-info-text">{{detail.requirements}}</text>
-      </view>
-      <view wx:if="{{detail.description}}" class="ended-info-block">
-        <text class="ended-info-label">活动说明及注意事项</text>
-        <text class="ended-info-text">{{detail.description}}</text>
-      </view>
-    </view>
-  </view>
-</view>
-
-<!-- 活动记录：活动时间线可持续补充，照片与封面相互独立 -->
-<view class="section activity-photos-section" wx:if="{{canManagePhotos || isApproved}}">
-  <view class="card shadow-card activity-photos-card">
-    <view class="activity-photos-heading">
-      <view class="activity-photos-heading-copy">
-        <view class="activity-photos-title-row">
-          <image class="activity-photos-icon" src="/images/ui-icons-mini/refresh-v2/album-blue.png" mode="aspectFit" />
-          <text class="activity-photos-title">活动记录</text>
-          <text class="activity-photos-count">{{activityPhotoCount}}/{{activityPhotoLimit}}</text>
-        </view>
-        <text class="activity-photos-caption">记录活动现场，已报名成员可查看</text>
-      </view>
-      <button wx:if="{{canManagePhotos && activityPhotoCount < activityPhotoLimit}}" class="activity-photo-add" bindtap="addActivityPhotos" disabled="{{photoUploading}}">＋ 添加</button>
-      <text wx:elif="{{canManagePhotos}}" class="activity-photo-limit">已达上限</text>
-    </view>
-
-    <view wx:if="{{photoUploading}}" class="photo-upload-status">
-      <view class="photo-upload-track"><view class="photo-upload-fill" style="width:{{photoUploadProgress}}%"></view></view>
-      <view class="photo-upload-copy">
-        <text>{{photoUploadSummary}}</text>
-        <text>{{photoUploadProgress}}%</text>
-      </view>
-    </view>
-    <view wx:elif="{{photoUploadSummary}}" class="photo-upload-result">
-      <text>{{photoUploadSummary}}</text>
-      <text wx:if="{{failedPhotoCount > 0}}" class="photo-upload-retry" bindtap="retryFailedActivityPhotos">重试失败项</text>
-    </view>
-
-    <view wx:if="{{activityPhotos.length > 0}}" class="activity-photo-grid">
-      <view wx:for="{{activityPhotos}}" wx:key="id" class="activity-photo-item" data-index="{{index}}" bindtap="previewActivityPhoto">
-        <image wx:if="{{item.displayUrl}}" class="activity-photo-image" src="{{item.displayUrl}}" mode="aspectFill" lazy-load />
-        <view wx:else class="activity-photo-load-failed"><text>图片暂不可用</text></view>
-        <view wx:if="{{canManagePhotos}}" class="activity-photo-delete" catchtap="deleteActivityPhoto" data-id="{{item.id}}">×</view>
-      </view>
-    </view>
-    <view wx:elif="{{photoLoading}}" class="activity-photo-empty">
-      <text class="activity-photo-empty-title">正在加载活动记录…</text>
-    </view>
-    <view wx:elif="{{photoLoadFailed}}" class="activity-photo-empty">
-      <text class="activity-photo-empty-title">活动记录暂时无法加载</text>
-      <text class="activity-photo-load-retry" bindtap="retryLoadActivityPhotos">点击重试</text>
-    </view>
-    <view wx:elif="{{!photoUploading}}" class="activity-photo-empty">
-      <text class="activity-photo-empty-mark">◌</text>
-      <text class="activity-photo-empty-title">还没有活动记录</text>
-      <text class="activity-photo-empty-note">活动发起人和管理员可随时添加照片</text>
-    </view>
-  </view>
-</view>
-
-<!-- 报名信息入口（仅创建者/管理员可见） -->
-<view class="section" wx:if="{{canManage}}">
-  <view class="card shadow-card participants-card">
-    <view class="row-between mb-16">
-      <text class="text-lg text-gray-800">报名信息（管理员可见）</text>
-      <view class="text-sm text-blue-500" bindtap="goRegistrationManagement" hover-class="none">报名管理</view>
-    </view>
-    <text class="text-sm text-gray-500">可查看报名者填写的手机号、部门等报名信息</text>
-  </view>
-</view>
-
-<view class="section">
-  <view class="card shadow-card participants-card">
-    <view class="row-between mb-16">
-      <text class="text-lg text-gray-800">参与成员 ({{members.length}})</text>
-      <view class="text-sm text-blue-500" bindtap="viewAllMembers" hover-class="none" wx:if="{{members.length > 0}}">查看全部</view>
-    </view>
-    <!-- 只展示一行头像（最多8个） -->
-    <view class="participants-row" wx:if="{{members.length > 0}}">
-      <block wx:for="{{members}}" wx:key="id" wx:for-item="item" wx:for-index="idx">
-        <view wx:if="{{idx < 8}}" class="participants-avatar-item">
-          <!-- 优先显示用户真实头像，否则显示首字母头像 -->
-          <image wx:if="{{item.avatar}}" src="{{item.avatar}}" mode="cover" class="participants-avatar-img" binderror="onMemberAvatarError" data-index="{{idx}}" />
-          <view wx:else class="participants-avatar-initial" style="background: {{item.bgColor}}">
-            <text class="initial-text">{{item.initial}}</text>
-          </view>
-        </view>
-      </block>
-      <!-- 如果超过8个，显示更多提示 -->
-      <view wx:if="{{members.length > 8}}" class="participants-more" bindtap="viewAllMembers">
-        <text class="participants-more-text">+{{members.length - 8}}</text>
-      </view>
-    </view>
-    <!-- 空状态 -->
-    <view wx:if="{{members.length === 0}}" class="participants-empty">
-      <text class="text-sm text-gray-400">暂无参与者</text>
-    </view>
-  </view>
-</view>
-
-<view class="bottom-space"></view>
-<view class="fixed-footer {{canManage && isRegistered && canEditOwnRegistration ? 'fixed-footer--three-btn' : ''}}">
-  <button wx:if="{{canManage}}" class="btn btn--secondary footer-btn" bindtap="goManagement">管理</button>
-
-  <!-- 已报名用户：显示签到或取消报名 -->
-  <block wx:if="{{isRegistered}}">
-    <button
-      wx:if="{{canEditOwnRegistration}}"
-      class="btn btn--secondary footer-btn footer-btn--edit"
-      bindtap="editOwnRegistration">
-      修改信息
-    </button>
-    <!-- 如果已审核通过且活动进行中，显示签到按钮（根据签到时间窗口决定是否可点击） -->
-    <button
-      wx:if="{{detail.needCheckin !== false && isApproved && detail.status === '进行中'}}"
-      class="btn {{isCheckedIn ? 'btn--disabled' : (canCheckin ? 'btn--primary' : 'btn--secondary')}} footer-btn"
-      bindtap="goCheckin"
-      disabled="{{!canCheckin || isCheckedIn}}">
-      {{isCheckedIn ? '已签到' : (canCheckin ? '签到' : '签到未开放')}}
-    </button>
-    <!-- 否则显示取消报名按钮 -->
-    <button
-      wx:else
-      class="btn btn--danger footer-btn"
-      bindtap="cancelRegistration">
-      取消报名
-    </button>
-  </block>
-
-  <!-- 未报名用户：显示报名按钮 -->
-  <button
-    wx:else
-    class="btn {{canRegister ? 'btn--primary' : 'btn--disabled'}} footer-btn"
-    bindtap="goRegister"
-    disabled="{{!canRegister}}">
-    {{registerButtonText}}
-  </button>
-  <button
-    wx:if="{{canSupplementByCode}}"
-    class="btn btn--secondary footer-btn"
-    bindtap="openSupplementCodeInput">
-    现场补录
-  </button>
-</view>
-</view>
-<!-- 结束 wx:else -->
 
 <view wx:if="{{showSupplementCodeModal}}" class="supplement-code-mask" catchtap="closeSupplementCodeModal">
   <view class="supplement-code-dialog" catchtap="noop">

@@ -1,0 +1,31 @@
+.att { color: #172c47; font-size: 28rpx; line-height: 1.55; overflow-wrap: anywhere; }
+.att-card { background: #fff; border: 1rpx solid #e9eef4; box-shadow: 0 6rpx 20rpx rgba(29,51,82,.035); margin: 24rpx; padding: 32rpx; border-radius: 30rpx; }
+.att-row,.att-between { display:flex; align-items:center; gap: 18rpx; }
+.att-between { justify-content:space-between; }
+.att-title { font-size: 34rpx; font-weight: 650; line-height: 1.4; min-width:0; word-break:break-all; }
+.att-small,.att-desc { color: #62748a; font-size: 25rpx; margin-top: 10rpx; }
+.att-desc { font-size: 27rpx; line-height:1.65; }
+.att-green { color:#09836d; }
+.att-warm { color:#aa6508; }
+.att-tag { white-space:nowrap; flex:none; color:#195ed2; background:#edf4ff; border-radius:40rpx; padding:7rpx 18rpx; font-size:23rpx; font-weight:600; }
+.att-tag.ok { background:#e5f7f1; color:#087560; }
+.att-tag.warn { background:#fff3df; color:#9c5d08; }
+.att-line { border-top:1rpx solid #e7edf4; margin-top:26rpx; padding-top:24rpx; }
+.att-note,.att-hint { padding:22rpx 24rpx; border-radius:18rpx; color:#526782; background:#f4f7fb; margin:22rpx 0; font-size:26rpx; white-space:pre-wrap; word-break:break-all; }
+.att-hint { background:#edf4ff; color:#275ea9; margin-bottom:0; }
+.att-btn { flex:1; min-width:0; font-size:29rpx; font-weight:600; line-height:88rpx; text-align:center; border-radius:23rpx; color:white; background:#195ed2; padding:0 12rpx; margin:0; }
+.att-btn.soft { background:#eef3f9; color:#405673; }
+.att-btn.ghost { background:#eaf2ff; color:#195ed2; }
+.att-btn.danger { background:#bf4938; }
+.att-btn[disabled] { background:#edf1f6; color:#738399; }
+.att-btn::after { border:0; }
+.att-mask { position:fixed; z-index:99; inset:0; top:0; bottom:0; left:0; right:0; background:rgba(13,32,54,.42); }
+.att-sheet { position:fixed; bottom:0; left:0; right:0; z-index:100; padding:38rpx 32rpx calc(34rpx + env(safe-area-inset-bottom)); background:white; border-radius:36rpx 36rpx 0 0; }
+.att-input { padding:22rpx; margin:24rpx 0; border-radius:18rpx; background:#f4f6f9; width:100%; height:160rpx; font-size:28rpx; box-sizing:border-box; }
+.att-ring,.att-hole { display:flex; align-items:center; justify-content:center; border-radius:50%; }
+.att-ring { width:310rpx; height:310rpx; margin:38rpx auto 26rpx; background:#dce5ef; }
+.att-hole { flex-direction:column; width:242rpx; height:242rpx; background:white; }
+.att-percent { font-size:54rpx; font-weight:700; line-height:1.1; }
+.att-dot { flex:none; width:18rpx; height:18rpx; border-radius:50%; }
+.att-legend { margin:16rpx 0; }
+.att-center { text-align:center; font-weight:600; }

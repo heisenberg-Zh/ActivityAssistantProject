@@ -137,13 +137,13 @@ function preventDoubleSubmit(keyOrFn, options = {}) {
     return async function(...args) {
       // 生成唯一key
       const key = typeof keyOrFn === 'function'
-        ? keyOrFn.call(this, ...args)
+        ? keyOrFn.apply(this, args)
         : keyOrFn;
 
       // 使用submitGuard包装异步函数
       return submitGuard.wrapAsync(
         key,
-        () => originalFn.call(this, ...args),
+        () => originalFn.apply(this, args),
         options
       );
     };

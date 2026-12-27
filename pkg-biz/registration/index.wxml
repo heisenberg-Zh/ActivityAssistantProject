@@ -2,6 +2,7 @@
 <view class="registration-header">
   <text class="registration-title">{{detail.title}}</text>
 </view>
+<view class="group-notice" wx:if="{{groupNotice}}">{{groupNotice}}</view>
 
 <!-- 分组选择界面 -->
 <view wx:if="{{showGroupSelection && detail.hasGroups && detail.groups}}" class="group-selection-section">
@@ -12,14 +13,14 @@
 
   <view class="groups-list">
     <block wx:for="{{detail.groups}}" wx:key="id" wx:for-item="group">
-      <view class="group-card {{group.joined >= group.total ? 'group-card--full' : ''}}">
+      <view class="group-card {{groupOptions[index].full ? 'group-card--full' : ''}}">
         <view class="group-card-header">
           <text class="group-card-name">{{group.name}}</text>
           <view class="group-card-status">
-            <text class="group-card-count {{group.joined >= group.total ? 'group-card-count--full' : ''}}">
+            <text class="group-card-count {{groupOptions[index].full ? 'group-card-count--full' : ''}}">
               {{group.joined}}/{{group.total}}人
             </text>
-            <text wx:if="{{group.joined >= group.total}}" class="group-card-full-badge">已满</text>
+            <text wx:if="{{groupOptions[index].full}}" class="group-card-full-badge">已满</text>
           </view>
         </view>
 
@@ -29,8 +30,7 @@
 
         <view class="group-card-info">
           <view class="group-info-item">
-            <image class="group-info-icon" src="/images/ui-icons-mini/refresh-v2/event-fee-orange.png" mode="aspectFit" />
-            <text class="info-text">{{group.feeType}} {{group.feeType !== '免费' ? '¥' + group.fee : ''}}</text>
+          <text class="info-text">{{groupOptions[index].fee}}</text>
           </view>
         </view>
 
@@ -40,7 +40,7 @@
         </view>
 
         <view class="group-card-action" bindtap="selectGroup" data-group-id="{{group.id}}">
-          <text class="action-text">{{group.joined >= group.total ? '已满员' : '选择此组'}}</text>
+          <text class="action-text">{{groupOptions[index].full ? '已满员' : '选择此组'}}</text>
         </view>
       </view>
     </block>
@@ -79,7 +79,7 @@
         <view class="info-grid-content">
           <text class="info-grid-label">活动地点</text>
           <text class="info-grid-value">{{detail.place}}</text>
-          <text class="info-grid-sub">提前30分钟到达</text>
+          <text wx:if="{{detail.address && detail.address !== detail.place}}" class="info-grid-sub">{{detail.address}}</text>
         </view>
       </view>
 
@@ -110,6 +110,25 @@
       <text class="status-desc">{{registrationStatus === 'pending' ? '您的报名正在等待组织者审核' : '您已成功报名此活动'}}</text>
       <text wx:if="{{registeredGroupName}}" class="status-group">报名分组：{{registeredGroupName}}</text>
     </view>
+  </view>
+</view>
+
+<view wx:if="{{!showGroupSelection}}" class="signup-notes">
+  <view class="signup-heading">
+    <text>报名说明{{registeredGroupName ? ' · ' + registeredGroupName : ''}}</text>
+    <button wx:if="{{!isEditMode && !isRegistered && detail.hasGroups}}" class="change-group" bindtap="backToGroupSelection">更换分组</button>
+  </view>
+  <text class="signup-price">{{notes.feeInfo}} · {{isSupplementMode ? '现场补录' : (notes.needReview ? '需审核' : '免审核')}}</text>
+  <view wx:if="{{notes.requirements}}" class="signup-note">
+    <text class="signup-label">报名要求</text>
+    <text>{{notes.requirements}}</text>
+  </view>
+  <view wx:if="{{notes.description}}" class="signup-note">
+    <text class="signup-label">活动说明及注意事项</text>
+    <text>{{notes.description}}</text>
+  </view>
+  <view wx:for="{{notes.extras}}" wx:key="key" class="signup-note">
+    <text class="signup-label">{{item.label}}</text><text>{{item.value}}</text>
   </view>
 </view>
 
@@ -161,26 +180,7 @@
       </block>
     </view>
 
-    <!-- 费用和提示 -->
-    <view class="info-cards">
-      <!-- 报名要求 -->
-      <view wx:if="{{displayRequirements}}" class="info-tip-card info-tip-card--orange">
-        <view class="info-tip-title"><image class="info-tip-icon" src="/images/ui-icons-mini/refresh-v2/event-notice-gold.png" mode="aspectFit" /><text>报名要求</text></view>
-        <text class="info-tip-text">{{displayRequirements}}</text>
-      </view>
-
-      <!-- 活动说明及注意事项 -->
-      <view wx:if="{{displayDescription}}" class="info-tip-card info-tip-card--blue">
-        <view class="info-tip-title"><image class="info-tip-icon" src="/images/ui-icons-mini/refresh-v2/event-description-blue.png" mode="aspectFit" /><text>活动说明及注意事项</text></view>
-        <text class="info-tip-text">{{displayDescription}}</text>
-      </view>
-
-      <!-- 费用说明 -->
-      <view class="info-tip-card info-tip-card--fee">
-        <view class="info-tip-title"><image class="info-tip-icon" src="/images/ui-icons-mini/refresh-v2/event-fee-orange.png" mode="aspectFit" /><text>费用说明</text></view>
-        <text class="info-tip-text">{{feeInfo}}</text>
-      </view>
-
+  <view class="info-cards">
       <!-- 温馨提示 -->
       <view class="info-tip-card info-tip-card--gray">
         <view class="info-tip-title"><image class="info-tip-icon" src="/images/ui-icons-mini/refresh-v2/event-notice-gold.png" mode="aspectFit" /><text>温馨提示</text></view>

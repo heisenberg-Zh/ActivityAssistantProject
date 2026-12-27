@@ -1,116 +1,59 @@
-<!-- pages/my-activities/index.wxml -->
-
-<!-- 游客状态提示 -->
-<view wx:if="{{!isLoggedIn}}" class="guest-container">
-  <view class="guest-content">
-    <view class="guest-icon"><image src="/images/ui-icons-mini/refresh-v2/activity-list-blue.png" mode="aspectFit" /></view>
-    <text class="guest-title">我的活动</text>
-    <text class="guest-desc">登录后查看和管理您的活动</text>
-    <view class="guest-features">
-      <view class="guest-feature-item">
-        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/calendar-blue.png" mode="aspectFit" />
-        <text class="guest-feature-text">查看我创建的活动</text>
+<view class="jl-page {{error && display.length ? 'mine-with-notice' : ''}}">
+  <view wx:if="{{!isLoggedIn}}" class="jl-card jl-empty"><view class="jl-title">登录后查看</view><view class="jl-link" bindtap="goLogin">立即登录</view></view>
+  <block wx:else>
+    <view class="jl-tabs jl-light"><view wx:for="{{roleFilters}}" wx:key="key" class="jl-tab {{item.active ? 'jl-on' : ''}}" data-key="{{item.key}}" bindtap="onRoleTap">{{item.name}}</view></view>
+    <block wx:if="{{activeRole!=='draft'}}"><view class="jl-tabs "><view wx:for="{{statusFilters}}" wx:key="key" class="jl-tab {{item.active ? 'jl-on' : ''}}" data-key="{{item.key}}" bindtap="onStatusTap">{{item.name}}</view></view></block>
+    <view wx:if="{{activeRole==='joined'}}" class="jl-row jl-muted history">
+      <text class="jl-grow">显示未通过、已取消和已移除的报名</text>
+      <switch checked="{{showHistory}}" color="#195ed2" bindchange="toggleHistory"/>
+    </view>
+    <view wx:if="{{error}}" class="mine-error {{display.length ? 'mine-error--floating' : ''}}">
+      <text class="jl-grow">{{display.length ? '部分数据未更新' : error}}</text>
+      <text class="jl-link" role="button" bindtap="loadActivities">重试</text>
+    </view>
+    <view wx:elif="{{loading && !display.length}}" class="mine-loading" role="status">加载中…</view>
+    <view class="jl-card activity-list-card" wx:for="{{display}}" wx:key="id" id="mine-row-{{index}}" data-id="{{item.id}}">
+      <view class="activity-card-tags">
+        <view class="activity-card-tags-left">
+          <text class="jl-tag activity-role-tag">{{item.role}}</text>
+          <text wx:if="{{item.roleKey!=='draft'}}" class="jl-tag activity-state-tag {{item.status==='进行中'?'state-good':(item.status==='即将开始'||item.status==='报名中')?'state-info':(item.status==='待发布'||item.status==='已满员'||item.status==='详情暂不可用')?'state-warm':(item.status==='已取消'||item.status==='已删除')?'state-danger':'state-muted'}}">{{item.status}}</text>
+        </view>
+        <text wx:if="{{item.registrationStatusText}}" class="jl-tag activity-registration-tag {{(item.registrationStatusText==='未通过'||item.registrationStatusText==='已移除'||item.registrationStatusText==='已取消报名')?'state-danger':item.tone==='good'?'state-good':item.tone==='warm'?'state-warm':'state-muted'}}">{{item.registrationStatusText}}</text>
       </view>
-      <view class="guest-feature-item">
-        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
-        <text class="guest-feature-text">查看我参加的活动</text>
+      <view class="jl-row activity-card-body">
+        <image class="jl-cover activity-card-cover" src="{{item.image}}" mode="aspectFill" lazy-load/>
+        <view class="jl-grow activity-card-content">
+          <view class="jl-title activity-card-title">{{item.title}}</view>
+          <view wx:if="{{item.roleKey!=='draft' && item.displayId}}" class="activity-card-id">#{{item.displayId}}</view>
+          <view wx:if="{{item.timeRange}}" class="activity-card-meta">
+            <image class="activity-meta-icon" src="/images/ui-icons-mini/refresh-v2/calendar-gray.png" mode="aspectFit"/>
+            <text class="activity-meta-text">{{item.timeRange}}</text>
+          </view>
+          <view wx:if="{{item.place}}" class="activity-card-meta">
+            <image class="activity-meta-icon" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit"/>
+            <text class="activity-meta-text">{{item.place}}</text>
+          </view>
+        </view>
       </view>
-      <view class="guest-feature-item">
-        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/activity-list-blue.png" mode="aspectFit" />
-        <text class="guest-feature-text">管理活动草稿</text>
+      <view wx:if="{{item.hint}}" class="jl-note activity-card-hint {{item.tone==='warm'?'warm':''}}">{{item.hint}}</view>
+      <view class="jl-actions activity-card-footer">
+        <view class="jl-muted activity-card-count">
+          <text wx:if="{{item.roleKey==='draft'}}">本机草稿</text>
+          <text wx:else>{{item.joined}} / {{item.total}} 人</text>
+        </view>
+        <view class="activity-card-buttons" wx:if="{{item.actions.length}}">
+          <view wx:for="{{item.actions}}" wx:for-item="act" wx:key="action"
+            class="jl-link activity-card-action {{act.type==='danger'?'remove':''}}"
+            data-action="{{act.action}}" data-id="{{item.id}}" data-registration-id="{{item.registrationId}}" bindtap="handleAction">{{act.label}}</view>
+        </view>
       </view>
     </view>
-    <view class="guest-login-btn" bindtap="goLogin">
-      <text class="guest-login-text">立即登录</text>
-      <text class="guest-login-arrow">›</text>
+    <view wx:if="{{!display.length && !loading && !error}}" class="jl-card jl-empty">
+      <view class="jl-title">{{activeRole==='draft'?'暂无草稿':'暂无符合条件的活动'}}</view>
+      <view class="jl-link" bindtap="resetFilters">查看全部</view>
     </view>
-  </view>
+  </block>
 </view>
-
-<!-- 已登录状态显示活动列表 -->
-<view wx:else class="page-container">
-  <view class="filter-section">
-    <view class="filter-row">
-      <scroll-view scroll-x class="filter-scroll-view" show-scrollbar="false">
-        <view class="filter-tabs">
-          <block wx:for="{{roleFilters}}" wx:key="key" wx:for-item="item">
-            <view class="filter-tab {{item.active ? 'filter-tab--active' : ''}}" bindtap="onRoleTap" data-key="{{item.key}}">
-              {{item.name}}
-            </view>
-          </block>
-        </view>
-      </scroll-view>
-    </view>
-
-    <view class="filter-row filter-row--status">
-      <view class="filter-row__left">
-        <scroll-view scroll-x class="filter-scroll-view" show-scrollbar="false">
-          <view class="filter-tabs">
-            <block wx:for="{{statusFilters}}" wx:key="key" wx:for-item="item">
-              <view class="filter-tab {{item.active ? 'filter-tab--active' : ''}}" bindtap="onStatusTap" data-key="{{item.key}}">
-                {{item.name}}
-              </view>
-            </block>
-          </view>
-        </scroll-view>
-      </view>
-      <view class="filter-row__right">
-        <view wx:if="{{activeRole === 'joined'}}" class="filter-action {{showHistory ? 'filter-action--active' : ''}}" bindtap="toggleHistory">
-          历史
-        </view>
-      </view>
-    </view>
-  </view>
-
-  <view class="content-section">
-    <block wx:for="{{display}}" wx:key="displayId" wx:for-item="item">
-      <view class="card shadow-card my-card">
-        <view class="row-between my-card__header">
-          <view class="row gap-12">
-            <view class="badge badge--dark">{{item.role}}</view>
-            <view class="badge {{item.statusBadgeClass}}">{{item.status}}</view>
-            <view wx:if="{{item.registrationStatusText}}" class="badge {{item.registrationBadgeClass}}">{{item.registrationStatusText}}</view>
-          </view>
-          <view class="badge badge--light">{{item.type}}</view>
-        </view>
-        <view class="my-card__body">
-          <text class="text-lg text-gray-800 mb-12">{{item.title}}</text>
-
-          <!-- 活动编号 -->
-          <view class="activity-id-row mb-12">
-            <text class="activity-id-label">活动编号</text>
-            <text class="activity-id-value">{{item.displayId || item.id}}</text>
-          </view>
-
-          <!-- 活动信息网格 -->
-          <view class="info-grid-row mb-12">
-            <view class="info-col">
-              <text class="info-label">时间</text>
-              <text class="info-value">{{item.timeRange}}</text>
-            </view>
-            <view class="info-col">
-              <text class="info-label">地点</text>
-              <text class="info-value">{{item.place}}</text>
-            </view>
-          </view>
-
-          <!-- 底部操作栏 -->
-          <view class="row-between">
-            <text class="text-sm text-gray-600">报名：{{item.joined}} / {{item.total}}</text>
-            <view class="row gap-12">
-              <block wx:for="{{item.actions}}" wx:key="label" wx:for-item="action">
-                <view class="btn {{action.type === 'primary' ? 'btn--primary' : (action.type === 'danger' ? 'btn--danger' : 'btn--secondary')}} btn--small" catchtap="handleAction" data-action="{{action.action}}" data-id="{{item.id}}">{{action.label}}</view>
-              </block>
-            </view>
-          </view>
-        </view>
-      </view>
-    </block>
-  </view>
-
-  <view class="bottom-space"></view>
-</view>
-
 <!-- 评价弹窗 -->
 <view class="review-modal {{showReviewModal ? 'review-modal--show' : ''}}" catchtap="closeReviewModal">
   <view class="review-modal__content" catchtap="preventClose">

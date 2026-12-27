@@ -16,7 +16,7 @@
   <!-- 提示信息 -->
   <view class="notice-section">
     <view class="notice-card notice-card--info">
-      <text class="text-sm">管理员可以修改活动信息、管理白/黑名单、审核报名和查看报名信息，但不能添加或移除其他管理员。</text>
+      <text class="text-sm">{{scoped ? '管理员可审核报名、管理活动照片与回顾。时间地点、名单和单次导出需单独授权。' : '管理员可以审核报名、管理名单及活动照片。'}}</text>
     </view>
   </view>
 
@@ -32,7 +32,8 @@
             <text class="admin-name">{{item.nickname}}</text>
             <text class="admin-mobile">{{item.phone}}</text>
           </view>
-          <view class="admin-actions">
+        <view class="admin-actions">
+          <view wx:if="{{scoped}}" class="grant-link" bindtap="openPermissions" data-user-id="{{item.userId}}">设置权限</view>
             <view class="btn btn--danger btn--small" bindtap="removeAdmin" data-user-id="{{item.userId}}" data-name="{{item.nickname}}">
               移除
             </view>

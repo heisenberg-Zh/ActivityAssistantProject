@@ -1,0 +1,26 @@
+page{background:#f4f6f9;color:#162437}
+.workspace{padding:28rpx 28rpx calc(176rpx + env(safe-area-inset-bottom));line-height:1.55;font-size:28rpx}
+.panel{padding:30rpx;background:#fff;border-radius:32rpx;margin-bottom:24rpx;box-shadow:0 2rpx 6rpx rgba(34,54,83,.04)}
+.row,.foot,.symbol{display:flex;align-items:center;gap:20rpx}
+.thumb{width:128rpx;height:118rpx;border-radius:22rpx;flex-shrink:0}
+.portrait{width:78rpx;height:78rpx;border-radius:50%}
+.grow{flex:1;min-width:0;word-break:break-all}
+.title,.name{font-size:31rpx;font-weight:650;display:block}
+.name{font-size:28rpx}
+.hint,.body,.note{display:block;font-size:24rpx;color:#62748a;line-height:1.65;margin-top:6rpx}
+.body{font-size:27rpx;margin-top:12rpx}
+.note{padding:0 10rpx}
+.divider{border-top:1px solid #e6ebf1;margin-top:26rpx;padding-top:24rpx}
+.pill{font-size:22rpx;padding:6rpx 16rpx;border-radius:12rpx;background:#e3f6ee;color:#08785e}
+.setting{padding:25rpx 0}
+.setting+.setting{border-top:1px solid #e6ebf1}
+.setting:last-child{padding-bottom:0}
+.symbol{width:68rpx;height:68rpx;justify-content:center;background:#edf4ff;border-radius:20rpx}
+.icon{width:39rpx;height:39rpx}
+.setting switch{transform:scale(.87);transform-origin:right}
+.foot{position:fixed;bottom:0;left:0;right:0;background:#fff;padding:22rpx 30rpx calc(22rpx + env(safe-area-inset-bottom));border-top:1px solid #e6ebf1;z-index:5}
+.foot button{margin:0;font-size:30rpx;border-radius:26rpx;padding:0 18rpx;line-height:90rpx}
+.foot button::after{border:0}
+.foot .primary{background:#195ed2;color:white;flex:1}
+.foot .minor{background:#fff;color:#bb3d39}
+.foot button[disabled]{opacity:.48}

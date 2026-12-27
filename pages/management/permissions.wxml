@@ -1,0 +1,25 @@
+<view class="workspace" wx:if="{{activity}}">
+  <view class="panel">
+    <view class="row"><image class="thumb" src="{{activity.image || '/images/default-outdoor.jpg'}}" mode="aspectFill"/>
+      <view class="grow"><text class="title">{{activity.title}}</text><text class="hint">{{activity.date}}　{{activity.timeRange}}</text></view>
+    </view>
+    <view class="row divider"><image class="portrait" src="{{target.avatar || '/activityassistant_avatar_01.png'}}" mode="aspectFill"/>
+      <view class="grow"><text class="name">{{target.nickname}}</text><text class="hint">本场管理员</text></view>
+    </view>
+  </view>
+  <view class="panel">
+    <view class="row"><text class="title grow">日常管理</text><text class="pill">默认开放</text></view>
+    <text class="body">审核报名、核实签到、编辑说明与集合指引、管理活动照片和结束后的回顾。</text>
+  </view>
+  <view class="panel">
+    <view class="row"><text class="title grow">额外授权</text><text class="hint">仅对本场生效</text></view>
+    <view wx:for="{{options}}" wx:key="key" class="row setting">
+      <view class="symbol"><image class="icon" mode="aspectFit" src="/images/ui-icons-mini/refresh-v2/{{item.icon}}.png"/></view>
+      <view class="grow"><text class="name">{{item.name}}</text><text class="hint">{{item.key === 'schedule' && !rights.scheduleOpen ? '当前活动无法调整时间地点' : item.hint}}</text></view>
+      <text wx:if="{{item.key === 'schedule' && !rights.scheduleOpen}}" class="hint">已锁定</text>
+      <switch wx:else color="#195ed2" aria-label="{{item.name}}" checked="{{rights[item.key]}}" bindchange="change" data-key="{{item.key}}" disabled="{{saving}}"/>
+    </view>
+  </view>
+  <view class="note">费用、分组、人数、公开范围、任免管理员及取消活动仅由发起人管理。</view>
+  <view class="foot"><button class="minor" bindtap="revoke" disabled="{{saving || !canRevoke}}">全部撤销</button><button class="primary" bindtap="save" loading="{{saving}}" disabled="{{saving}}">保存权限</button></view>
+</view>

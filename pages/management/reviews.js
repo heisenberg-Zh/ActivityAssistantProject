@@ -123,7 +123,7 @@ Page({
         }));
 
         this.setData({
-          reviews: reset ? formattedReviews : [...reviews, ...formattedReviews],
+          reviews: reset ? formattedReviews : reviews.concat(formattedReviews),
           currentPage: page + 1,
           hasMore,
           loading: false,

@@ -1,4 +1,4 @@
-// pages/my-activities/joined-list.js
+const { readPages, joinedActivities } = require('../../utils/page-data.js');
 const { registrationAPI, activityAPI } = require('../../utils/api.js');
 const { parseDate } = require('../../utils/date-helper.js');
 const { calculateActivityStatus } = require('../../utils/formatter.js');
@@ -13,7 +13,7 @@ Page({
   /**
    * 生命周期函数--监听页面加载
    */
-  onLoad(options) {
+  onShow() {
     this.loadActivities();
   },
 
@@ -21,34 +21,22 @@ Page({
    * 加载已参加的活动列表
    */
   async loadActivities() {
+    const owner = app.globalData.currentUserId;
+    const generation = this._generation = (this._generation || 0) + 1;
+    const active = () => generation === this._generation && owner === app.globalData.currentUserId && app.checkLoginStatus();
+    if (owner !== this._owner || !active()) this.setData({ activities:[], loading:false });
+    if (!active()) return;
+    this._owner = owner;
     try {
       this.setData({ loading: true });
       wx.showLoading({ title: '加载中...' });
 
-      const currentUserId = app.globalData.currentUserId || 'u1';
-
-      // 从后端API获取我的报名列表
-      const result = await registrationAPI.getMyRegistrations({ page: 0, size: 1000 });
-
-      if (result.code !== 0) {
-        throw new Error(result.message || '获取报名列表失败');
-      }
-
-      const allRegistrations = result.data.content || result.data || [];
-
-      // 筛选已通过审核的报名
-      const approvedRegistrations = allRegistrations.filter(r => r.status === 'approved');
-
-      // 获取对应的活动信息（批量获取或逐个获取）
-      const joinedActivities = [];
-
-      for (const registration of approvedRegistrations) {
-        try {
-          const activityResult = await activityAPI.getDetail(registration.activityId);
-
-          if (activityResult.code === 0 && activityResult.data) {
-            const activity = activityResult.data;
-
+      const registrations = await readPages(page => registrationAPI.getMyRegistrations({ ...page, status:'approved' }), active);
+      const entries = await joinedActivities(registrations.filter(r => r.status === 'approved'), new Map(), activityAPI, active);
+      if (!active()) return;
+      const joinedActivitiesList = [];
+      for (const { reg:registration, activity } of entries) {
+        if (!activity) continue;
             // 动态计算活动状态（根据时间）
             const dynamicStatus = calculateActivityStatus(activity);
 
@@ -62,34 +50,31 @@ Page({
               statusClass = 'upcoming';
             }
 
-            joinedActivities.push({
+        joinedActivitiesList.push({
               id: activity.id,
               title: activity.title,
-              date: activity.date,
+          date: activity.date || activity.startTime?.slice(0,10),
               status: dynamicStatus,  // 使用动态计算的中文状态
               statusClass: statusClass,
               registrationId: registration.id,
               registeredAt: registration.createdAt || registration.registeredAt
             });
-          }
-        } catch (err) {
-          console.warn('获取活动详情失败:', registration.activityId, err);
-        }
       }
 
       // 按报名时间倒序排列
-      joinedActivities.sort((a, b) => {
+      joinedActivitiesList.sort((a,b) => {
         return parseDate(b.registeredAt) - parseDate(a.registeredAt);
       });
 
       this.setData({
-        activities: joinedActivities,
+        activities:joinedActivitiesList,
         loading: false
       });
 
       wx.hideLoading();
+      if (entries.some(entry => entry.failed)) wx.showToast({ title:'部分活动加载失败', icon:'none' });
     } catch (err) {
-      console.error('加载参与活动列表失败:', err);
+      if (!active()) return;
       wx.hideLoading();
       wx.showToast({
         title: err.message || '加载失败',

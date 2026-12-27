@@ -1,7 +1,7 @@
 // utils/location.js - 地理位置工具
 
 // 计算两点之间的距离（米）- Haversine公式
-const calculateDistance = (lat1, lon1, lat2, lon2) => {
+const distanceInMeters = (lat1, lon1, lat2, lon2) => {
   const R = 6371000; // 地球半径（米）
   const rad = Math.PI / 180;
 
@@ -16,8 +16,9 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   const distance = R * c;
 
-  return Math.round(distance);
+  return distance;
 };
+const calculateDistance = (lat1, lon1, lat2, lon2) => Math.round(distanceInMeters(lat1, lon1, lat2, lon2));
 
 // 格式化距离显示
 const formatDistance = (meters) => {
@@ -186,7 +187,6 @@ const getCurrentLocation = async (options = {}) => {
       type: 'gcj02',
       altitude: false,
       success: (res) => {
-        console.log('获取位置成功:', res);
         resolve({
           latitude: res.latitude,
           longitude: res.longitude,
@@ -196,7 +196,7 @@ const getCurrentLocation = async (options = {}) => {
         });
       },
       fail: (err) => {
-        console.error('获取位置失败:', err);
+        console.error('获取位置失败');
 
         // 解析错误类型
         let errorMessage = '获取位置失败';
@@ -230,7 +230,7 @@ const getCurrentLocation = async (options = {}) => {
 const validateCheckinLocation = async (activityLat, activityLon, allowedRadius) => {
   try {
     const current = await getCurrentLocation();
-    const distance = calculateDistance(
+    const distance = distanceInMeters(
       current.latitude,
       current.longitude,
       activityLat,
@@ -239,11 +239,11 @@ const validateCheckinLocation = async (activityLat, activityLon, allowedRadius) 
 
     return {
       valid: distance <= allowedRadius,
-      distance,
+      distance: distance > allowedRadius ? Math.ceil(distance) : Math.round(distance),
       currentLocation: current,
       message: distance <= allowedRadius
         ? '位置验证通过'
-        : `您距离活动地点${formatDistance(distance)}，超出签到范围（${allowedRadius}米）`
+        : `您距离活动地点${formatDistance(Math.ceil(distance))}，超出签到范围（${allowedRadius}米）`
     };
   } catch (error) {
     return {
@@ -264,7 +264,7 @@ const openMapNavigation = (latitude, longitude, name, address) => {
     address,
     scale: 15,
     fail: (err) => {
-      console.error('打开地图失败:', err);
+      console.error('打开地图失败');
       wx.showToast({
         title: '打开地图失败',
         icon: 'none'
@@ -286,7 +286,7 @@ const chooseLocation = () => {
         });
       },
       fail: (err) => {
-        console.error('选择位置失败:', err);
+        console.error('选择位置失败');
         reject(new Error('选择位置失败'));
       }
     });

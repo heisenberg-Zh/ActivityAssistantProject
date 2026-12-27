@@ -1,4 +1,4 @@
-// pages/my-activities/created-list.js
+const { readPages } = require('../../utils/page-data.js');
 const { activityAPI } = require('../../utils/api.js');
 const { parseDate } = require('../../utils/date-helper.js');
 const { calculateActivityStatus } = require('../../utils/formatter.js');
@@ -15,8 +15,8 @@ Page({
   /**
    * 生命周期函数--监听页面加载
    */
-  async onLoad(options) {
-    await this.refreshCreateActivityAccess();
+  onShow() {
+    this.refreshCreateActivityAccess();
     this.loadActivities();
   },
 
@@ -31,20 +31,18 @@ Page({
    * 加载已创建的活动列表
    */
   async loadActivities() {
+    const owner = app.globalData.currentUserId;
+    const generation = this._generation = (this._generation || 0) + 1;
+    const active = () => generation === this._generation && owner === app.globalData.currentUserId && app.checkLoginStatus();
+    if (owner !== this._owner || !active()) this.setData({ activities:[], loading:false });
+    if (!active()) return;
+    this._owner = owner;
     try {
       this.setData({ loading: true });
       wx.showLoading({ title: '加载中...' });
 
-      const currentUserId = app.globalData.currentUserId || 'u1';
-
-      // 从后端API获取我创建的活动列表
-      const result = await activityAPI.getMyActivities({ page: 0, size: 1000 });
-
-      if (result.code !== 0) {
-        throw new Error(result.message || '获取活动列表失败');
-      }
-
-      const createdActivities = result.data.content || result.data || [];
+      const createdActivities = await readPages(page => activityAPI.getMyActivities(page), active);
+      if (!active()) return;
 
       // 处理活动数据
       const processedActivities = createdActivities.map(activity => {
@@ -83,6 +81,7 @@ Page({
 
       wx.hideLoading();
     } catch (err) {
+      if (!active()) return;
       console.error('加载活动列表失败:', err);
       wx.hideLoading();
       wx.showToast({

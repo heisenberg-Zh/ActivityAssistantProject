@@ -1,197 +1,127 @@
-// pages/favorites/index.js
-const { activityAPI, favoriteAPI } = require('../../utils/api.js');
-const { enrichActivityWithTags } = require('../../utils/activity-helper.js');
-const { calculateActivityStatus } = require('../../utils/formatter.js');
-const app = getApp();
+const { readPages } = require('../../utils/page-data.js');
+const { favoriteAPI } = require('../../utils/api.js');
+const { activityTiming, activityTimeLabel } = require('../../utils/activity-display.js');
+
+function favoriteCard(row) {
+  const id = row.activityId;
+  if (row.activityStatus === 'deleted' || row.isHidden || row.isDeleted) {
+    return { id, unavailable: true, title: '活动已不可查看' };
+  }
+  const activity = {
+    status: row.activityStatus,
+    startTime: row.startTime || row.activityStartTime,
+    endTime: row.endTime || row.activityEndTime,
+    registerDeadline: row.registerDeadline || row.activityRegisterDeadline,
+    joined: row.joined || 0,
+    total: row.total
+  };
+  return {
+    id, title: row.activityTitle || '未命名活动', type: row.activityType || '',
+    status: activityTiming(activity).status,
+    timeRange: activityTimeLabel(activity, { showOtherYears: true }),
+    isPrivate: row.isPublic === false,
+    place: (row.place || '').trim(),
+    joined: activity.joined, total: activity.total || '—'
+  };
+}
 
 Page({
   data: {
     favoriteActivities: [],
     loading: false,
-    isLoggedIn: false  // 添加登录状态标识
-  },
-
-  onLoad() {
-    this.checkAndLoadData();
+    isLoggedIn: false,
+    loadError: false,
+    removingId: ''
   },
 
   onShow() {
-    // 每次显示页面时重新加载收藏列表（可能在其他页面取消收藏）
-    this.checkAndLoadData();
+    return this.checkAndLoadData();
   },
 
-  /**
-   * 检查登录状态并加载数据
-   */
+  onUnload() {
+    this._session = null;
+  },
+
   checkAndLoadData() {
-    const isLoggedIn = app.checkLoginStatus();
-    this.setData({ isLoggedIn });
-
-    if (!isLoggedIn) {
-      this._favoritesGeneration = (this._favoritesGeneration || 0) + 1;
-      wx.hideLoading();
-      // 游客模式：显示游客提示，不加载数据
-      console.log('👤 游客模式：我的收藏页面显示游客状态');
-      this.setData({
-        favoriteActivities: [],
-        loading: false
-      });
-    } else {
-      // 已登录：加载收藏数据
-      this.loadFavorites();
-    }
-  },
-
-  // 加载收藏列表（从后端API获取）
-  async loadFavorites() {
-    const generation = (this._favoritesGeneration || 0) + 1;
-    this._favoritesGeneration = generation;
-    const currentUserId = app.globalData.currentUserId || '';
-    try {
-      this.setData({ loading: true });
-      wx.showLoading({ title: '加载中...' });
-
-      // 从后端API获取收藏列表
-      const result = await favoriteAPI.getMyFavorites({ page: 0, size: 100 });
-
-      if (generation !== this._favoritesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
-
-      if (result.code !== 0) {
-        throw new Error(result.message || '获取收藏列表失败');
-      }
-
-      // 获取收藏的活动列表
-      // 后端返回格式：{ content: [...], totalElements, totalPages }
-      const favoritesData = result.data?.content || result.data || [];
-
-      // 处理活动数据
-      const favoriteActivities = favoritesData.map(favorite => {
-        // 后端 FavoriteVO 结构包含了活动的所有信息
-        const activity = {
-          id: favorite.activityId,
-          title: favorite.activityTitle,
-          description: favorite.activityDescription,
-          type: favorite.activityType,
-          status: favorite.activityStatus,
-          startTime: favorite.startTime || favorite.activityStartTime || null,
-          endTime: favorite.endTime || favorite.activityEndTime || null,
-          registerDeadline: favorite.registerDeadline || favorite.activityRegisterDeadline || null,
-          place: favorite.place,
-          organizerId: favorite.organizerId,
-          organizerName: favorite.organizerName,
-          joined: favorite.joined,
-          total: favorite.total,
-          isPublic: favorite.isPublic !== undefined ? favorite.isPublic : true  // 获取公开状态，默认为公开
-        };
-
-        // 添加标签和动态计算状态
-        const enrichedActivity = enrichActivityWithTags(activity, currentUserId);
-
-        // 只有在时间字段完整时才动态计算状态，否则使用数据库状态
-        if (activity.startTime && activity.endTime && activity.registerDeadline) {
-          enrichedActivity.status = calculateActivityStatus(activity);
-        } else {
-          // 使用数据库返回的状态，并翻译为中文
-          const { translateActivityStatus } = require('../../utils/formatter.js');
-          enrichedActivity.status = translateActivityStatus(activity.status);
-        }
-
-        return enrichedActivity;
-      });
-
-      this.setData({
-        favoriteActivities,
-        loading: false
-      });
-
-      wx.hideLoading();
-    } catch (error) {
-      if (generation !== this._favoritesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
-      if (error && error.type === 'SESSION_CHANGED') return;
-      console.error('加载收藏列表失败:', error);
-      this.setData({ loading: false });
-      wx.hideLoading();
-      wx.showToast({
-        title: error.message || '加载失败',
-        icon: 'none',
-        duration: 2000
-      });
-    }
-  },
-
-  // 取消收藏（使用后端API）
-  async removeFavorite(e) {
-    // 【优先级1】先检查登录状态（双重保护）
+    const app = getApp();
     if (!app.checkLoginStatus()) {
-      wx.showModal({
-        title: '需要登录',
-        content: '取消收藏需要登录后才能操作，是否前往登录？',
-        confirmText: '去登录',
-        cancelText: '暂不',
-        confirmColor: '#3b82f6',
-        success: (res) => {
-          if (res.confirm) {
-            wx.navigateTo({ url: '/pages/auth/login' });
-          }
-        }
-      });
+      this._session = null;
+      this.setData({ isLoggedIn: false, favoriteActivities: [], loading: false, loadError: false, removingId: '' });
       return;
     }
+    return this.loadFavorites();
+  },
 
+  isCurrent(session) {
+    const app = getApp();
+    return !!session && session === this._session && app.checkLoginStatus() &&
+      session.owner === app.globalData.currentUserId && session.token === wx.getStorageSync('token');
+  },
+
+  async loadFavorites() {
+    const owner = getApp().globalData.currentUserId;
+    const token = wx.getStorageSync('token');
+    const sameAccount = this._session && this._session.owner === owner && this._session.token === token;
+    const session = { owner, token };
+    this._session = session;
+    const active = () => this.isCurrent(session);
+    this.setData({
+      isLoggedIn: true, loading: true, loadError: false, removingId: '',
+      favoriteActivities: sameAccount ? this.data.favoriteActivities : []
+    });
+    try {
+      const rows = await readPages(page => favoriteAPI.getMyFavorites(page), active);
+      if (active()) this.setData({ favoriteActivities: rows.map(favoriteCard), loading: false });
+    } catch (error) {
+      if (active()) this.setData({ loading: false, loadError: true });
+    }
+  },
+
+  removeFavorite(e) {
     const id = e.currentTarget.dataset.id;
-
+    const session = this._session;
+    if (!this.isCurrent(session)) return this.checkAndLoadData();
+    if (this.data.removingId || this.data.loading || session.confirming) return;
+    const card = this.data.favoriteActivities.find(item => item.id === id);
+    if (!card) return;
+    session.confirming = true;
     wx.showModal({
-      title: '取消收藏',
-      content: '确定要取消收藏该活动吗？',
-      success: async (res) => {
-        if (res.confirm) {
-          try {
-            wx.showLoading({ title: '处理中...' });
-
-            // 调用后端API取消收藏
-            const result = await favoriteAPI.remove(id);
-
-            wx.hideLoading();
-
-            if (result.code === 0) {
-              // 重新加载列表
-              this.loadFavorites();
-
-              wx.showToast({
-                title: '已取消收藏',
-                icon: 'success'
-              });
-            } else {
-              wx.showToast({
-                title: result.message || '取消失败',
-                icon: 'none'
-              });
-            }
-          } catch (err) {
-            wx.hideLoading();
-            console.error('取消收藏失败:', err);
-            wx.showToast({
-              title: '操作失败，请重试',
-              icon: 'none'
-            });
-          }
-        }
-      }
+      title: '取消收藏？',
+      content: card.unavailable ? '确定移除这条失效收藏吗？' :
+        '确定取消收藏「' + card.title + '」吗？\n不会影响已有报名。',
+      confirmText: '取消收藏',
+      cancelText: '保留收藏',
+      confirmColor: '#bd403c',
+      success: res => {
+        if (res.confirm && this.isCurrent(session)) return this.confirmRemoval(session, id);
+      },
+      complete: () => { session.confirming = false; }
     });
   },
 
-  // 跳转到活动详情
+  async confirmRemoval(session, id) {
+    this.setData({ removingId: id });
+    try {
+      const result = await favoriteAPI.remove(id);
+      if (!this.isCurrent(session)) return;
+      if (result?.code !== 0) throw new Error(result?.message || '取消失败，请重试');
+      this.setData({ favoriteActivities: this.data.favoriteActivities.filter(item => item.id !== id) });
+      wx.showToast({ title: '已取消收藏', icon: 'success' });
+    } catch (error) {
+      if (this.isCurrent(session)) wx.showToast({ title: error.message || '取消失败，请重试', icon: 'none' });
+    } finally {
+      if (this.isCurrent(session)) this.setData({ removingId: '' });
+    }
+  },
+
   goDetail(e) {
     const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: `/pages/activities/detail?id=${id}` });
+    if (!this.isCurrent(this._session)) return this.checkAndLoadData();
+    if (this.data.removingId || !this.data.favoriteActivities.some(item => item.id === id && !item.unavailable)) return;
+    wx.navigateTo({ url: '/pages/activities/detail?id=' + encodeURIComponent(id) });
   },
 
-  /**
-   * 游客点击登录按钮
-   */
   goLogin() {
-    wx.navigateTo({
-      url: '/pages/auth/login'
-    });
+    wx.navigateTo({ url: '/pages/auth/login' });
   }
 });

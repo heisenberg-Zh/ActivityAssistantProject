@@ -1,5 +1,5 @@
 // pages/management/index.js
-const { activityAPI, registrationAPI, reviewAPI } = require('../../utils/api.js');
+const { activityAPI, registrationAPI, reviewAPI, administratorAPI, activityRecapAPI } = require('../../utils/api.js');
 const { checkManagementPermission } = require('../../utils/activity-management-helper.js');
 const { calculateActivityStatus } = require('../../utils/formatter.js');
 const app = getApp();
@@ -9,6 +9,7 @@ Page({
     activityId: '',
     activity: null,
     hasPermission: false,
+    stopOnly: false,
     role: '', // 'creator' 或 'admin'
     administrators: [],
     loading: true,
@@ -84,13 +85,26 @@ Page({
     visibleMenuItems: []
   },
 
-  getVisibleMenuItems(activity, role) {
-    const visibleItems = this.data.menuItems.filter(item => {
-      const checkinAvailable = !item.requiresCheckin || activity.needCheckin !== false;
-      const roleAvailable = !item.creatorOnly || role === 'creator';
-      return checkinAvailable && roleAvailable;
-    });
-
+  getVisibleMenuItems(activity, role, access = {}) {
+    const admin = role === 'admin';
+    const visibleItems = [];
+    for (const item of this.data.menuItems) {
+      if (item.requiresCheckin && activity.needCheckin === false) continue;
+      if (item.creatorOnly && admin) continue;
+      if (item.id === 'reviews' && activity.status !== '已结束') continue;
+      if (item.id === 'edit' && admin) {
+        if (access.editNotes) {
+          visibleItems.push({ ...item, id: 'notes', title: '说明与集合指引', availableWhen: null, desc: '仅修改本场文字说明' });
+          visibleItems.push({ ...item, id: 'schedule', title: '时间与地点', availableWhen: null,
+            locked: !access.schedule, desc: !access.scheduleOpen ? '当前活动已锁定' : access.schedule ? '已授权' : '未授权' });
+        }
+        continue;
+      }
+      if (item.id === 'lists' && access.scoped) {
+        visibleItems.push({ ...item, title: '黑白名单', availableWhen: null, locked: !access.lists,
+          desc: access.lists ? '管理本场报名规则' : '未授权' });
+      } else visibleItems.push(item);
+    }
     return visibleItems.map((item, index) => ({
       ...item,
       centerInLastRow: visibleItems.length % 2 === 1 && index === visibleItems.length - 1
@@ -149,7 +163,15 @@ Page({
     }
 
     this.setData({ activityId });
-    this.loadActivityData();
+    return this.loadActivityData();
+  },
+
+  onHide() { this._refresh = true; },
+  onShow() {
+    if (!this._refresh || !this.data.activityId) return;
+    this._refresh = false;
+    this.setData({ visibleMenuItems: [], showUserListModal: false, userList: [], hasPermission: false });
+    return this.loadActivityData();
   },
 
   // 加载活动数据
@@ -170,10 +192,8 @@ Page({
         try {
           const { getSecureStorage } = require('../../utils/security.js');
           currentUserId = getSecureStorage('currentUserId');
-          console.log('✅ 从存储读取到 currentUserId:', currentUserId);
         } catch (err) {
           currentUserId = wx.getStorageSync('currentUserId');
-          console.log('✅ 从普通存储读取到 currentUserId:', currentUserId);
         }
 
         // 如果还是读取不到，检查 token 是否存在
@@ -215,7 +235,10 @@ Page({
       }
 
       // 从后端API获取活动详情
-      const detailResult = await activityAPI.getDetail(activityId);
+      const [detailResult, overview] = await Promise.all([
+        activityAPI.getDetail(activityId), administratorAPI.getAccess(activityId).catch(() => null)
+      ]);
+      const access = overview?.code === 0 ? overview.data : {};
 
       if (detailResult.code !== 0) {
         throw new Error(detailResult.message || '获取活动详情失败');
@@ -230,33 +253,15 @@ Page({
         return;
       }
 
-      // 【调试】打印权限检查相关信息
-      console.log('========== 管理权限检查 ==========');
-      console.log('活动ID:', activityId);
-      console.log('活动标题:', activity.title);
-      console.log('活动创建者ID (organizerId):', activity.organizerId, '类型:', typeof activity.organizerId);
-      console.log('当前用户ID (currentUserId):', currentUserId, '类型:', typeof currentUserId);
-      console.log('==================================');
-
-      // 检查管理权限
-      const permission = checkManagementPermission(activity, currentUserId);
-
-      console.log('权限检查结果:', permission);
-
+      const permission = access?.scoped ? {
+        role: access.owner ? 'creator' : 'admin', hasPermission: true
+      } : checkManagementPermission(activity, currentUserId);
       if (!permission.hasPermission) {
         wx.hideLoading();
-        console.error('========== 权限检查失败详情 ==========');
-        console.error('活动创建者 (organizerId):', activity.organizerId);
-        console.error('当前用户 (currentUserId):', currentUserId);
-        console.error('organizerId 类型:', typeof activity.organizerId);
-        console.error('currentUserId 类型:', typeof currentUserId);
-        console.error('字符串比较结果:', String(activity.organizerId) === String(currentUserId));
-        console.error('活动管理员列表:', activity.administrators);
-        console.error('======================================');
 
         wx.showModal({
           title: '无管理权限',
-          content: `您不是此活动的创建者或管理员，无法访问管理页面。\n\n调试信息：\n创建者ID: ${activity.organizerId} (${typeof activity.organizerId})\n当前用户ID: ${currentUserId} (${typeof currentUserId})`,
+          content: '当前账号已没有本场管理权限。',
           showCancel: false,
           success: () => {
             wx.navigateBack();
@@ -288,7 +293,7 @@ Page({
         ...activity,
         status: calculateActivityStatus(activity)  // 动态计算活动状态
       };
-      const visibleMenuItems = this.getVisibleMenuItems(enrichedActivity, permission.role);
+      const visibleMenuItems = this.getVisibleMenuItems(enrichedActivity, permission.role, access);
 
       // 如果活动已结束，加载评价统计数据
       let reviewStatistics = null;
@@ -297,17 +302,16 @@ Page({
           const reviewStatsResult = await reviewAPI.getStatistics(activityId);
           if (reviewStatsResult.code === 0) {
             reviewStatistics = reviewStatsResult.data;
-            console.log('评价统计数据:', reviewStatistics);
           }
         } catch (reviewErr) {
-          console.warn('获取评价统计失败:', reviewErr);
+          console.warn('获取评价统计失败');
           // 不影响主流程，继续执行
         }
       }
 
       this.setData({
         activity: enrichedActivity,
-        visibleMenuItems,
+        visibleMenuItems, scoped: !!access.scoped, stopOnly: !!access.stopOnly,
         hasPermission: true,
         role: permission.role,
         administrators,
@@ -321,7 +325,7 @@ Page({
       wx.hideLoading();
     } catch (err) {
       wx.hideLoading();
-      console.error('加载活动数据失败:', err);
+      console.error('加载活动数据失败');
       wx.showToast({
         title: err.message || '加载失败',
         icon: 'none',
@@ -331,11 +335,41 @@ Page({
     }
   },
 
+  // 只有已发布但当前不能编辑的历史回顾需要单独保留停止入口。
+  stopLegacyRecap() {
+    const { activityId, hasPermission, stopOnly } = this.data;
+    if (!hasPermission || !stopOnly) return;
+    wx.showModal({
+      title: '停止旧回顾的发布？',
+      content: '停止后原链接将失效。',
+      confirmText: '停止发布',
+      success: async res => {
+        if (!res.confirm || !this.data.hasPermission || !this.data.stopOnly || activityId !== this.data.activityId) return;
+        try {
+          const result = await activityRecapAPI.stop(activityId);
+          if (result.code !== 0) throw new Error(result.message);
+          this.setData({ stopOnly: false });
+          await this.loadActivityData();
+        } catch (err) {
+          wx.showToast({ title: err.message || '停止发布失败', icon: 'none' });
+        }
+      }
+    });
+  },
+
   // 菜单项点击
   onMenuItemTap(e) {
     const { id, path, creatorOnly, availableWhen } = e.currentTarget.dataset;
     const { activityId, role, activity } = this.data;
-
+    const menu = this.data.visibleMenuItems.find(item => item.id === id);
+    if (!menu || !this.data.hasPermission) return;
+    if (menu.locked) {
+      wx.showToast({ title: menu.desc === '未授权' ? '请先联系发起人授权' : menu.desc, icon: 'none' });
+      return;
+    }
+    if (id === 'notes' || id === 'schedule') return wx.navigateTo({
+      url: `/pages/management/activity-edit?id=${encodeURIComponent(activityId)}&type=${id}`
+    });
     // 检查是否仅创建者可访问
     if (creatorOnly && role !== 'creator') {
       wx.showToast({ title: '仅创建者可访问此功能', icon: 'none' });
@@ -461,7 +495,7 @@ Page({
       wx.hideLoading();
     } catch (err) {
       wx.hideLoading();
-      console.error('加载人员列表失败:', err);
+      console.error('加载人员列表失败');
       wx.showToast({
         title: '加载失败',
         icon: 'none'

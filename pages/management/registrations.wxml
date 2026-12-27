@@ -1,99 +1,77 @@
-<!-- pages/management/registrations.wxml -->
-<view class="registrations-page">
-  <!-- 顶部标题栏 -->
-  <view class="top-bar top-bar--fixed" style="padding-top: {{statusBarHeight}}px;">
-    <view class="top-bar__group">
-      <view class="icon-btn icon-btn--back" bindtap="goBack">
-        <view class="back-icon"></view>
+<view class="jl-page">
+  <view wx:if="{{error}}" class="jl-note warm jl-row"><text class="jl-grow">{{error}}</text><text class="jl-link" bindtap="loadData">重试</text></view><view wx:elif="{{loading}}" class="jl-empty">加载中…</view>
+  <block wx:if="{{activity && scope}}">
+    <view class="jl-card">
+      <view class="jl-row">
+        <text class="jl-title jl-grow">{{activity.title}}</text>
+        <text class="jl-tag good">{{activityStatus}}</text>
       </view>
-      <text class="text-lg" style="margin-left: 16rpx;">报名管理</text>
-      <text wx:if="{{groupName}}" class="text-sm text-gray-500" style="margin-left: 12rpx;">{{groupName}}</text>
-    </view>
-    <view class="top-bar__group">
-      <view class="badge badge--primary">{{allRegistrations.length}} 人</view>
-    </view>
-  </view>
-
-  <!-- 状态筛选标签 -->
-  <view class="supplement-tools">
-    <view class="supplement-tools__head">
-      <view>
-        <view class="supplement-tools__title"><image class="supplement-tools__icon" src="/images/ui-icons-mini/refresh-v2/supplement-code-blue.png" mode="aspectFit" /><text>现场补录工具</text></view>
-        <text class="supplement-tools__desc">{{canGetSupplementCode ? '用于现场漏报名人员补充登记' : supplementCodeDisabledReason}}</text>
+      <view class="jl-muted">{{timeRange}}</view>
+      <view wx:if="{{scopes.length>1}}" class="jl-tabs jl-light jl-gap groups">
+        <view wx:for="{{scopes}}" wx:key="id" class="jl-tab {{groupId===item.id?'jl-on':''}}"
+          bindtap="changeGroup" data-id="{{item.id}}">{{item.name}}</view>
       </view>
-      <view class="supplement-tools__count">{{allRegistrations.length}}人</view>
-    </view>
-    <view class="supplement-tools__actions">
-      <view class="supplement-action supplement-action--manual" bindtap="openSupplementDialog">
-        <text class="supplement-action__icon">＋</text>
-        <text class="supplement-action__text">手动补录</text>
+      <view class="jl-row metrics jl-gap">
+        <view class="jl-grow"><view class="metric">{{scope.approved}} / {{scope.total}}</view>已通过 / 上限</view>
+        <view class="jl-grow"><view class="metric pending">{{scope.pending}}</view>待审核</view>
+        <view class="jl-grow"><view class="metric available">{{scope.remaining}}</view>剩余名额</view>
       </view>
-      <view class="supplement-action supplement-action--code {{canGetSupplementCode ? '' : 'supplement-action--disabled'}}" bindtap="getSupplementCode">
-        <image class="supplement-action__icon-image" src="/images/ui-icons-mini/refresh-v2/supplement-code-blue.png" mode="aspectFit" />
-        <text class="supplement-action__text">{{canGetSupplementCode ? '获取补录码' : '补录码不可用'}}</text>
-      </view>
+      <view class="jl-note muted">{{summary ? summary+'　·　':''}}待审不占位</view>
     </view>
-  </view>
-
-  <view class="filter-tabs">
-    <view class="filter-tab {{statusFilter === 'all' ? 'filter-tab--active' : ''}}" bindtap="switchFilter" data-filter="all">全部</view>
-    <view class="filter-tab {{statusFilter === 'pending' ? 'filter-tab--active' : ''}}" bindtap="switchFilter" data-filter="pending">待审核</view>
-    <view class="filter-tab {{statusFilter === 'approved' ? 'filter-tab--active' : ''}}" bindtap="switchFilter" data-filter="approved">已通过</view>
-    <view class="filter-tab {{statusFilter === 'rejected' ? 'filter-tab--active' : ''}}" bindtap="switchFilter" data-filter="rejected">已拒绝</view>
-  </view>
-
-  <!-- 报名列表 -->
-  <view class="section">
-    <view wx:if="{{displayRegistrations.length > 0}}" class="list">
-      <block wx:for="{{displayRegistrations}}" wx:key="id">
-        <view class="list-item card shadow-card" bindtap="openRegistrationDetail" data-id="{{item.id}}">
-          <view wx:if="{{item.userAvatar}}" class="list-avatar-container">
-            <image src="{{item.userAvatar}}" mode="cover" class="list-avatar" binderror="onRegistrationAvatarError" data-id="{{item.id}}"></image>
-          </view>
-          <view wx:else class="list-avatar-container">
-            <view class="list-avatar-placeholder">{{item.avatarInitial || 'U'}}</view>
-          </view>
-
-          <view class="list-info">
-            <text class="list-name">{{item.displayName}}</text>
-            <text wx:if="{{item.groupName}}" class="list-time">分组：{{item.groupName}}</text>
-            <text class="list-time">报名时间：{{item.registeredAt}}</text>
-          </view>
-
-          <view class="list-status">
-            <view class="status-badge status-badge--{{item.statusColor}}">{{item.statusText}}</view>
-            <view class="status-badge status-badge--{{item.checkinColor}}" style="margin-top: 8rpx;">{{item.checkinText}}</view>
-          </view>
-
-          <view class="list-actions">
-            <!-- 待审核显示审核按钮 -->
-            <block wx:if="{{item.status === 'pending'}}">
-              <view class="btn btn--success btn--small" catchtap="approveRegistration" data-id="{{item.id}}" data-name="{{item.displayName}}">通过</view>
-              <view class="btn btn--danger btn--small" catchtap="rejectRegistration" data-id="{{item.id}}" data-name="{{item.displayName}}" style="margin-left: 8rpx;">拒绝</view>
-            </block>
-            <view
-              class="btn btn--secondary btn--small"
-              catchtap="showRemoveDialog"
-              data-id="{{item.id}}"
-              data-user-id="{{item.userId}}"
-              data-name="{{item.displayName}}"
-              data-mobile="{{item.mobile}}"
-              style="margin-left: 8rpx;"
-            >
-              移除
-            </view>
-          </view>
+    <view class="jl-tabs">
+      <view class="jl-tab {{statusFilter==='pending'?'jl-on':''}}" data-filter="pending" bindtap="switchFilter">待审核 {{scope.pending}}</view>
+      <view class="jl-tab {{statusFilter==='approved'?'jl-on':''}}" data-filter="approved" bindtap="switchFilter">已通过</view>
+      <view class="jl-tab {{statusFilter==='rejected'?'jl-on':''}}" data-filter="rejected" bindtap="switchFilter">未通过</view>
+      <view class="jl-tab {{statusFilter==='all'?'jl-on':''}}" data-filter="all" bindtap="switchFilter">全部</view>
+    </view>
+    <view class="jl-card" wx:for="{{displayRegistrations}}" wx:key="id" data-id="{{item.id}}" bindtap="openRegistrationDetail">
+      <view class="jl-row">
+        <image wx:if="{{item.userAvatar}}" class="avatar" src="{{item.userAvatar}}" mode="aspectFill" data-id="{{item.id}}" binderror="onRegistrationAvatarError"/>
+        <view wx:else class="avatar">{{item.avatarInitial}}</view>
+        <view class="jl-grow">
+          <view class="person">{{item.displayName}}</view>
+          <view class="jl-muted">{{item.groupName ? item.groupName+' · ':''}}{{item.registeredAt}}</view>
+          <text wx:if="{{item.status==='approved' && activity.needCheckin}}" class="jl-muted">{{item.checkinText}}</text>
+        </view>
+        <text class="jl-tag {{item.status==='approved'?'good':item.status==='pending'?'warm':''}}">{{item.statusText}}</text>
+      </view>
+      <block wx:if="{{item.status==='pending'}}">
+        <view wx:if="{{item.blocked}}" class="jl-note warm">{{item.blocked==='本组已满'?'该组已满，其他组的余位不能用于本组。':item.blocked}}</view>
+        <view class="jl-actions">
+          <view class="jl-btn jl-grow neutral" data-id="{{item.id}}" data-action="reject" catchtap="openDecision">拒绝</view>
+          <view class="jl-btn jl-grow {{item.blocked || busy?'jl-disabled':''}}" data-id="{{item.id}}" data-action="approve" catchtap="openDecision">{{item.blocked || '通过报名'}}</view>
         </view>
       </block>
     </view>
+    <view wx:if="{{!displayRegistrations.length}}" class="jl-card jl-empty">
+      暂无符合条件的报名记录
+      <view wx:if="{{groupId || statusFilter!=='all'}}" class="jl-link" bindtap="showAll">查看全部</view>
+    </view>
+    <view class="jl-card">
+      <view class="jl-row">
+        <text class="jl-grow person">现场补录</text>
+        <text class="jl-link" bindtap="openSupplementDialog">手动补录</text>
+      </view>
+      <text class="{{canGetSupplementCode?'jl-link':'jl-muted'}}" bindtap="getSupplementCode">{{canGetSupplementCode?'获取补录码':supplementCodeDisabledReason}}</text>
+    </view>
+  </block>
 
-    <view wx:else class="empty-state">
-      <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/registration-management-blue.png" mode="aspectFit" />
-      <text class="empty-text">暂无报名记录</text>
-      <text class="empty-hint">当前筛选条件下没有数据</text>
+  <view class="dialog-overlay" wx:if="{{decision}}">
+    <view class="jl-card decision">
+      <view class="jl-title">{{decision.approved?'确认通过报名？':'拒绝报名？'}}</view>
+      <view class="jl-gap">{{decision.name}} · {{decision.scope.name}}</view>
+      <view class="jl-muted">已通过 {{decision.scope.approved}} / {{decision.scope.total}} 人</view>
+      <view wx:if="{{decision.approved}}" class="jl-note">通过后剩余 {{decision.scope.remaining-1}} 个可用名额。</view>
+      <block wx:else>
+        <view class="jl-note warm">原因将随审核结果发送给报名人。</view>
+        <textarea class="reason-textarea" placeholder="填写原因（选填）" maxlength="100" bindinput="onDecisionInput" value="{{decision.note}}"/>
+      </block>
+      <view class="jl-actions">
+        <view class="jl-btn neutral jl-grow" bindtap="closeDecision">取消</view>
+        <view class="jl-btn jl-grow {{decision.approved?'':'danger'}} {{busy?'jl-disabled':''}}" bindtap="submitDecision">{{busy?'处理中…':decision.approved?'确认通过':'确认拒绝'}}</view>
+      </view>
     </view>
   </view>
-
   <!-- 报名详情（Bottom Sheet） -->
   <view wx:if="{{showDetailDialog}}" class="dialog-overlay detail-overlay" bindtap="closeDetailDialog">
     <view class="dialog-content detail-sheet" catchtap="{{null}}">
@@ -141,22 +119,27 @@
         </view>
       </scroll-view>
       <view class="detail-sheet__actions">
+        <button wx:if="{{detailTarget.status==='approved' || detailTarget.status==='pending'}}" class="detail-action neutral" bindtap="showRemoveDialog"
+          data-id="{{detailTarget.id}}" data-name="{{detailTarget.displayName}}" data-user-id="{{detailTarget.userId}}" data-mobile="{{detailTarget.mobile}}">移除</button>
         <button class="detail-action detail-action--primary" bindtap="editRegistrationInfo">修改信息</button>
       </view>
     </view>
   </view>
 
-  <!-- 移除报名对话框 -->
-  <view wx:if="{{showSupplementDialog}}" class="dialog-overlay">
-    <view class="dialog-content supplement-dialog" catchtap="{{null}}">
-      <view class="supplement-dialog__header">
-        <view>
-          <text class="supplement-dialog__title">手动补录</text>
-          <text class="supplement-dialog__subtitle">为现场漏报名人员补充登记信息</text>
+  <!-- 手动补录、提交前核对与补录结果 -->
+  <view wx:if="{{showSupplementDialog || supplementReceipt}}" class="supplement-dialog">
+    <view class="supplement-dialog__header">
+      <text class="jl-title">{{supplementReceipt?'补录结果':supplementReview?'核对补录信息':'手动补录'}}</text>
+      <view wx:if="{{!supplementReceipt}}" class="supplement-dialog__close" bindtap="closeSupplementDialog">×</view>
+    </view>
+    <scroll-view wx:if="{{!supplementReview && !supplementReceipt}}" class="supplement-dialog__body" scroll-y>
+      <view class="jl-card">
+        <view class="jl-row">
+          <text class="jl-title jl-grow">{{activity.title}}</text><text class="jl-tag good">{{activityStatus}}</text>
         </view>
-        <view class="supplement-dialog__close" bindtap="closeSupplementDialog">×</view>
-      </view>
-      <scroll-view class="supplement-dialog__body" scroll-y>
+        <view class="jl-muted">{{timeRange}}</view>
+        <view wx:if="{{arrivalError && !arrivalSelected}}" class="jl-note warm">{{arrivalError}}</view>
+        <view class="jl-gap"></view>
         <view wx:if="{{activity.groups && activity.groups.length > 0}}" class="supplement-field">
           <text class="supplement-label">报名分组</text>
           <picker mode="selector" range="{{activity.groups}}" range-key="name" bindchange="onSupplementGroupChange">
@@ -178,12 +161,91 @@
           <text class="supplement-label">{{item.label}}{{item.required ? ' *' : ''}}</text>
           <input class="supplement-input" placeholder="{{item.desc || '请输入' + item.label}}" value="{{supplementCustomData[item.id]}}" data-field="{{item.id}}" bindinput="onSupplementCustomInput" />
         </view>
-        <view class="supplement-note">手动补录将直接记为已通过，不受人数上限限制。</view>
-      </scroll-view>
-      <view class="supplement-dialog__footer">
-        <view class="supplement-dialog__btn supplement-dialog__btn--ghost" bindtap="closeSupplementDialog">取消</view>
-        <view class="supplement-dialog__btn supplement-dialog__btn--primary" bindtap="submitManualSupplement">确认补录</view>
+        <view class="jl-muted">手动补录直接记为已通过，可超过人数上限。</view>
       </view>
+      <view class="jl-card">
+        <checkbox-group bindchange="toggleArrival">
+          <label class="jl-row">
+            <checkbox color="#195ed2" value="confirmed" checked="{{arrivalSelected}}" disabled="{{!arrivalWindow.available}}"/>
+            <view class="jl-grow">
+              <view class="person">确认已到场</view>
+              <view class="jl-muted">请先核实本人在场。未勾选时只补报名。</view>
+            </view>
+          </label>
+        </checkbox-group>
+        <block wx:if="{{arrivalSelected}}">
+          <view class="supplement-label jl-gap">实际到场时间</view>
+          <view class="jl-row">
+            <picker wx:if="{{arrivalWindow.multiDay}}" class="jl-grow" mode="date" start="{{arrivalWindow.firstDay}}" end="{{arrivalWindow.today}}" value="{{arrivalDay}}" bindchange="changeArrival" data-part="day">
+              <view class="supplement-input supplement-picker">{{arrivalDay}}<text>›</text></view>
+            </picker>
+            <picker class="jl-grow" mode="time" value="{{arrivalClock}}" bindchange="changeArrival" data-part="time">
+              <view class="supplement-input supplement-picker">{{arrivalDisplay}}<text>›</text></view>
+            </picker>
+          </view>
+        </block>
+        <view wx:if="{{arrivalSelected && arrivalError}}" class="jl-note warm">{{arrivalError}}</view>
+        <view wx:else class="jl-note">{{arrivalWindow.hint}}</view>
+        <view wx:if="{{arrivalSelected}}" class="jl-note muted">记录人　{{supplementActor}}</view>
+      </view>
+    </scroll-view>
+    <scroll-view wx:elif="{{supplementReview}}" class="supplement-dialog__body" scroll-y>
+      <view class="jl-card">
+        <view class="jl-title">{{supplementReview.arrivalTime?'同时记为已到场':'仅补报名'}}</view>
+        <view class="jl-muted">{{activity.title}}　{{supplementReview.groupName}}</view>
+        <view class="supplement-line"><text>报名成员</text>{{supplementReview.registration.name}}</view>
+        <view class="supplement-line"><text>报名结果</text>已通过</view>
+        <view wx:if="{{supplementReview.groupChange}}" class="supplement-line"><text>本组人数</text>{{supplementReview.groupChange}}</view>
+        <view class="supplement-line"><text>整场人数</text>{{supplementReview.wholeChange}}</view>
+        <view wx:for="{{supplementReview.warnings}}" wx:key="*this" class="jl-note warm">{{item}}</view>
+        <view wx:if="{{!supplementReview.warnings.length}}" class="jl-note">待审核的报名不占名额。</view>
+      </view>
+      <view class="jl-card">
+        <view class="jl-title">到场记录</view>
+        <view class="supplement-line"><text>签到状态</text>{{supplementReview.status}}</view>
+        <block wx:if="{{supplementReview.arrivalTime}}">
+          <view class="supplement-line"><text>实际到场</text>{{supplementReview.arrivalLabel}}</view>
+          <view class="supplement-line"><text>操作人</text>{{supplementReview.actor}}</view>
+          <view class="jl-note confirmed">将同时保存报名和人工确认记录。统计中仅计一次到场。</view>
+        </block>
+        <view wx:else class="jl-note">{{supplementReview.summary?'只增加应到人数，已到人数保持不变。':'本场无需签到。'}}</view>
+        <view wx:if="{{supplementReview.summary}}" class="jl-note muted">预计已到 {{supplementReview.summary.count}} / {{supplementReview.summary.total}} 人，到场率 {{supplementReview.summary.rate}}。</view>
+      </view>
+    </scroll-view>
+    <scroll-view wx:else class="supplement-dialog__body" scroll-y>
+      <view class="jl-card">
+        <view class="jl-row"><text class="jl-title jl-grow">{{activity.title}}</text><text class="jl-tag good">已保存</text></view>
+        <block wx:if="{{supplementReceipt.summary}}">
+          <view class="supplement-ring" style="background:{{supplementReceipt.summary.fill}}">
+            <view><text class="jl-title">{{supplementReceipt.summary.rate}}</text><text class="jl-muted">到场率</text></view>
+          </view>
+          <view class="jl-row metrics jl-gap">
+            <view class="jl-grow"><view class="metric">{{supplementReceipt.summary.total}}</view>应到</view>
+            <view class="jl-grow"><view class="metric">{{supplementReceipt.summary.count}}</view>已到</view>
+            <view class="jl-grow"><view class="metric">{{supplementReceipt.summary.absent}}</view>未到</view>
+          </view>
+          <view class="jl-note muted">补录前已到 {{supplementReceipt.before.count}} / {{supplementReceipt.before.total}} 人，到场率 {{supplementReceipt.before.rate}}。</view>
+        </block>
+        <view wx:else class="jl-note">报名已通过，本场无需签到。</view>
+      </view>
+      <view class="jl-card">
+        <view class="jl-row"><text class="jl-title jl-grow">{{supplementReceipt.name}}</text><text class="jl-tag blue">手动补录</text></view>
+        <view class="supplement-line" wx:if="{{supplementReceipt.groupName}}"><text>分组</text>{{supplementReceipt.groupName}}</view>
+        <view class="supplement-line"><text>签到状态</text>{{supplementReceipt.status}}</view>
+        <block wx:if="{{supplementReceipt.arrivalLabel}}">
+          <view class="supplement-line"><text>到场时间</text>{{supplementReceipt.arrivalLabel}}</view>
+          <view class="supplement-line"><text>确认人</text>{{supplementReceipt.actor}}</view>
+          <view class="supplement-line"><text>操作时间</text>{{supplementReceipt.reviewedAt}}</view>
+        </block>
+      </view>
+    </scroll-view>
+    <view class="supplement-dialog__footer">
+      <view wx:if="{{supplementReceipt}}" class="jl-btn jl-grow" bindtap="finishSupplement">完成</view>
+      <block wx:elif="{{supplementReview}}">
+        <view class="jl-btn jl-grow neutral" bindtap="editSupplement">返回修改</view>
+        <view class="jl-btn jl-grow {{busy?'jl-disabled':''}}" bindtap="doSubmitManualSupplement">{{busy?'提交中…':'确认补录'}}</view>
+      </block>
+      <view wx:else class="jl-btn jl-grow" bindtap="submitManualSupplement">核对补录信息</view>
     </view>
   </view>
 
@@ -215,7 +277,7 @@
             </view>
           </view>
 
-          <view class="toggle-group">
+        <view wx:if="{{canBlacklist && removeTarget.mobile}}" class="toggle-group">
             <view class="toggle-label">
               <text class="text-base">同时加入黑名单？</text>
               <text class="text-sm text-gray-500">该用户将无法再次报名</text>

@@ -489,7 +489,7 @@
   text-align: center;
 }
 
-.fixed-footer { position: fixed; left: 0; right: 0; bottom: 0; background: #ffffff; border-top: 1px solid #e5e7eb; padding: 16rpx 24rpx; display: flex; gap: 16rpx; }
+.fixed-footer { position: fixed; left: 0; right: 0; bottom: 0; background: #ffffff; border-top: 1px solid #e5e7eb; padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom)); display: flex; gap: 16rpx; }
 .footer-btn { flex: 1; }
 
 /* 返回选择分组按钮 */
@@ -766,3 +766,15 @@
   line-height: 1.5;
   flex-shrink: 0;
 }
+
+.signup-notes, .group-notice {
+  background: #fff; margin: 24rpx; padding: 28rpx 30rpx; border-radius: 34rpx;
+  color: #162437; font-size: 28rpx; line-height: 1.7; word-break: break-all;
+}
+.group-notice { color: #87480a; background: #fff2dd; }
+.signup-heading { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; font-size: 32rpx; font-weight: 650; }
+.signup-price { color: #5f7085; font-size: 25rpx; }
+.signup-heading .change-group { color: #195ed2; background: transparent; font-size: 27rpx; margin: 0; padding: 0; flex: none; }
+.change-group::after { border: none; }
+.signup-note { margin-top: 18rpx; color: #405468; white-space: pre-wrap; }
+.signup-label { display: block; font-weight: 650; color: #162437; margin-bottom: 4rpx; }

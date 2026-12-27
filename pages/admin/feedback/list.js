@@ -11,7 +11,8 @@ const STATUS_MAP = {
 const TYPE_MAP = {
   bug: 'Bug',
   suggestion: '建议',
-  other: '其他'
+  other: '其他',
+  content_report: '活动回顾内容反馈'
 };
 
 const formatShortTime = (time) => {

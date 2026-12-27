@@ -1,0 +1,7 @@
+@import "./permissions.wxss";
+.label,.link{display:block;font-size:27rpx;font-weight:600;margin-top:30rpx}
+.link{color:#195ed2;line-height:56rpx}
+.field{width:100%;box-sizing:border-box;border-radius:18rpx;padding:20rpx;background:#f4f6f9;font-size:28rpx;line-height:1.55;min-height:86rpx;margin:12rpx 0}
+textarea.field{min-height:145rpx}
+picker.grow{width:0}
+.divider .link{margin:0}

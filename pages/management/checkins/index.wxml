@@ -1,112 +1,83 @@
-<view class="checkins-page">
-  <view class="top-bar top-bar--fixed" style="padding-top: {{statusBarHeight}}px;">
-    <view class="top-bar__group">
-      <view class="icon-btn icon-btn--back" bindtap="goBack"><view class="back-icon"></view></view>
-      <text class="text-lg checkins-nav-title">签到管理</text>
-    </view>
-    <view wx:if="{{!activity || activity.needCheckin !== false}}" class="refresh-action" bindtap="onRefresh">刷新</view>
+<view class="att manage">
+  <view wx:if="{{error}}" class="att-card">
+    <view class="att-note">{{error}}</view><button class="att-btn ghost" bindtap="loadOverview">重新加载</button>
   </view>
-
-  <scroll-view class="checkins-scroll" style="top: {{navBarHeight}}px;" scroll-y enable-back-to-top show-scrollbar="{{false}}" bindscrolltolower="onLoadMore" lower-threshold="120" refresher-enabled refresher-triggered="{{refreshing}}" bindrefresherrefresh="onRefresh">
-    <view wx:if="{{initialLoading && !activity}}" class="page-message">
-      <view class="loading-mark"></view>
-      <text>正在整理签到信息</text>
-    </view>
-
-    <view wx:elif="{{hasError && !activity}}" class="page-message">
-      <text class="message-title">签到信息暂时无法加载</text>
-      <text class="message-description">请检查网络连接后重试</text>
-      <view class="retry-button" bindtap="retry">重新加载</view>
-    </view>
-
-    <block wx:elif="{{activity}}">
-      <view wx:if="{{activity.needCheckin === false}}" class="disabled-note">
-        <text class="disabled-note__title">本活动未开启签到</text>
-        <text class="disabled-note__desc">创建活动时未启用签到，本页不提供签到名单、统计或位置核验。</text>
+  <view wx:elif="{{activity && activity.needCheckin === false}}" class="att-card">本场未开启签到或已不可用</view>
+  <block wx:elif="{{activity}}">
+    <view class="att-card">
+      <view class="att-between"><text class="att-title">{{activity.activityTitle}}</text><text class="att-tag">应到 {{activity.approvedCount}} 人</text></view>
+      <view class="att-row summary">
+        <view><text class="att-green">{{activity.checkedCount}}</text><view class="att-small">有效到场</view></view>
+        <view><text class="att-warm">{{activity.pendingCount || 0}}</text><view class="att-small">待核实</view></view>
+        <view><text>{{activity.uncheckedCount}}</text><view class="att-small">未签到</view></view>
       </view>
-
-      <block wx:else>
-        <view class="activity-card">
-          <view class="activity-card__eyebrow">活动签到</view>
-          <text class="activity-title">{{activity.activityTitle}}</text>
-          <view class="activity-meta">
-            <text>{{activity.startTimeText}}</text>
-            <text class="radius-pill">签到范围 {{activity.checkinRadius || 0}} 米</text>
-          </view>
-        </view>
-
-        <view class="summary-card">
-          <view class="summary-main">
-            <view class="summary-cell">
-              <text class="summary-value">{{activity.approvedCount || 0}}</text>
-              <text class="summary-label">已通过报名</text>
-            </view>
-            <view class="summary-divider"></view>
-            <view class="summary-cell">
-              <text class="summary-value summary-value--green">{{activity.checkedCount || 0}}</text>
-              <text class="summary-label">已提交签到</text>
-            </view>
-            <view class="summary-divider"></view>
-            <view class="summary-cell summary-cell--attention" bindtap="switchFilter" data-filter="unchecked">
-              <text class="summary-value summary-value--amber">{{activity.uncheckedCount || 0}}</text>
-              <text class="summary-label">未记录签到</text>
-            </view>
-          </view>
-          <view class="summary-footnote">
-            <text>迟到 {{activity.lateCount || 0}}</text>
-            <text class="footnote-dot">·</text>
-            <text>位置异常 {{activity.outOfRangeCount || 0}}</text>
-            <text class="footnote-hint">两类状态可能重叠</text>
-          </view>
-        </view>
-
-        <scroll-view class="filter-scroll" scroll-x show-scrollbar="{{false}}">
-          <view class="filter-row">
-            <view wx:for="{{filters}}" wx:key="key" class="filter-chip {{filter === item.key ? 'filter-chip--active' : ''}}" bindtap="switchFilter" data-filter="{{item.key}}">
-              <text>{{item.label}}</text><text class="filter-count">{{item.count}}</text>
-            </view>
-          </view>
-        </scroll-view>
-
-        <view wx:if="{{participants.length}}" class="participant-list">
-          <view wx:for="{{participants}}" wx:key="registrationId" class="participant-card">
-            <view class="participant-avatar-wrap">
-              <image wx:if="{{item.avatar}}" class="participant-avatar" src="{{item.avatar}}" mode="aspectFill" binderror="onAvatarError" data-index="{{index}}" />
-              <view wx:else class="participant-avatar participant-avatar--fallback" style="background: {{item.avatarColor}}">{{item.initial}}</view>
-            </view>
-            <view class="participant-body">
-              <view class="participant-heading">
-                <text class="participant-name">{{item.name}}</text>
-                <view class="status-pill status-pill--{{item.statusClass}}">{{item.statusText}}</view>
-              </view>
-              <view wx:if="{{item.visibleFields.length}}" class="participant-fields">
-                <view wx:for="{{item.visibleFields}}" wx:key="id" wx:for-item="field" class="participant-field">
-                  <text class="participant-field__label">{{field.label}}</text>
-                  <text class="participant-field__value">{{field.value}}</text>
-                </view>
-              </view>
-              <view wx:if="{{item.hasCheckin}}" class="participant-detail">
-                <text wx:if="{{item.timeText}}">{{item.timeText}} 签到</text>
-                <text>{{item.locationText}}</text>
-                <view wx:if="{{item.lateText}}" class="mini-tag mini-tag--amber">{{item.lateText}}</view>
-              </view>
-              <text wx:else class="participant-detail participant-detail--muted">{{item.locationText}}</text>
-            </view>
-          </view>
-        </view>
-
-        <view wx:elif="{{!initialLoading}}" class="empty-state">
-          <view class="empty-mark">✓</view>
-          <text class="empty-title">当前筛选下暂无人员</text>
-          <text class="empty-description">试试切换其他签到状态</text>
-        </view>
-
-        <view wx:if="{{hasError && participants.length}}" class="load-error" bindtap="retry">更新失败，点击重试</view>
-        <view wx:if="{{loadingMore}}" class="list-footnote">正在加载更多…</view>
-        <view wx:elif="{{participants.length && !hasMore}}" class="list-footnote">已显示全部人员</view>
-        <view class="privacy-footnote">位置与签到状态仅向本活动发起人和管理员展示。未记录签到不代表缺席，位置异常仅供核实。</view>
-      </block>
+      <view class="segments">
+        <view wx:for="{{tabs}}" wx:key="key" class="{{(roster ? 'roster' : filter) === item.key ? 'selected' : ''}}" data-key="{{item.key}}" bindtap="switchFilter">{{item.label}}</view>
+      </view>
+    </view>
+    <block wx:if="{{filter === 'stats'}}">
+      <view class="segments extra">
+        <view class="{{!personal ? 'selected' : ''}}" data-key="event" bindtap="switchStats">本场</view>
+        <view class="{{personal ? 'selected' : ''}}" data-key="personal" bindtap="switchStats">个人</view>
+      </view>
+      <include src="../../../utils/attendance.wxml"/>
     </block>
-    <view class="scroll-bottom-space"></view>
-  </scroll-view>
+    <block wx:else>
+      <view wx:if="{{roster}}" class="segments extra">
+        <view wx:for="{{filters}}" wx:key="key" class="{{filter === item.key ? 'selected' : ''}}" data-key="{{item.key}}" bindtap="switchFilter">{{item.label}} {{item.count}}</view>
+      </view>
+      <view wx:if="{{!loading && !participants.length}}" class="att-card att-center">
+        {{filter === 'pending' ? '暂无待核实申请' : '暂无记录'}}
+        <view wx:if="{{filter === 'pending'}}" class="att-small">可在处理记录中查看结果</view>
+      </view>
+      <view wx:for="{{participants}}" wx:key="id" class="att-card">
+        <view class="att-row">
+          <block wx:if="{{filter !== 'history'}}">
+            <image wx:if="{{item.avatar}}" class="face" src="{{item.avatar}}" mode="aspectFill" binderror="onAvatarError" data-index="{{index}}"/>
+            <view wx:else class="face" style="background:{{item.avatarColor}}">{{item.initial}}</view>
+          </block>
+          <view class="grow">
+            <text class="att-title">{{item.name || '活动成员'}}</text>
+            <view class="att-small">{{item.detail}}</view>
+            <view class="att-small" wx:if="{{item.date}}">{{item.date}}</view>
+          </view>
+          <text class="att-tag {{item.pending ? 'warn' : item.valid || item.accepted ? 'ok' : ''}}">{{item.label}}</text>
+        </view>
+        <block wx:if="{{roster}}">
+          <view class="att-small" wx:for="{{item.fields}}" wx:for-item="field" wx:key="id">{{field.label}}　{{field.value}}</view>
+        </block>
+        <block wx:if="{{item.pending}}">
+          <view class="att-note">{{item.v.explanation}}</view>
+          <view class="att-row">
+            <button class="att-btn soft" data-index="{{index}}" data-action="deny" bindtap="openReview">未到场</button>
+            <button class="att-btn" data-index="{{index}}" data-action="approve" bindtap="openReview">确认到场</button>
+          </view>
+        </block>
+      </view>
+      <view wx:if="{{!loading && hasMore}}" class="att-center att-small" bindtap="onReachBottom">加载更多</view>
+      <view wx:if="{{!roster}}" class="att-desc extra">以实际到场时间为准，没有更准确的记录时使用申请时间。活动结束后仍可处理已提交的申请。</view>
+    </block>
+  </block>
+  <view wx:if="{{loading}}" class="att-small att-center">正在加载…</view>
+  <block wx:if="{{review}}">
+    <view class="att-mask" bindtap="closeReview"></view>
+    <view class="att-sheet">
+      <view class="att-title">{{approve ? '确认到场' : '未通过核实'}} · {{review.name}}</view>
+      <view class="att-desc">申请时间 {{review.requestTime}}　{{review.label}}</view>
+      <block wx:if="{{approve}}">
+        <view class="att-between att-note">
+          <text>实际到场</text>
+          <picker wx:if="{{firstDay !== lastDay}}" mode="date" start="{{firstDay}}" end="{{lastDay}}" value="{{day}}" data-key="day" bindchange="edit">{{day}}</picker>
+          <picker mode="time" value="{{clock}}" data-key="clock" bindchange="edit">{{clock}}</picker>
+          <picker range="{{seconds}}" value="{{second * 1}}" data-key="second" bindchange="edit">{{second}} 秒</picker>
+        </view>
+        <view class="att-small tip">默认采用申请时刻。请按实际到场情况调整。</view>
+      </block>
+      <textarea wx:else class="att-input" maxlength="80" cursor-spacing="96" placeholder="请填写未通过的原因" value="{{reason}}" data-key="reason" bindinput="edit"/>
+      <view class="att-row">
+        <button class="att-btn soft" bindtap="closeReview">取消</button>
+        <button class="att-btn {{approve ? '' : 'danger'}}" disabled="{{busy}}" bindtap="decide">{{approve ? '确认到场' : '未通过核实'}}</button>
+      </view>
+    </view>
+  </block>
 </view>

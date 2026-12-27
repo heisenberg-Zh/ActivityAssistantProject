@@ -1,29 +1,25 @@
 // pages/messages/index.js
 const { messageAPI } = require('../../utils/api.js');
-
+const { readPages } = require('../../utils/page-data.js');
 const app = getApp();
 
 Page({
   data: {
     filters: [
       { key: 'all', name: '全部', active: true },
-      { key: 'system', name: '系统通知', active: false },
-      { key: 'activity', name: '活动通知', active: false },
-      { key: 'signup', name: '报名通知', active: false },
-      { key: 'manager', name: '管理通知', active: false }
+      { key: 'activity', name: '活动', active: false },
+      { key: 'signup', name: '报名', active: false },
+      { key: 'manager', name: '管理', active: false },
+      { key: 'system', name: '系统', active: false }
     ],
     activeFilter: 'all',
     allMessages: [],
     messages: [],
-    isLoggedIn: false  // 添加登录状态标识
-  },
-
-  onLoad() {
-    this.checkAndLoadData();
+    isLoggedIn: false, unreadCount: 0, loading: false, error: ''
   },
 
   onShow() {
-    this.checkAndLoadData();
+    return this.checkAndLoadData();
   },
 
   /**
@@ -36,15 +32,15 @@ Page({
     if (!isLoggedIn) {
       this._messagesGeneration = (this._messagesGeneration || 0) + 1;
       wx.hideLoading();
-      // 游客模式：显示游客提示，不加载消息
-      console.log('👤 游客模式：消息中心页面显示游客状态');
+      this._owner = '';
+      wx.removeTabBarBadge({ index:3 });
       this.setData({
-        allMessages: [],
+        allMessages: [], unreadCount:0, error:'', loading:false,
         messages: []
       });
     } else {
       // 已登录：加载消息数据
-      this.loadMessages();
+      return this.loadMessages();
     }
   },
 
@@ -53,79 +49,28 @@ Page({
     const generation = (this._messagesGeneration || 0) + 1;
     this._messagesGeneration = generation;
     const currentUserId = app.globalData.currentUserId || '';
-    let loadingShown = false;
-    try {
-      wx.showLoading({ title: '加载中...' });
-      loadingShown = true;
-
-      // 从后端API获取消息列表
-      const result = await messageAPI.getMyMessages({ page: 0, size: 100 });
-
-      if (generation !== this._messagesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
-
-      if (result.code !== 0) {
-        throw new Error(result.message || '获取消息列表失败');
-      }
-
-      // 兼容多种后端数据格式
-      let notifications = [];
-
-      if (result.data) {
-        if (Array.isArray(result.data)) {
-          // 格式1: { code: 0, data: [...] }
-          notifications = result.data;
-        } else if (result.data.content && Array.isArray(result.data.content)) {
-          // 格式2: { code: 0, data: { content: [...], totalElements: ... } } (分页格式)
-          notifications = result.data.content;
-        } else if (result.data.list && Array.isArray(result.data.list)) {
-          // 格式3: { code: 0, data: { list: [...] } }
-          notifications = result.data.list;
-        } else if (typeof result.data === 'object' && result.data.id) {
-          // 格式4: 单个对象，转换为数组
-          notifications = [result.data];
-        }
-      }
-
-      // 转换为页面所需的格式
-      const formattedMessages = notifications.map(notif => this.formatMessage(notif));
-
-      this.setData({
-        allMessages: formattedMessages,
-        messages: formattedMessages
-      });
-
-      this.updateMessages(this.data.activeFilter);
-
-      if (loadingShown) {
-        wx.hideLoading();
-        loadingShown = false;
-      }
-    } catch (error) {
-      if (generation !== this._messagesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
-      if (error && error.type === 'SESSION_CHANGED') return;
-      console.error('加载消息列表失败:', error);
-
-      // 确保隐藏loading
-      if (loadingShown) {
-        wx.hideLoading();
-        loadingShown = false;
-      }
-
-      // 显示空状态
-      this.setData({
-        allMessages: [],
-        messages: []
-      });
-
-      // 友好的错误提示
-      const errorMsg = error.message || '加载失败';
-
-      wx.showToast({
-        title: errorMsg.includes('No static resource') ? '暂无消息' : errorMsg,
-        icon: 'none',
-        duration: 2000
-      });
+    if (this._owner !== currentUserId) {
+      this._owner = currentUserId;
+      this.setData({ allMessages: [], messages: [], unreadCount:0, activeFilter:'all' });
+      this.setData({ filters:this.data.filters.map(item => ({ ...item, active:item.key==='all' })) });
     }
+    const active = () => generation === this._messagesGeneration && this.isCurrent();
+    this.setData({ loading:true, error:'' });
+    try {
+      const rows = await readPages(page => messageAPI.getMyMessages(page), active);
+      if (!active()) return;
+      this.data.allMessages = rows.map(item => this.formatMessage(item));
+      this.setData({ loading:false });
+      this.updateMessages(this.data.activeFilter);
+    } catch (err) {
+      if (!active()) return;
+      this.setData({ loading:false, error:this.data.allMessages.length ?
+        '消息更新失败，以下为上次加载的内容。' : '消息加载失败' });
+    }
+  },
+
+  isCurrent() {
+    return app.checkLoginStatus() && this._owner === app.globalData.currentUserId;
   },
 
   // 格式化消息为页面所需的格式
@@ -242,24 +187,13 @@ Page({
 
   // 格式化时间
   formatTime(isoString) {
-    const now = new Date();
-    const date = new Date(isoString);
-    const diff = now - date;
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(diff / 3600000);
-    const days = Math.floor(diff / 86400000);
-
-    if (minutes < 1) return '刚刚';
-    if (minutes < 60) return `${minutes}分钟前`;
-    if (hours < 24) return `${hours}小时前`;
-    if (days < 1) return '今天';
-    if (days < 2) return '昨天';
-    if (days < 7) return `${days}天前`;
-
-    // 超过7天显示具体日期
-    const month = date.getMonth() + 1;
-    const day = date.getDate();
-    return `${month}月${day}日`;
+    if (!isoString) return '';
+    const [date, time = ''] = String(isoString).replace(' ', 'T').split('T');
+    const today = new Date(Date.now() + 28800000).toISOString().slice(0,10);
+    const yesterday = new Date(Date.now() - 57600000).toISOString().slice(0,10);
+    if (date === today) return time.slice(0,5);
+    if (date === yesterday) return '昨天 ' + time.slice(0,5);
+    return date.slice(date.slice(0,4) === today.slice(0,4) ? 5 : 0);
   },
 
   onFilterTap(e) {
@@ -273,7 +207,8 @@ Page({
   updateMessages(activeKey) {
     const messages = this.data.allMessages.filter(item => activeKey === 'all' || item.category === activeKey);
     const filters = this.data.filters.map(filter => Object.assign({}, filter, { active: filter.key === activeKey }));
-    this.setData({ messages, filters, activeFilter: activeKey });
+    this._visible = 30;
+    this.setData({ messages:messages.slice(0,30), filters, activeFilter:activeKey });
     this.updateUnreadBadge();
   },
 
@@ -288,20 +223,33 @@ Page({
     }
   },
 
+  onReachBottom() {
+    this._visible = (this._visible || 30) + 30;
+    this.renderMessages();
+  },
+
+  renderMessages() {
+    const key = this.data.activeFilter;
+    const messages = this.data.allMessages.filter(m => key === 'all' || m.category === key);
+    this.setData({ messages: messages.slice(0,this._visible || 30) });
+  },
+
   // 点击消息卡片：展开/收起；首次点击未读时标记已读（不跳转）
   async onMessageTap(e) {
     const { id } = e.currentTarget.dataset;
-
+    if (!this.isCurrent() || this.data.loading || this._markingAll) return;
+    const generation = this._messagesGeneration;
     if (!id) {
       console.error('消息ID不存在');
       return;
     }
 
     const target = this.data.allMessages.find(m => m && m.id === id);
-    const wasExpanded = !!(target && target.expanded);
+    if (!target || target.marking) return;
+    const wasExpanded = !!target.expanded;
     const wasRead = !!(target && target.isRead);
 
-    this.updateMessageState(id, { expanded: !wasExpanded });
+    this.updateMessageState(id, { expanded: !wasExpanded, marking: !wasRead });
 
     if (wasRead) {
       return;
@@ -310,7 +258,7 @@ Page({
     try {
       // 调用后端API标记消息为已读
       const result = await messageAPI.markAsRead(id);
-
+      if (!this.isCurrent() || generation !== this._messagesGeneration) return;
       if (result.code === 0) {
         this.updateMessageState(id, { isRead: true });
       } else {
@@ -327,6 +275,8 @@ Page({
         icon: 'none',
         duration: 1500
       });
+    } finally {
+      if (this.isCurrent() && generation === this._messagesGeneration) this.updateMessageState(id, { marking:false });
     }
   },
 
@@ -336,20 +286,18 @@ Page({
       return Object.assign({}, m, patch);
     });
 
-    const activeKey = this.data.activeFilter || 'all';
-    const messages = allMessages.filter(item => activeKey === 'all' || item.category === activeKey);
-    const filters = this.data.filters.map(filter => Object.assign({}, filter, { active: filter.key === activeKey }));
-
-    this.setData({ allMessages, messages, filters, activeFilter: activeKey });
+    this.data.allMessages = allMessages;
+    this.renderMessages();
     this.updateUnreadBadge();
   },
 
   updateUnreadBadge() {
     const unreadCount = (this.data.allMessages || []).filter(m => m && !m.isRead).length;
+    this.setData({ unreadCount });
     if (unreadCount > 0) {
       wx.setTabBarBadge({
         index: 3,
-        text: String(unreadCount)
+        text: unreadCount > 99 ? '99+' : String(unreadCount)
       });
     } else {
       wx.removeTabBarBadge({ index: 3 });
@@ -358,7 +306,8 @@ Page({
 
   onViewActivityTap(e) {
     const { activityId } = e.currentTarget.dataset;
-    if (!activityId) return;
+    if (!activityId || !this.isCurrent()) return;
+    this.onMessageTap(e);
     try {
       const { markActivityRead } = require('../../utils/activity-read.js');
       markActivityRead(activityId);
@@ -386,13 +335,16 @@ Page({
       return;
     }
 
+    if (!this.isCurrent() || this._markingAll || this.data.loading) return;
+    const generation = this._messagesGeneration;
     wx.showModal({
-      title: '提示',
-      content: `确定要将所有消息（${unreadMessages.length}条未读）标记为已读吗？`,
+      title: '全部标记为已读？',
+      content: '所有分类的 ' + unreadMessages.length + ' 条未读消息都将标为已读。',
       confirmText: '确定',
       cancelText: '取消',
       success: async (res) => {
-        if (res.confirm) {
+        if (res.confirm && generation === this._messagesGeneration && this.isCurrent() && !this._markingAll) {
+          this._markingAll = true;
           try {
             wx.showLoading({ title: '处理中...' });
 
@@ -400,13 +352,10 @@ Page({
             const result = await messageAPI.markAllAsRead();
 
             wx.hideLoading();
-
+            if (!this.isCurrent() || generation !== this._messagesGeneration) return;
             if (result.code === 0) {
-              const allMessages = (this.data.allMessages || []).map(m => Object.assign({}, m, { isRead: true }));
-              const activeKey = this.data.activeFilter || 'all';
-              const messages = allMessages.filter(item => activeKey === 'all' || item.category === activeKey);
-              this.setData({ allMessages, messages });
-              this.updateUnreadBadge();
+              this.data.allMessages = this.data.allMessages.map(m => ({ ...m, isRead:true }));
+              this.updateMessages(this.data.activeFilter);
 
               wx.showToast({
                 title: '全部已读',
@@ -428,6 +377,8 @@ Page({
               icon: 'none',
               duration: 1500
             });
+          } finally {
+            this._markingAll = false;
           }
         }
       }

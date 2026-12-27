@@ -1,357 +1,97 @@
-/* pages/activities/list.wxss */
+@import "../../utils/activity-ui.wxss";
 
-/* 页面容器 */
-.page-container {
-  min-height: 100vh;
-  background: #f7f8fa;
-  display: flex;
-  flex-direction: column;
-}
+.jl-search { height: 80rpx; margin-bottom: 16rpx; }
+.jl-tab { line-height: 60rpx; }
+.jl-tabs.jl-light { padding: 6rpx; margin-bottom: 16rpx; }
 
-/* 头部区域（搜索+筛选） */
-.header-section {
-  background: #ffffff;
-  position: relative;
-  z-index: 10;
-}
-
-/* 搜索区域 */
-.search-section {
-  background: #ffffff;
-  padding: 24rpx;
-}
-
-.search-box {
-  display: flex;
-  align-items: center;
-  background: #f3f4f6;
-  border-radius: 9999rpx;
-  padding: 14rpx 24rpx;
-  height: 68rpx;
-}
-
-.search-icon {
-  width: 28rpx;
-  height: 28rpx;
-  margin-right: 12rpx;
-  flex: 0 0 28rpx;
-  display: block;
-}
-
-.search-input {
-  flex: 1;
-  font-size: 26rpx;
-  color: #374151;
-  background: transparent;
-  border: none;
-}
-
-/* 状态筛选区域 */
-.filter-section {
-  background: #ffffff;
-  padding: 0 24rpx 24rpx 24rpx;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.filter-row {
-  margin-top: 16rpx;
-}
-
-.filter-row:first-child {
-  margin-top: 0;
-}
-
-.filter-scroll-view {
-  white-space: nowrap;
-}
-
-.filter-tabs {
-  display: inline-flex;
-  gap: 12rpx;
-  padding-bottom: 2rpx;
-}
-
-.filter-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12rpx 24rpx;
-  background: #f3f4f6;
-  color: #4b5563;
-  font-size: 26rpx;
-  font-weight: 500;
-  border-radius: 24rpx;
-  transition: all 0.3s ease;
-  white-space: nowrap;
-  border: 1rpx solid transparent;
-}
-
-.filter-tab:active {
-  transform: scale(0.96);
-}
-
-.filter-tab--active {
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  color: #ffffff;
-  box-shadow: 0 4rpx 12rpx rgba(59, 130, 246, 0.25);
-  border-color: transparent;
-}
-
-/* 内容区域 */
-.content-section {
-  flex: 1;
-  padding: 24rpx;
-  padding-bottom: 0;
-}
-
-.content-section--guest {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  padding: 24rpx 32rpx 56rpx;
-}
-
-.empty-state {
-  background: #ffffff;
-  border-radius: 24rpx;
-  padding: 48rpx 32rpx;
-  box-shadow: 0 4rpx 20rpx rgba(15, 23, 42, 0.06);
-}
-
-.empty-state--guest {
-  width: 100%;
-  max-width: 640rpx;
-  box-sizing: border-box;
-  padding: 44rpx 36rpx 36rpx;
-  border: 1rpx solid rgba(226, 232, 240, 0.8);
-  border-radius: 28rpx;
-  text-align: center;
-  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0.06);
-}
-
-.guest-activity-icon {
-  width: 92rpx;
-  height: 92rpx;
-  margin: 0 auto 24rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 26rpx;
-  background: #eff6ff;
-}
-
-.guest-activity-icon image {
-  display: block;
-  width: 52rpx;
-  height: 52rpx;
-}
-
-.empty-state__title {
-  font-size: 34rpx;
-  font-weight: 700;
-  color: #111827;
+.jl-card.event {
+  padding: 20rpx 24rpx;
   margin-bottom: 16rpx;
+  border-radius: 24rpx;
 }
-
-.empty-state__desc {
-  font-size: 26rpx;
-  color: #6b7280;
-  line-height: 1.6;
-}
-
-.empty-state--guest .empty-state__title {
-  margin-bottom: 12rpx;
-}
-
-.empty-state--guest .empty-state__desc {
-  margin: 0 auto;
-  max-width: 500rpx;
-}
-
-.empty-state__actions {
-  margin-top: 28rpx;
+.event-tags {
   display: flex;
-  gap: 16rpx;
-}
-
-.guest-login-button {
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 32rpx;
-  padding: 24rpx 32rpx;
-  border-radius: 20rpx;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-  color: #ffffff;
-  font-size: 28rpx;
-  font-weight: 600;
-  line-height: 1.4;
-  box-shadow: 0 6rpx 18rpx rgba(59, 130, 246, 0.25);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.guest-login-button:active {
-  transform: scale(0.985);
-  box-shadow: 0 3rpx 10rpx rgba(59, 130, 246, 0.22);
-}
-
-/* 活动卡片 */
-.activity-card {
-  padding: 24rpx;
-  margin-bottom: 24rpx;
-}
-
-.activity-card__header {
-  margin-bottom: 16rpx;
-}
-
-.activity-card__header-left {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  flex-wrap: nowrap;
-}
-
-.activity-card__header-right {
-  flex-shrink: 0;
-}
-
-.activity-type-logo {
-  width: 44rpx;
-  height: 44rpx;
-  border-radius: 14rpx;
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  gap: 8rpx;
 }
-
-.activity-type-logo__image {
-  width: 28rpx;
-  height: 28rpx;
-  display: block;
-}
-
-.activity-card__meta-icon {
-  width: 26rpx;
-  height: 26rpx;
-  margin-right: 8rpx;
-  flex: 0 0 26rpx;
-  display: block;
-}
-
-.activity-unread-dot {
-  width: 14rpx;
-  height: 14rpx;
-  border-radius: 9999rpx;
-  background: #ef4444;
-  flex-shrink: 0;
-}
-
-.activity-card__body {
-  display: flex;
-  flex-direction: column;
-}
-
-/* 单行/多行省略 */
-.ellipsis-1 {
-  overflow: hidden;
+.event-tags .jl-tag {
+  padding: 5rpx 12rpx;
+  border-radius: 10rpx;
+  line-height: 1.35;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
+.event-tags .upcoming { background: #e7f0ff; color: #195ed2; }
+.event-tags .cancelled { background: #fceceb; color: #bb4439; }
+.event-tags .event-role { background: #f3f5f7; color: #607795; font-weight: 500; }
+.event-registration { margin-left: auto; }
 
-.ellipsis-2 {
-  overflow: hidden;
+.event-body {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 12rpx;
+}
+.event-title {
+  line-height: 1.35;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-
-/* 固定高度：确保列表卡片高度一致 */
-.activity-card__title {
-  font-size: 34rpx;
-  font-weight: 500;
-  color: #1f2937;
-  line-height: 48rpx;
-  height: 48rpx; /* 1 行 */
-}
-
-.activity-card__desc {
-  font-size: 26rpx;
-  color: #6b7280;
-  line-height: 40rpx;
-  height: 40rpx; /* 1 行 */
-}
-
-.activity-card__meta-row {
-  height: 40rpx; /* 1 行 */
-  min-height: 40rpx;
   overflow: hidden;
+  word-break: break-word;
 }
-
-.activity-card__meta-row text {
-  display: block;
+.event-meta {
+  display: flex;
+  align-items: flex-start;
+  gap: 8rpx;
+  margin-top: 7rpx;
+  color: #607795;
+  font-size: 24rpx;
+  line-height: 1.4;
+}
+.event-icon {
+  flex-shrink: 0;
+  width: 26rpx;
+  height: 26rpx;
+  margin-top: 4rpx;
+}
+.event-place {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* 按钮样式 - 使用全局样式 */
-
-/* 已报名状态 - 绿色 */
-.btn--registered {
-  background: linear-gradient(135deg, #10b981, #059669);
-  color: #ffffff;
-  border: none;
-  box-shadow: 0 2rpx 8rpx rgba(16, 185, 129, 0.25);
+.event-actions {
+  flex: 0 0 auto;
+  min-width: 164rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6rpx;
 }
-
-.btn--registered:active {
-  background: linear-gradient(135deg, #059669, #047857);
-  transform: scale(0.96);
+.event-count {
+  color: #607795;
+  font-size: 23rpx;
+  line-height: 42rpx;
+  white-space: nowrap;
 }
-
-/* 待审核状态 - 黄色 */
-.btn--pending {
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #ffffff;
-  border: none;
-  box-shadow: 0 2rpx 8rpx rgba(245, 158, 11, 0.25);
+.event-joined {
+  color: #11345f;
+  font-size: 30rpx;
+  font-weight: 600;
 }
-
-.btn--pending:active {
-  background: linear-gradient(135deg, #d97706, #b45309);
-  transform: scale(0.96);
+.event-joined.full { color: #9c5000; }
+.event-actions .jl-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 164rpx;
+  min-height: 76rpx;
+  padding: 12rpx 18rpx;
+  white-space: nowrap;
 }
-
-/* 已拒绝状态 - 红色 */
-.btn--rejected {
-  background: linear-gradient(135deg, #ef4444, #dc2626);
-  color: #ffffff;
-  border: none;
-  box-shadow: 0 2rpx 8rpx rgba(239, 68, 68, 0.25);
-}
-
-.btn--rejected:active {
-  background: linear-gradient(135deg, #dc2626, #b91c1c);
-  transform: scale(0.96);
-}
-
-/* 禁用状态 - 灰色（已满、已截止等） */
-.btn--disabled {
-  background: #e5e7eb;
-  color: #9ca3af;
-  border: 1rpx solid #d1d5db;
-  box-shadow: none;
-  cursor: not-allowed;
-}
-
-.btn--disabled:active {
-  transform: none;
-  background: #e5e7eb;
-}
-
-.icon-text {
-  font-size: 28rpx;
-  color: #4b5563;
+.event-actions .jl-link {
+  padding: 12rpx 0 0;
+  line-height: 36rpx;
 }

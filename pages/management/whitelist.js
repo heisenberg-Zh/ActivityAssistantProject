@@ -353,7 +353,7 @@ Page({
     let { selectedUserIds, registeredUsers, searchKeyword } = this.data;
 
     // 创建新数组避免引用问题
-    selectedUserIds = [...selectedUserIds];
+    selectedUserIds = selectedUserIds.slice();
 
     const index = selectedUserIds.indexOf(userId);
     if (index > -1) {

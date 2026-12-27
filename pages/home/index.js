@@ -1,8 +1,9 @@
 // pages/home/index.js
 const { activityAPI, registrationAPI, appConfigAPI } = require('../../utils/api.js');
-const { calculateActivityStatus } = require('../../utils/formatter.js');
+const { activityTiming, activityTimeLabel } = require('../../utils/activity-display.js');
 const { getActivityImage } = require('../../utils/default-images.js');
 const { getCreateActivityAccess } = require('../../utils/create-activity-access.js');
+const { hasRegistrationSummary, legacyRegistrations } = require('../../utils/registration-state.js');
 const app = getApp();
 
 // 状态到CSS类名的映射
@@ -23,7 +24,7 @@ const getStatusClass = (status) => {
 // 规则：已取消的活动不显示；当天结束的活动仍显示，跨天后才不显示
 const shouldShowInHome = (activity) => {
   // 已取消的活动不显示
-  if (activity.status === '已取消') {
+  if (['已取消', '草稿', '待发布'].includes(activity.status)) {
     return false;
   }
 
@@ -62,34 +63,31 @@ const shouldShowInHome = (activity) => {
   }
 };
 
-// 首页报名按钮状态（与列表页逻辑保持一致）
-const getHomeButtonState = (activity, myReg) => {
-  const now = new Date();
-  const registerDeadline = activity.registerDeadline ? new Date(activity.registerDeadline) : null;
-  const isFull = (activity.joined || 0) >= (activity.total || 0);
-  const isDeadlinePassed = registerDeadline ? now > registerDeadline : false;
-
-  // 1. 名额已满 且 未报名：显示"已满"（禁用）
-  if (isFull && !myReg) {
-    return { buttonText: '已满', buttonStyle: 'btn--disabled', buttonAction: 'none' };
+function getHomeButtonState(activity, registration, timing, uncertain) {
+  if (timing.status === '已结束') {
+    return { buttonText: '查看详情', buttonStyle: 'btn--secondary', buttonAction: 'viewDetail' };
   }
-
-  // 2. 报名截止 且 未报名：显示"已截止"（禁用）
-  if (isDeadlinePassed && !myReg) {
-    return { buttonText: '已截止', buttonStyle: 'btn--disabled', buttonAction: 'none' };
+  if (registration && registration.status === 'pending') {
+    return { buttonText: '待审核', buttonStyle: 'btn--pending', buttonAction: 'viewDetail' };
   }
-
-  // 3. 已报名（pending / approved）
-  if (myReg && myReg.status === 'pending') {
-    return { buttonText: '待审核', buttonStyle: 'btn--pending', buttonAction: 'viewRegistration' };
+  if (registration && registration.status === 'approved') {
+    const checked = registration.checkinTime || ['checked', 'late'].includes(registration.checkinStatus);
+    if (timing.canCheckin && !checked) {
+      return { buttonText: '去签到', buttonStyle: 'btn--primary', buttonAction: 'checkin' };
+    }
+    return { buttonText: checked && activity.needCheckin !== false ? '已签到' : '已报名',
+      buttonStyle: 'btn--registered', buttonAction: 'viewDetail' };
   }
-  if (myReg && myReg.status === 'approved') {
-    return { buttonText: '已报名', buttonStyle: 'btn--registered', buttonAction: 'viewDetail' };
-  }
+  if (uncertain) return { buttonText: '查看详情', buttonStyle: 'btn--secondary', buttonAction: 'viewDetail' };
+  return {
+    buttonText: timing.registerButtonText,
+    buttonStyle: timing.canRegister ? 'btn--primary' : 'btn--disabled',
+    buttonAction: timing.canRegister ? 'register' : 'viewDetail'
+  };
+}
 
-  // 4. 默认可报名
-  return { buttonText: '立即报名', buttonStyle: 'btn--primary', buttonAction: 'register' };
-};
+const filterActivities = (list, category) =>
+  category === 'all' ? list : list.filter(item => item.type === category);
 
 Page({
   data: {
@@ -102,6 +100,10 @@ Page({
       { name: '其他', key: '其他', active: false }
     ],
     list: [],
+    activeCategory: 'all',
+    loadError: '',
+    partialError: '',
+    hasHistory: false,
     enrichedActivities: [],
     loading: true,
     canCreateActivity: false,
@@ -111,18 +113,13 @@ Page({
     profileCompletionActionText: ''
   },
 
-  async onLoad() {
-    await this.refreshCreateActivityAccess();
-    await this.loadActivities();
-  },
-
   // 每次显示页面时刷新数据
   async onShow() {
     const isLoggedIn = app.checkLoginStatus();
     const currentUserId = isLoggedIn ? (app.globalData.currentUserId || '') : '';
     if (this._lastSessionUserId !== undefined && this._lastSessionUserId !== currentUserId) {
       this._activityLoadGeneration = (this._activityLoadGeneration || 0) + 1;
-      this.setData({ list: [], enrichedActivities: [], loading: true });
+      this.setData({ list: [], enrichedActivities: [], loading: true, loadError: '', partialError: '', hasHistory: false });
     }
     await this.refreshCreateActivityAccess();
     activityAPI.consumeActivityListDirty && activityAPI.consumeActivityListDirty();
@@ -166,7 +163,9 @@ Page({
     const generation = (this._activityLoadGeneration || 0) + 1;
     this._activityLoadGeneration = generation;
     try {
-      wx.showLoading({ title: '加载中...' });
+      this.setData({ loading: true, loadError: '', partialError: '' });
+      let privateFailed = false;
+      let registrationFailed = false;
 
       // 检查登录状态
       const isLoggedIn = app.checkLoginStatus();
@@ -189,7 +188,7 @@ Page({
       // 获取公开活动列表
       let activities = publicActivitiesResult.data.content || publicActivitiesResult.data || [];
 
-      // 2. 如果用户已登录，额外获取与用户相关的私密活动（组织者/管理员/白名单/已报名）
+      // 仅合并当前账号有权查看的私密活动。
       if (isLoggedIn && currentUserId) {
         try {
           const relatedPrivateResult = await activityAPI.getRelatedPrivateActivities({
@@ -219,46 +218,44 @@ Page({
             // 转换回数组
             activities = Array.from(activityMap.values());
 
-            console.log(`✅ 已加载活动：公开 ${publicActivitiesResult.data.content?.length || 0} 个，私密 ${myPrivateActivities.length} 个`);
+          } else {
+            privateFailed = true;
           }
         } catch (err) {
-          console.warn('获取我的私密活动失败（不影响公开活动显示）:', err);
-          // 失败不影响公开活动的显示
+          privateFailed = true;
         }
       }
 
-      // 获取我的报名记录（只有登录用户才请求）
-      let myRegistrations = [];
-      if (isLoggedIn && currentUserId) {
+      let legacy = new Map();
+      let hasHistory = false;
+      if (currentUserId) {
         try {
-          const registrationsResult = await registrationAPI.getMyRegistrations({
-            page: 0,
-            size: 100
-          });
-          myRegistrations = registrationsResult.code === 0
-            ? (registrationsResult.data.content || registrationsResult.data || [])
-            : [];
-        } catch (err) {
-          console.warn('获取报名记录失败（可能未登录）:', err);
-          myRegistrations = [];
+          legacy = await legacyRegistrations(registrationAPI, activities);
+          if (!activities.length) {
+            const history = await registrationAPI.getMyRegistrations({ page: 0, size: 1, status: 'approved' });
+            hasHistory = history.code === 0 && (history.data.content || history.data).length > 0;
+          }
+        } catch (_) {
+          registrationFailed = true;
         }
       }
 
       // 为活动列表添加已报名状态，并动态计算状态
       const enrichedActivities = activities.map(activity => {
-        const rawReg = isLoggedIn
-          ? myRegistrations.find(r => r.activityId === activity.id)
-          : null;
-        const myReg = rawReg && (rawReg.status === 'approved' || rawReg.status === 'pending')
-          ? rawReg
-          : null;
-        const { buttonText, buttonStyle, buttonAction } = getHomeButtonState(activity, myReg);
-        const calculatedStatus = calculateActivityStatus(activity);
+        // 新版按场返回本人摘要，旧服务沿用原报名列表。
+        const raw = isLoggedIn && (hasRegistrationSummary(activity)
+          ? activity.myRegistration : legacy.get(String(activity.id)));
+        const myReg = raw && ['approved', 'pending'].includes(raw.status) ? raw : null;
+        const timing = activityTiming(activity);
+        const { buttonText, buttonStyle, buttonAction } = getHomeButtonState(activity, myReg, timing, registrationFailed);
+        const calculatedStatus = timing.status;
         const imageUrl = getActivityImage(activity.image, activity.type);
 
         return {
           ...activity,
-          registrationStatus: rawReg ? rawReg.status : null,
+          displayTime: activityTimeLabel(activity),
+          progress: timing.progress,
+          registrationStatus: raw ? raw.status : null,
           status: calculatedStatus,
           statusClass: getStatusClass(calculatedStatus), // 添加状态CSS类名
           imageUrl,  // 添加图片URL（自定义或默认）
@@ -270,49 +267,51 @@ Page({
 
       // 首页只显示有效活动：过滤掉"已取消"和已过期的"已结束"活动
       // 当天结束的活动仍然显示，跨天后才不显示
-      const validActivities = enrichedActivities.filter(activity => {
-        return shouldShowInHome(activity);
-      });
+      const validActivities = enrichedActivities.filter(shouldShowInHome)
+        .sort((a, b) => String(a.startTime || '').localeCompare(String(b.startTime || '')));
 
       const stillLoggedIn = app.checkLoginStatus();
       const stillCurrentUserId = stillLoggedIn ? (app.globalData.currentUserId || '') : '';
       if (generation !== this._activityLoadGeneration) return;
       if (stillLoggedIn !== isLoggedIn || stillCurrentUserId !== (currentUserId || '')) {
-        wx.hideLoading();
         this.setData({ list: [], enrichedActivities: [], loading: false });
         return;
       }
 
       this.setData({
-        list: validActivities,
+        list: filterActivities(validActivities, this.data.activeCategory),
+        partialError: privateFailed || registrationFailed ? '部分活动或报名状态未能加载' : '',
+        hasHistory: hasHistory || enrichedActivities.some(a => a.status === '已结束'
+          && (a.organizerId === currentUserId || a.registrationStatus === 'approved')),
         enrichedActivities: validActivities,
         loading: false
       });
       this._lastSessionUserId = currentUserId || '';
 
-      wx.hideLoading();
     } catch (err) {
       if (generation !== this._activityLoadGeneration) return;
-      wx.hideLoading();
       if (err && err.type === 'SESSION_CHANGED') {
         this.setData({ list: [], enrichedActivities: [], loading: false });
         return;
       }
       console.error('加载活动数据失败:', err);
-      wx.showToast({
-        title: err.message || '加载失败，请稍后重试',
-        icon: 'none',
-        duration: 2000
-      });
-      this.setData({ loading: false });
+      this.setData({ loading: false, loadError: '活动加载失败，请检查网络后重试' });
     }
   },
 
   onCategoryTap(e) {
     const key = e.currentTarget.dataset.key;
     const categories = this.data.categories.map(item => Object.assign({}, item, { active: item.key === key }));
-    const list = key === 'all' ? this.data.enrichedActivities : this.data.enrichedActivities.filter(item => item.type === key);
-    this.setData({ categories, list });
+    this.setData({ categories, activeCategory: key, list: filterActivities(this.data.enrichedActivities, key) });
+  },
+
+  goHistory() {
+    if (!app.checkLoginStatus()) return this.goMyActivities();
+    wx.navigateTo({ url: '/pages/my-activities/index?tab=ended' });
+  },
+
+  browseActivities() {
+    wx.switchTab({ url: '/pages/activities/list' });
   },
 
   async goCreateActivity() {
@@ -399,24 +398,19 @@ Page({
     wx.navigateTo({ url: `/pkg-biz/registration/index?id=${id}` });
   },
 
-  onRegisteredClick(e) {
-    const id = e.currentTarget.dataset.id;
-    // 已报名的活动，点击后跳转到详情页
-    wx.navigateTo({ url: `/pages/activities/detail?id=${id}` });
-  },
-
   onCardButtonTap(e) {
     const id = e.currentTarget.dataset.id;
     const action = e.currentTarget.dataset.action;
     if (!id || !action) return;
 
-    if (action === 'viewDetail') {
-      wx.navigateTo({ url: `/pages/activities/detail?id=${id}` });
+    if (action === 'viewDetail') return this.goDetail(e);
+    if (action === 'checkin') {
+      const item = this.data.list.find(activity => String(activity.id) === String(id));
+      if (!app.checkLoginStatus() || !item || !activityTiming(item).canCheckin) return this.goDetail(e);
+      wx.navigateTo({ url: '/pkg-biz/checkin/index?id=' + encodeURIComponent(id) });
       return;
     }
-
-    // register / viewRegistration 都跳到报名页（报名页会展示待审核/已报名等状态）
-    wx.navigateTo({ url: `/pkg-biz/registration/index?id=${id}` });
+    if (action === 'register') this.goRegister(e);
   },
 
   getProfileCompletionPromptKey(userId) {

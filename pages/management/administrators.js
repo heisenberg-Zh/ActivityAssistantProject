@@ -2,7 +2,6 @@
 const { activityAPI, administratorAPI } = require('../../utils/api.js');
 const {
   isActivityCreator,
-  getAdministratorsWithDetails,
   canAddAdministrator
 } = require('../../utils/activity-management-helper.js');
 const app = getApp();
@@ -37,21 +36,30 @@ Page({
       return;
     }
 
+    this._session = wx.getStorageSync('token');
     this.setData({ activityId });
-    this.loadData();
+    return this.loadData();
+  },
+
+  onShow() {
+    if (this._session && this._session !== wx.getStorageSync('token')) {
+      this.setData({ activity: null, isCreator: false, administrators: [], availableUsers: [], showAddDialog: false });
+      wx.navigateBack();
+    }
   },
 
   // 加载数据
   async loadData() {
     const { activityId } = this.data;
-    const currentUserId = app.globalData.currentUserId || 'u1';
+    const currentUserId = app.globalData.currentUserId;
 
     try {
       wx.showLoading({ title: '加载中...' });
 
       // 并行请求：活动详情、管理员列表和可添加用户列表
-      const [activityResult, adminsResult, usersResult] = await Promise.all([
+      const [activityResult, access, adminsResult, usersResult] = await Promise.all([
         activityAPI.getDetail(activityId),
+        administratorAPI.getAccess(activityId).catch(() => null),
         administratorAPI.getAdministrators(activityId),
         administratorAPI.getAvailableUsers(activityId)
       ]);
@@ -74,7 +82,7 @@ Page({
       }
 
       // 检查是否是创建者
-      const isCreator = isActivityCreator(activity, currentUserId);
+      const isCreator = access?.code === 0 ? access.data.owner : !!currentUserId && isActivityCreator(activity, currentUserId);
 
       if (!isCreator) {
         wx.showModal({
@@ -104,7 +112,7 @@ Page({
 
       this.setData({
         activity,
-        isCreator,
+        isCreator, scoped: isCreator && !!access?.data?.scoped,
         administrators,
         availableUsers
       });
@@ -145,12 +153,18 @@ Page({
       const availableUsers = usersResult.code === 0 ? (usersResult.data || []) : [];
 
       this.setData({
-        administrators,
+        administrators, 'activity.administrators': administrators,
         availableUsers
       });
     } catch (err) {
       console.error('刷新管理员列表失败:', err);
     }
+  },
+
+  openPermissions(e) {
+    if (!this.data.isCreator || !this.data.scoped) return;
+    const user = e.currentTarget.dataset.userId;
+    wx.navigateTo({ url: `/pages/management/permissions?id=${encodeURIComponent(this.data.activityId)}&user=${encodeURIComponent(user)}` });
   },
 
   // 显示添加管理员对话框

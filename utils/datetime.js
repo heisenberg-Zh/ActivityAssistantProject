@@ -87,7 +87,7 @@ const isInCheckinWindow = (activityStartTime, windowMinutes = 30, activityEndTim
   if (activityEndTime) {
     const end = new Date(activityEndTime).getTime();
     // 允许在活动开始前windowMinutes分钟开始签到，一直到活动结束时间
-    return now >= (start - windowMs) && now <= end;
+    return now >= (start - windowMs) && now < end;
   }
 
   // 兼容旧逻辑：允许活动开始前后windowMinutes分钟内签到

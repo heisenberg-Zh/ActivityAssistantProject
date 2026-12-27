@@ -148,31 +148,32 @@
 </view>
 
 <!-- 步骤3: 地点设置 -->
-<view class="section" wx:if="{{currentStep === 3}}">
-  <view class="card shadow-card form-section">
-    <text class="section-title">地点设置</text>
-
-    <!-- 定位模式切换开关（生产环境隐藏） -->
-    <!-- <view class="option-row" style="margin-bottom: 24rpx; padding: 20rpx; background: #f0f9ff; border-radius: 16rpx; border-left: 4rpx solid #3b82f6;">
-      <view class="option-label">
-        <text class="text-md text-gray-800">{{useRealLocation ? '🌍 真实定位模式' : '🧪 测试模式'}}</text>
-        <text class="text-xs text-gray-500">
-          {{useRealLocation ? '使用手机GPS定位，适用于真实环境' : '使用预设地点列表，适用于开发测试'}}
-        </text>
+<view class="section place-section" wx:if="{{currentStep === 3}}">
+      <view class="card shadow-card form-section">
+        <view class="place-top">
+          <text>{{form.title || '地点设置'}}</text>
+          <text class="place-badge {{locationReady ? 'ready' : ''}}">{{locating ? '选址中' : locationReady ? (locationState === 'done' ? '已选择' : '沿用原地点') : '待选择'}}</text>
+        </view>
+        <text class="section-title">活动地点 *</text>
+        <view class="location-picker" bindtap="chooseLocation">
+          <image class="location-icon" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" />
+          <view class="place-body">
+            <view class="location-value">{{form.place || '尚未选择地点'}}</view>
+            <view class="place-address">{{form.address || '请从地图选择集合地点'}}</view>
+          </view>
+          <text class="place-arrow">›</text>
+        </view>
+        <view class="place-note {{locationReady ? 'ready' : ''}}">{{locationReady ? (locationState === 'done' ? '已保留该地点对应的地图坐标。' : '已保留原地点，请核对集合位置。') : form.needCheckin ? '本场开启签到，选择地点后才能发布。' : '选择地点后才能发布。'}}</view>
       </view>
-      <switch checked="{{useRealLocation}}" bindchange="toggleLocationMode" color="#3b82f6" />
-    </view> -->
-
-    <view class="form-field">
-      <text class="field-label">活动地点 *</text>
-      <view class="location-picker" bindtap="chooseLocation">
-        <image class="location-icon" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" />
-        <text class="{{form.place ? 'location-value' : 'location-placeholder'}}">
-          {{form.place || '点击选择活动地点'}}
-        </text>
+      <view wx:if="{{locationState}}" class="card shadow-card form-section place-result">
+        <view class="place-heading">{{locationMessages[locationState].title}}</view>
+        <view class="place-message">{{locationMessages[locationState].message}}</view>
+        <view class="place-actions">
+          <button disabled="{{locating || isPublishing}}" bindtap="locationSecondary">{{locationState === 'done' ? '重新选择' : form.place ? '保留原地点' : showDraftButtons ? '先存草稿' : '稍后再试'}}</button>
+          <button disabled="{{locating || isPublishing}}" class="place-primary" bindtap="locationAction">{{locationMessages[locationState].action}}</button>
+        </view>
       </view>
-      <text wx:if="{{form.address}}" class="location-detail">{{form.address}}</text>
-    </view>
+      <view wx:if="{{form.needCheckin}}" class="card shadow-card form-section">
     <view class="form-field">
       <text class="field-label">签到范围（米）</text>
       <input class="field-input" type="number" placeholder="请输入签到范围" bindinput="onInputNumber" data-field="checkinRadius" value="{{form.checkinRadius}}" />
@@ -594,113 +595,53 @@
   </view>
 </view>
 
-<!-- 复制活动：是否附带复制白名单/黑名单/管理员 -->
-<view wx:if="{{showCopyExtrasDialog}}" class="copy-extras-mask" catchtouchmove="noop">
-  <view class="copy-extras-modal">
-    <view class="copy-extras-header">
-      <text class="copy-extras-title">复制附带信息</text>
-    </view>
-    <text class="copy-extras-subtitle">勾选需要一并复制的内容（仅显示数量）</text>
-
-    <view class="copy-extras-actions">
-      <text class="copy-extras-action" bindtap="copyExtrasSelectAll" data-value="1">全选</text>
-      <text class="copy-extras-action" bindtap="copyExtrasSelectAll" data-value="0">全不选</text>
-    </view>
-
-    <checkbox-group bindchange="onCopyExtrasChange">
-      <label class="copy-extras-item">
-        <checkbox value="whitelist" checked="{{copyExtrasOptions.whitelist}}" />
-        <view class="copy-extras-item-body">
-          <text class="copy-extras-item-title">白名单</text>
-          <text class="copy-extras-item-desc">{{copyExtrasCounts.whitelist}} 人</text>
-        </view>
-      </label>
-      <label class="copy-extras-item">
-        <checkbox value="blacklist" checked="{{copyExtrasOptions.blacklist}}" />
-        <view class="copy-extras-item-body">
-          <text class="copy-extras-item-title">黑名单</text>
-          <text class="copy-extras-item-desc">{{copyExtrasCounts.blacklist}} 人</text>
-        </view>
-      </label>
-      <label class="copy-extras-item">
-        <checkbox value="administrators" checked="{{copyExtrasOptions.administrators}}" />
-        <view class="copy-extras-item-body">
-          <text class="copy-extras-item-title">活动管理员</text>
-          <text class="copy-extras-item-desc">{{copyExtrasCounts.administrators}} 人</text>
-        </view>
-      </label>
-    </checkbox-group>
-
-    <view class="copy-extras-footer">
-      <view class="btn btn--small copy-extras-btn--ghost" bindtap="cancelCopyExtras">取消</view>
-      <view class="btn btn--small btn--primary copy-extras-btn--primary" bindtap="confirmCopyExtras">确认</view>
-    </view>
+<view wx:if="{{showCopyExtrasDialog}}" class="copy-review" catchtouchmove="noop">
+  <view class="jl-row review-head">
+    <text class="jl-link" bindtap="cancelCopyExtras">取消</text>
+    <text class="jl-title">核对复制内容</text>
+    <text class="spacer"></text>
   </view>
-</view>
-
-<!-- 复制活动：日期调整确认弹窗 -->
-<view wx:if="{{showCopyDateDialog}}" class="copy-extras-mask" catchtouchmove="noop">
-  <view class="copy-extras-modal copy-date-modal">
-    <view class="copy-extras-header">
-      <text class="copy-extras-title">复制日期处理</text>
-    </view>
-    <text class="copy-extras-subtitle">检测到原活动日期可能已过期，请确认是否按当前日期顺延。</text>
-
-    <view wx:if="{{copyDateDialogPreview}}" class="copy-date-preview">
-      <view class="copy-date-row">
-        <text class="copy-date-label">开始时间</text>
-        <view class="copy-date-values">
-          <text class="copy-date-old">{{copyDateDialogPreview.preview.originalStart}}</text>
-          <text class="copy-date-arrow">→</text>
-          <text class="copy-date-new">{{copyDateDialogPreview.preview.newStart}}</text>
+  <scroll-view scroll-y class="review-body">
+    <view class="jl-page">
+      <view class="jl-card">
+        <view class="jl-row">
+          <image src="{{copySource.image}}" class="jl-cover" mode="aspectFill"/>
+          <view class="jl-grow">
+            <view class="jl-title">{{copySource.title}}</view>
+            <view class="jl-muted">原活动 · {{copySource.date}}　#{{copySource.id}}</view>
+          </view>
         </view>
+        <block wx:if="{{copyDateDialogPreview}}">
+          <view class="jl-line">本次日期</view>
+          <view class="jl-tabs jl-light jl-gap">
+            <view class="jl-tab {{copyDateMode==='recommended'?'jl-on':''}}" style="flex:1.7" bindtap="selectCopyDate" data-mode="recommended">下个可报{{copyDateDialogPreview.weekday}}</view>
+            <view class="jl-tab {{copyDateMode==='original'?'jl-on':''}}" bindtap="selectCopyDate" data-mode="original">原日期</view>
+            <picker class="jl-tab {{copyDateMode==='custom'?'jl-on':''}}" mode="date" value="{{copyDateDialogPreview.adjustedForm.startDate}}" data-mode="custom" bindchange="selectCopyDate">自选日期</picker>
+          </view>
+          <view class="jl-row time-row"><text class="jl-grow jl-muted">开始时间</text>{{copyDateDialogPreview.preview.newStart}}</view>
+          <view class="jl-row time-row"><text class="jl-grow jl-muted">结束时间</text>{{copyDateDialogPreview.preview.newEnd}}</view>
+          <view class="jl-row time-row"><text class="jl-grow jl-muted">报名截止</text>{{copyDateDialogPreview.preview.newDeadline}}</view>
+          <view wx:if="{{copyDateDialogPreview.expired}}" class="jl-note warm">报名截止或开始时间已过，请在发布前调整。</view>
+          <view wx:elif="{{copyDateMode==='recommended' && copyDateDialogPreview.skipped}}" class="jl-note">本周报名截止时间已过，已选下{{copyDateDialogPreview.weekday}}。</view>
+          <view wx:else class="jl-note">保留原活动时长和报名截止间隔。</view>
+        </block>
+        <view wx:else class="jl-note warm">原活动日期不完整，请进入创建页补充。</view>
+        <view class="jl-line jl-muted">本次活动名称</view>
+        <view class="copy-next-title">{{copyNextTitle}}</view>
+        <view wx:if="{{copyDateMatchCount}}" class="copy-sync-note">带入时将同步更新文本中的 {{copyDateMatchCount}} 处日期及对应星期。</view>
+        <view wx:elif="{{copyDateDialogPreview && copyDateMode!=='original' && copyDateDialogPreview.adjustedForm.startDate!==copySource.date}}" class="copy-sync-note">未匹配到原日期，请核对活动名称及说明。</view>
       </view>
-      <view class="copy-date-row">
-        <text class="copy-date-label">结束时间</text>
-        <view class="copy-date-values">
-          <text class="copy-date-old">{{copyDateDialogPreview.preview.originalEnd}}</text>
-          <text class="copy-date-arrow">→</text>
-          <text class="copy-date-new">{{copyDateDialogPreview.preview.newEnd}}</text>
+      <view class="jl-card">
+        <view class="jl-row"><text class="jl-grow">一并复制</text>
+          <text wx:if="{{hasCopyExtras}}" class="jl-link" bindtap="copyExtrasSelectAll">{{(copyExtrasOptions.whitelist || !copyExtrasCounts.whitelist) && (copyExtrasOptions.blacklist || !copyExtrasCounts.blacklist) && (copyExtrasOptions.administrators || !copyExtrasCounts.administrators) ? '全不选' : '全选'}}</text>
         </view>
-      </view>
-      <view class="copy-date-row">
-        <text class="copy-date-label">报名截止</text>
-        <view class="copy-date-values">
-          <text class="copy-date-old">{{copyDateDialogPreview.preview.originalDeadline}}</text>
-          <text class="copy-date-arrow">→</text>
-          <text class="copy-date-new">{{copyDateDialogPreview.preview.newDeadline}}</text>
+        <view wx:for="{{copyFields}}" wx:key="key" class="jl-row option">
+          <text>{{item.label}}</text><text class="jl-muted jl-grow">{{copyExtrasCounts[item.key]}} 人</text>
+          <switch checked="{{copyExtrasOptions[item.key]}}" disabled="{{!copyExtrasCounts[item.key]}}" data-key="{{item.key}}" bindchange="onCopyExtrasChange" color="#195ed2"/>
         </view>
+        <view class="jl-note">{{hasCopyExtras ? '默认勾选可复制的人员名单，可按本场需要调整。' : '原活动暂无可复制的人员名单。'}}</view>
       </view>
     </view>
-
-    <view wx:if="{{copyDateDialogPreview && copyDateDialogPreview.shiftedToTomorrow}}" class="copy-date-tip">
-      当前时间已超过原开始时刻，按规则顺延时会自动调整到明天同一时间。
-    </view>
-
-    <view class="copy-extras-footer">
-      <view class="btn btn--small copy-extras-btn--ghost" bindtap="keepCopyOriginalDates">保持原日期</view>
-      <view class="btn btn--small btn--primary copy-extras-btn--primary" bindtap="applyCopyDateAdjustment">按规则顺延</view>
-    </view>
-  </view>
-</view>
-
-<!-- 复制活动：文本日期同步结果 -->
-<view wx:if="{{showCopyTextSyncResultDialog}}" class="copy-extras-mask" catchtouchmove="noop">
-  <view class="copy-extras-modal copy-sync-modal">
-    <view class="copy-extras-header">
-      <text class="copy-extras-title">文本日期已同步</text>
-    </view>
-    <text class="copy-extras-subtitle">以下文本中的旧日期已自动替换为新的活动日期。</text>
-
-    <view class="copy-sync-list">
-      <view wx:for="{{copyTextSyncSummary}}" wx:key="label" class="copy-sync-item">
-        <text class="copy-sync-item-label">{{item.label}}</text>
-        <text class="copy-sync-item-count">{{item.count}} 处</text>
-      </view>
-    </view>
-
-    <view class="copy-extras-footer">
-      <view class="btn btn--small btn--primary copy-extras-btn--primary copy-sync-btn" bindtap="closeCopyTextSyncResultDialog">我知道了</view>
-    </view>
-  </view>
+  </scroll-view>
+  <view class="jl-foot"><view class="jl-btn" bindtap="confirmCopyExtras">带入创建页</view></view>
 </view>

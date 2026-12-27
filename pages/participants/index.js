@@ -1,82 +1,97 @@
 // pages/participants/index.js
-const { registrationAPI } = require('../../utils/api.js');
+const { activityAPI, registrationAPI } = require('../../utils/api.js');
 const { getAvatarColor, getNameInitial, fixImageUrl } = require('../../utils/formatter.js');
+
+function buildGroupFilters(detail, members, selectedId, selectedName) {
+  const groups = new Map();
+  if (detail?.hasGroups && Array.isArray(detail.groups)) {
+    detail.groups.forEach(group => {
+      if (group.id != null && group.id !== '') groups.set(String(group.id), group.name);
+    });
+  }
+  // 保留从报名页和旧链接进入时指定的分组，包括暂时没有成员的组。
+  if (selectedId && !groups.has(selectedId)) groups.set(selectedId, selectedName || '当前分组');
+  const counts = new Map();
+  for (const member of members) {
+    if (member.groupId == null || member.groupId === '') continue;
+    const key = String(member.groupId);
+    counts.set(key, (counts.get(key) || 0) + 1);
+    if (!groups.has(key) && (detail?.hasGroups || !detail || selectedId)) {
+      groups.set(key, '分组 ' + (groups.size + 1));
+    }
+  }
+  if (!groups.size) return [];
+  const options = [{ id: '', name: '全部', count: members.length }];
+  groups.forEach((name, id) => options.push({ id, name, count: counts.get(id) || 0 }));
+  return options;
+}
 
 Page({
   data: {
     activityId: '',
     activityTitle: '',
-    groupId: null,
+    groupId: '',
     groupName: '',
+    filters: [],
     members: [],
-    hasGroup: false,
-    loading: true
+    loading: true,
+    loadError: false
   },
 
   onLoad(options) {
-    const activityId = String(options.activityId || '').trim();
-    const activityTitle = decodeURIComponent(options.activityTitle || '活动');
-    const groupId = options.groupId || null;
-    const groupName = options.groupName ? decodeURIComponent(options.groupName) : '';
-
-    console.log('参与者列表页接收参数:', { activityId, groupId, groupName, activityTitle });
-
     this.setData({
-      activityId,
-      activityTitle,
-      groupId,
-      groupName,
-      hasGroup: !!groupId
+      activityId: String(options.activityId || '').trim(),
+      activityTitle: decodeURIComponent(options.activityTitle || '活动'),
+      groupId: String(options.groupId ?? ''),
+      groupName: decodeURIComponent(options.groupName || '')
     });
-
-    // 设置导航栏标题
-    const title = groupId ? `${groupName} - 参与成员` : '参与成员';
-    wx.setNavigationBarTitle({ title });
-
-    this.loadMembers();
+    this._session = wx.getStorageSync('token') || '';
+    return this.loadMembers();
   },
 
-  // 加载参与成员列表
-  async loadMembers() {
-    const { activityId, groupId } = this.data;
+  onShow() {
+    if ((wx.getStorageSync('token') || '') !== this._session) {
+      this._allMembers = [];
+      this.setData({ members: [], filters: [], activityTitle: '', groupName: '', groupId: '' });
+      this.goBack();
+    }
+  },
 
+  async loadMembers() {
+    const { activityId, groupId, groupName } = this.data;
     if (!activityId) {
-      wx.showToast({ title: '活动信息缺失', icon: 'none' });
+      this.setData({ loading: false, loadError: true });
       return;
     }
-
     try {
       wx.showLoading({ title: '加载中...' });
-      this.setData({ loading: true });
+      this.setData({ loading: true, loadError: false });
 
-      // 专用接口只返回已审核成员及当前查看者有权查看的字段
-      const registrationsResult = await registrationAPI.getParticipants(activityId);
-
-      if (registrationsResult.code !== 0) {
-        throw new Error(registrationsResult.message || '获取报名记录失败');
+      // 只复用同场详情或报名页的分组及邀请，不将邀请写入页面地址或转发路径。
+      const stack = getCurrentPages();
+      const previous = stack[stack.length - 2];
+      const source = previous?.data;
+      const sameActivity = ['pages/activities/detail', 'pkg-biz/registration/index'].includes(previous?.route)
+        && String(source?.id) === activityId;
+      const params = {};
+      if (sameActivity && source.detail?.isPublic === false && source.shareToken) {
+        params.shareToken = source.shareToken;
       }
+      // 直接打开成员页时才补取分组配置，分组配置不可用不影响有权查看的名单。
+      const [result, detail] = await Promise.all([
+        registrationAPI.getParticipants(activityId, params),
+        sameActivity ? source.detail : activityAPI.getDetail(activityId)
+          .then(res => res?.code === 0 ? res.data : null).catch(() => null)
+      ]);
+      if ((wx.getStorageSync('token') || '') !== this._session) return;
+      if (result?.code !== 0 || !Array.isArray(result.data)) throw new Error('名单加载失败');
 
-      const allRegistrations = registrationsResult.data || [];
-
-      console.log('API返回的所有报名记录数量:', allRegistrations.length);
-
-      let activityRegs = allRegistrations.filter(r => {
-        // 如果有分组，只显示该分组的参与者
-        if (groupId) {
-          return r.groupId === groupId;
-        }
-        return true;
-      });
-
-      console.log('筛选后的已通过报名记录数量:', activityRegs.length);
-
-      const members = activityRegs.map(reg => {
+      // 名单与可见字段仅使用成员专用接口的返回值，不使用管理端报名明细。
+      this._allMembers = result.data.map(reg => {
         const name = reg.name || '未知用户';
-
         return {
-          id: reg.id,
-          name: name,
-          avatar: fixImageUrl(reg.avatar || ''), // 使用真实头像并修复URL
+          id: reg.id, name,
+          avatar: fixImageUrl(reg.avatar || ''),
           initial: getNameInitial(name),
           bgColor: getAvatarColor(name),
           registeredAt: reg.registeredAt || reg.createdAt,
@@ -84,35 +99,41 @@ Page({
           visibleFields: Array.isArray(reg.visibleFields) ? reg.visibleFields : []
         };
       });
-
-      this.setData({
-        members,
-        loading: false
-      });
-
-      wx.hideLoading();
-
-      if (members.length === 0) {
-        wx.showToast({ title: '暂无参与者', icon: 'none' });
-      }
+      const filters = buildGroupFilters(detail, this._allMembers, groupId, groupName);
+      this.setData({ filters, loading: false, hasRegistrations: Number(detail?.joined) > 0 });
+      this.showGroup(groupId);
     } catch (err) {
+      if ((wx.getStorageSync('token') || '') === this._session) {
+        this.setData({ loading: false, loadError: true });
+      }
+    } finally {
       wx.hideLoading();
-      console.error('加载参与者列表失败:', err);
-      this.setData({ loading: false });
-      wx.showToast({
-        title: err.message || '加载失败',
-        icon: 'none',
-        duration: 2000
-      });
     }
+  },
+
+  selectGroup(e) {
+    const id = e.currentTarget.dataset.id;
+    if (id !== this.data.groupId && this.data.filters.some(option => option.id === id)) {
+      this.showGroup(id);
+    }
+  },
+
+  showGroup(groupId) {
+    const selectedIndex = this.data.filters.findIndex(option => option.id === groupId);
+    const group = this.data.filters[selectedIndex];
+    const groupName = groupId && group ? group.name : '';
+    const members = groupId ? this._allMembers.filter(row => String(row.groupId) === groupId) : this._allMembers;
+    this.setData({ members, groupId, groupName, scrollTarget: selectedIndex >= 0 ? 'members-group-' + selectedIndex : '' });
+    wx.setNavigationBarTitle({ title: groupName ? groupName + ' - 参与成员' : '参与成员' });
   },
 
   onMemberAvatarError(e) {
     const index = Number(e.currentTarget.dataset.index);
-    if (!Number.isInteger(index) || index < 0 || index >= this.data.members.length) return;
-    const members = this.data.members.slice();
-    members[index] = { ...members[index], avatar: '' };
-    this.setData({ members });
+    const row = this.data.members[index];
+    if (!row || row.id !== e.currentTarget.dataset.id) return;
+    const original = this._allMembers.find(member => member.id === row.id);
+    if (original) original.avatar = '';
+    this.setData({ ['members[' + index + '].avatar']: '' });
   },
 
   // 返回

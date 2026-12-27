@@ -1,165 +1,86 @@
-// pages/activities/copy-activity.js
 const { activityAPI } = require('../../utils/api.js');
+const { forAccount } = require('../../utils/activity-drafts.js');
+const { readPages } = require('../../utils/page-data.js');
+const { card } = require('../../utils/activity-card.js');
 const app = getApp();
 
 Page({
-  data: {
-    activities: [], // 所有可复制的活动和草稿
-    activitiesFiltered: [], // 筛选后的列表
-    selectedActivityId: '', // 选中的活动/草稿ID
-    filterKeyword: '', // 筛选关键词
-    filterType: 'title' // 筛选类型：'title', 'id', 'time'
-  },
+  data: { sources: [], drafts: [], keyword:'', selectedId:'', loading:true, error:'' },
 
-  onLoad(options) {
+  onShow() {
     this.loadActivities();
   },
 
-  // 加载活动和草稿列表
   async loadActivities() {
+    const store = this._store = forAccount(app,wx);
+    this._items = [];
+    this._sources = [];
+    this.setData({ selectedId:'', sources:[], total:0, drafts:[], error:'', loading:true, legacy:false });
+    if (!store.active()) {
+      this.setData({ error:'登录信息已变化，请返回重新登录', loading:false });
+      return;
+    }
+    const active = () => store === this._store && store.active();
     try {
-      wx.showLoading({ title: '加载中...' });
-
-      const currentUserId = app.globalData.currentUserId || 'u1';
-
-      // 获取草稿列表（从本地存储）
-      const drafts = wx.getStorageSync('activity_drafts') || [];
-      const draftList = drafts.map(draft => ({
-        id: draft.draftId,
-        title: draft.form.title,
-        type: draft.form.type || '未分类',
-        time: draft.form.startDate || '待设置',
-        activityId: draft.draftId,
-        isDraft: true
+      this._items = store.read().map(({form,draftId,updatedAt}) => ({
+        id:draftId, title:form.title, date:form.startDate, draft:true,
+        updated: Number.isFinite(Date.parse(updatedAt)) ? new Date(Date.parse(updatedAt)+28800000).toISOString().slice(0,16).replace('T',' ') : ''
       }));
-
-      // 从后端API获取用户创建的活动
-      const result = await activityAPI.getMyActivities({ page: 0, size: 1000 });
-
-      if (result.code !== 0) {
-        throw new Error(result.message || '获取活动列表失败');
-      }
-
-      const createdActivities = result.data.content || result.data || [];
-      const activityList = createdActivities.map(a => ({
-        id: a.id,
-        title: a.title,
-        type: a.type,
-        time: (a.startTime || a.date || '').split(' ')[0],  // 兼容不同字段名
-        activityId: a.id,
-        isDraft: false
-      }));
-
-      // 合并列表（草稿在前）
-      const allItems = [...draftList, ...activityList];
-
-      this.setData({
-        activities: allItems,
-        activitiesFiltered: allItems
-      });
-
-      wx.hideLoading();
+      this.setData({ legacy: !!wx.getStorageSync('activity_drafts')?.length });
+      this.filterSources();
+      const rows = await readPages(page => activityAPI.getMyActivities(page),active);
+      if (!active()) return;
+      const sources = rows.map(a => ({ ...card(a), date:a.startTime?.slice(0,10) || '' }));
+      sources.sort((a,b) => b.date.localeCompare(a.date));
+      this._items = this._items.concat(sources);
     } catch (err) {
-      console.error('加载活动列表失败:', err);
-      wx.hideLoading();
-      wx.showToast({
-        title: err.message || '加载失败',
-        icon: 'none',
-        duration: 2000
-      });
-      // 发生错误时，至少显示草稿列表
-      const drafts = wx.getStorageSync('activity_drafts') || [];
-      const draftList = drafts.map(draft => ({
-        id: draft.draftId,
-        title: draft.form.title,
-        type: draft.form.type || '未分类',
-        time: draft.form.startDate || '待设置',
-        activityId: draft.draftId,
-        isDraft: true
-      }));
-      this.setData({
-        activities: draftList,
-        activitiesFiltered: draftList
-      });
+      if (active()) this.setData({ error:'来源加载失败，请重试' });
+    } finally {
+      if (active()) {
+        this.setData({ loading:false });
+        this.filterSources();
+      }
     }
   },
 
-  // 选择活动/草稿
   selectActivity(e) {
-    const id = e.currentTarget.dataset.id;
-    this.setData({ selectedActivityId: id });
+    this.setData({ selectedId:e.currentTarget.dataset.id });
   },
 
-  // 切换筛选类型
-  selectFilterType(e) {
-    const type = e.currentTarget.dataset.type;
-    this.setData({ filterType: type });
-    this.filterActivities();
-  },
-
-  // 筛选关键词输入
   onFilterInput(e) {
-    const keyword = e.detail.value;
-    this.setData({ filterKeyword: keyword });
-    this.filterActivities();
+    this.setData({ keyword:e.detail.value });
+    this.filterSources();
   },
 
-  // 清空筛选
   clearFilter() {
+    this.setData({ keyword:'' });
+    this.filterSources();
+  },
+
+  filterSources() {
+    const key = this.data.keyword.trim().toLowerCase().replace(/^#/,'');
+    const items = this._items.filter(a => [a.title,a.displayId,a.id,a.date,a.timeRange]
+      .some(value => String(value || '').toLowerCase().includes(key)));
+    this._sources = items.filter(a => !a.draft);
     this.setData({
-      filterKeyword: '',
-      activitiesFiltered: this.data.activities
+      sources:this._sources.slice(0,30), total:this._sources.length,
+      drafts:items.filter(a => a.draft),
+      selectedId:items.some(a => a.id === this.data.selectedId) ? this.data.selectedId : ''
     });
   },
 
-  // 执行筛选
-  filterActivities() {
-    const { activities, filterKeyword, filterType } = this.data;
-
-    if (!filterKeyword || !filterKeyword.trim()) {
-      // 无关键词时，显示所有项
-      this.setData({ activitiesFiltered: activities });
-      return;
-    }
-
-    const keyword = filterKeyword.toLowerCase().trim();
-    const filtered = activities.filter(item => {
-      if (filterType === 'title') {
-        return item.title.toLowerCase().includes(keyword);
-      } else if (filterType === 'id') {
-        return item.activityId.toLowerCase().includes(keyword);
-      } else if (filterType === 'time') {
-        return item.time.includes(keyword);
-      }
-      return false;
-    });
-
-    this.setData({ activitiesFiltered: filtered });
+  onReachBottom() {
+    if (this._sources) this.setData({ sources:this._sources.slice(0,this.data.sources.length+30) });
   },
 
-  // 确认复制
-  confirmCopy() {
-    const { selectedActivityId } = this.data;
-
-    if (!selectedActivityId) {
-      wx.showToast({ title: '请选择要复制的活动', icon: 'none' });
-      return;
-    }
-
-    // 返回上一页，并传递选中的ID
+  confirmCopy(e) {
+    if (!this._store.active()) return this.loadActivities();
+    const id = e.currentTarget.dataset.id || this.data.selectedId;
+    if (!id || !this.data.sources.concat(this.data.drafts).some(a => a.id === id)) return;
     const pages = getCurrentPages();
-    if (pages.length > 1) {
-      const prevPage = pages[pages.length - 2];
-      // 调用上一页的方法来加载数据
-      if (prevPage.loadCopiedActivity) {
-        prevPage.loadCopiedActivity(selectedActivityId);
-      }
-      wx.navigateBack();
+    const previous = pages[pages.length-2];
+    if (previous?.loadCopiedActivity) {
+      wx.navigateBack({ success: () => previous.loadCopiedActivity(id) });
     }
-  },
-
-  // 返回
-  goBack() {
-    wx.navigateBack();
   }
 });

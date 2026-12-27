@@ -151,7 +151,7 @@ Page({
           return;
         }
 
-        console.warn('头像预加载失败，降级为首字母头像:', err);
+        console.warn('头像预加载失败，降级为首字母头像');
         this.setData({
           avatarReady: false,
           'user.avatarUrl': ''
@@ -224,13 +224,13 @@ Page({
       } else {
         const statsPromise = statisticsAPI.getMyStatistics({ showError: false })
           .catch((err) => {
-            console.warn('加载个人统计失败，降级为保留当前统计数据:', err);
+            console.warn('加载个人统计失败，降级为保留当前统计数据');
             return null;
           });
 
         const adminPromise = adminAPI.me()
           .catch((err) => {
-            console.warn('加载管理员状态失败，降级为普通用户菜单:', err);
+            console.warn('加载管理员状态失败，降级为普通用户菜单');
             return null;
           });
 
@@ -243,7 +243,8 @@ Page({
         const isSystemAdmin = adminRes && adminRes.code === 0 && adminRes.data && adminRes.data.systemAdmin === true;
         this.setData({
           isSystemAdmin,
-          menuLinks: buildMenuLinks(isSystemAdmin)
+          menuLinks: buildMenuLinks(isSystemAdmin).map(item => item.key === 'messages' ?
+            { ...item, badge:this.data.menuLinks.find(link => link.key === 'messages')?.badge || '' } : item)
         });
 
         // 处理用户信息
@@ -258,14 +259,8 @@ Page({
           // 处理头像URL：如果为空则使用默认头像
           let avatarUrl = legacyAvatar ? '' : (userData.avatar || '');
 
-          // 调试日志
-          console.log('后端返回的头像URL:', avatarUrl);
-
           // 【修复】使用通用函数修复不完整的URL
           avatarUrl = fixImageUrl(avatarUrl);
-          if (avatarUrl !== userData.avatar) {
-            console.log('URL修复后:', avatarUrl);
-          }
 
           // 如果头像URL为空，不设置（将显示首字母）
           // 如果想使用默认头像图片，可以设置为 '/activityassistant_avatar_01.png'
@@ -284,20 +279,13 @@ Page({
 
           this.prepareAvatarDisplay(avatarUrl);
 
-          console.log('用户信息加载完成:', {
-            name: userName,
-            avatarUrl: avatarUrl,
-            hasAvatar: !!avatarUrl
-          });
         }
 
         // 处理统计数据
         if (statsRes && statsRes.data) {
           const statsData = statsRes.data;
           // 计算签到率格式
-          const checkinRateValue = statsData.checkinRate !== undefined
-            ? `${Math.round(statsData.checkinRate)}%`
-            : '0%';
+          const checkinRateValue = statsData.checkinRate == null ? '—' : Number(statsData.checkinRate) + '%';
 
           this.setData({
             stats: [
@@ -325,7 +313,7 @@ Page({
     } catch (error) {
       const currentApp = getApp();
       if (requestToken && (!currentApp.checkLoginStatus() || wx.getStorageSync('token') !== requestToken || (currentApp.globalData.currentUserId || '') !== requestUserId)) return;
-      console.error('加载用户数据失败:', error);
+      console.error('加载用户数据失败');
       this.setData({ loading: false });
 
       // 根据错误类型显示不同提示
@@ -456,7 +444,7 @@ Page({
 
       console.log('✅ 离线数据加载成功');
     } catch (err) {
-      console.error('加载离线数据失败:', err);
+      console.error('加载离线数据失败');
     }
   },
 
@@ -465,6 +453,7 @@ Page({
    */
   async loadUnreadMessageCount() {
     const token = wx.getStorageSync('token');
+    const generation = this._unreadGeneration = (this._unreadGeneration || 0) + 1;
     try {
       const isLoggedIn = app.checkLoginStatus && app.checkLoginStatus();
       if (!token || !isLoggedIn) {
@@ -475,30 +464,18 @@ Page({
           return item;
         });
         this.setData({ menuLinks: updatedMenuLinks });
+        wx.removeTabBarBadge({ index: 3 });
         return;
       }
 
       const { messageAPI } = require('../../utils/api.js');
 
-      // 从后端API获取消息列表
-      const result = await messageAPI.getMyMessages({ page: 0, size: 100 });
-
-      if (!app.checkLoginStatus() || wx.getStorageSync('token') !== token) return;
-
-      if (result.code === 0 && result.data) {
-        // 兼容多种后端数据格式
-        let notifications = [];
-
-        if (Array.isArray(result.data)) {
-          notifications = result.data;
-        } else if (result.data.content && Array.isArray(result.data.content)) {
-          notifications = result.data.content;
-        } else if (result.data.list && Array.isArray(result.data.list)) {
-          notifications = result.data.list;
-        }
-
-        // 计算未读消息数量
-        const unreadCount = notifications.filter(msg => !msg.isRead).length;
+      const result = await messageAPI.getUnreadCount();
+      if (generation !== this._unreadGeneration || !app.checkLoginStatus() || wx.getStorageSync('token') !== token) return;
+      if (result.code === 0 && Number.isInteger(result.data)) {
+        const unreadCount = result.data;
+        if (unreadCount) wx.setTabBarBadge({ index:3, text:unreadCount > 99 ? '99+' : String(unreadCount) });
+        else wx.removeTabBarBadge({ index:3 });
 
         // 更新菜单列表中的消息徽章
         const updatedMenuLinks = this.data.menuLinks.map(item => {
@@ -517,15 +494,7 @@ Page({
       }
     } catch (err) {
       if (!app.checkLoginStatus() || wx.getStorageSync('token') !== token) return;
-      console.error('加载未读消息数量失败:', err);
-      // 失败时清空徽章
-      const updatedMenuLinks = this.data.menuLinks.map(item => {
-        if (item.key === 'messages') {
-          return { ...item, badge: '' };
-        }
-        return item;
-      });
-      this.setData({ menuLinks: updatedMenuLinks });
+      console.error('加载未读消息数量失败');
     }
   },
 
@@ -601,7 +570,7 @@ Page({
       cancelText: '知道了',
       success: (result) => {
         userAPI.acknowledgeAvatarNotice().catch((error) => {
-          console.warn('记录头像升级提示状态失败:', error);
+          console.warn('记录头像升级提示状态失败');
         });
         if (result.confirm) this.goEditProfile();
       }
@@ -679,7 +648,7 @@ Page({
         });
       }
     } catch (err) {
-      console.error('提交反馈失败:', err);
+      console.error('提交反馈失败');
       wx.showToast({
         title: '提交失败，请稍后重试',
         icon: 'none',
@@ -708,18 +677,18 @@ Page({
           const app = getApp();
           clearRequestCache();
           app.clearUserInfo({ manual: true });
+          wx.removeTabBarBadge({ index:3 });
           this._avatarLoadTaskId = (this._avatarLoadTaskId || 0) + 1;
 
           // 清除token
           wx.removeStorageSync('token');
 
-          // 可选：清除其他本地缓存（活动草稿、收藏等）
+          // 退出时保留本人草稿及归属未确认的旧草稿。
           try {
-            wx.removeStorageSync('activity_draft');
             wx.removeStorageSync('favorites');
             wx.removeStorageSync('recent_viewed');
           } catch (err) {
-            console.error('清除本地缓存失败:', err);
+            console.error('清除本地缓存失败');
           }
 
           // 关闭加载提示
@@ -775,7 +744,7 @@ Page({
    * 头像加载失败处理
    */
   onAvatarError(e) {
-    console.warn('头像加载失败:', e.detail);
+    console.warn('头像加载失败');
     // 头像加载失败时，清除 avatarUrl，显示首字母
     if (this.data.user.avatarUrl) {
       this.setData({

@@ -108,7 +108,6 @@ Page({
           userId: userData.id || ''
         });
 
-        console.log('加载用户信息成功:', { nickname: this.data.nickname, role: this.data.role, userId: this.data.userId });
       } else {
         // 如果API失败，从本地存储获取基本信息（兼容加密和普通存储）
         const userInfo = getSecureStorage('userInfo') || wx.getStorageSync('userInfo') || {};
@@ -129,7 +128,7 @@ Page({
         });
       }
     } catch (error) {
-      console.error('加载用户信息失败:', error);
+      console.error('加载用户信息失败');
       wx.showToast({ title: '加载失败', icon: 'none' });
 
       // 降级处理：从本地存储获取（兼容加密和普通存储）
@@ -173,7 +172,6 @@ Page({
     }
 
     const { avatarUrl } = e.detail;
-    console.log('选择头像，临时路径:', avatarUrl);
 
     try {
       // 显示上传提示
@@ -190,8 +188,6 @@ Page({
       if (uploadResult.code === 0) {
         // 使用服务器返回的URL
         const serverAvatarUrl = uploadResult.data.url;
-        console.log('头像上传成功，服务器URL:', serverAvatarUrl);
-        console.log('准备更新页面头像...');
 
         // 【关键修复】强制更新头像URL，添加时间戳避免缓存
         const urlWithTimestamp = serverAvatarUrl.includes('?')
@@ -202,8 +198,6 @@ Page({
           avatarUrl: urlWithTimestamp,
           avatarUrlRaw: serverAvatarUrl,
           hasChanges: true
-        }, () => {
-          console.log('头像URL已更新到data:', this.data.avatarUrl);
         });
 
         wx.showToast({
@@ -217,7 +211,7 @@ Page({
 
     } catch (error) {
       wx.hideLoading();
-      console.error('头像上传失败:', error);
+      console.error('头像上传失败');
 
       wx.showModal({
         title: '上传失败',
@@ -234,7 +228,7 @@ Page({
    * 头像加载失败处理
    */
   onAvatarError(e) {
-    console.warn('头像加载失败:', e.detail);
+    console.warn('头像加载失败');
     // 使用默认头像
     const defaultAvatar = '/activityassistant_avatar_01.png';
     if (this.data.avatarUrl !== defaultAvatar) {
@@ -568,7 +562,7 @@ Page({
       }
     } catch (error) {
       wx.hideLoading();
-      console.error('保存失败:', error);
+      console.error('保存失败');
 
       wx.showModal({
         title: '保存失败',

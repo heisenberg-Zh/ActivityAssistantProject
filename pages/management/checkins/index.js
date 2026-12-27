@@ -1,199 +1,141 @@
-const { checkinAPI } = require('../../../utils/api.js');
+const { checkinAPI, statisticsAPI } = require('../../../utils/api.js');
 const { fixImageUrl, getAvatarColor, getNameInitial } = require('../../../utils/formatter.js');
 const { formatDistance } = require('../../../utils/location.js');
+const { time, local, stamp, ring } = require('../../../utils/attendance.js');
 
-const parseDate = (value) => {
-  if (!value) return null;
-  const date = new Date(String(value).replace(/-/g, '/').replace('T', ' '));
-  return Number.isNaN(date.getTime()) ? null : date;
-};
-
-const formatClock = (value) => {
-  const date = parseDate(value);
-  if (!date) return '';
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-};
-
-const formatActivityTime = (value) => {
-  const date = parseDate(value);
-  if (!date) return '活动时间未设置';
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${month}月${day}日 ${formatClock(value)}`;
-};
-
+function unwrap(response) {
+  if (response?.code !== 0 || !response.data) throw new Error(response?.message || '签到信息加载失败');
+  return response.data;
+}
+function participant(item) {
+  const v = item.verification || {};
+  const valid = item.isValid === true && !!item.checkinTime;
+  const pending = !valid && v.status === 'pending';
+  const name = item.registrationName || item.userNickname || '未填写姓名';
+  return {
+    name, id: item.registrationId, avatar: fixImageUrl(item.userAvatar || ''),
+    initial: getNameInitial(name), avatarColor: getAvatarColor(name),
+    fields: (item.visibleFields || []).filter(f => f?.label && f.value),
+    pending, valid, v, requestTime: time(v.requestedAt),
+    label: pending ? (v.issue === 'out_of_range' ? '超出范围' : '无法定位') :
+      valid ? (v.status === 'approved' ? '人工确认 · ' : '') + (item.isLate ? '迟到' : '准时') : '未签到',
+    detail: pending ? time(v.requestedAt) + ' 提交申请' :
+      valid ? time(item.checkinTime) + ' 到场' + (item.distance != null ? ' · 距签到点约' + formatDistance(item.distance) : '') :
+      v.status === 'denied' ? '未通过 · ' + v.reason : item.isValid === false ? '历史定位超出范围，未计入到场' : '暂无有效签到'
+  };
+}
+function history(v) {
+  const label = { approved: '人工确认', denied: '未通过', closed: '已关闭', cancelled: '报名已取消' }[v.status];
+  return { id: v.id, label, name: v.name, accepted: v.status === 'approved',
+    date: local(stamp(v.reviewedAt)).slice(5).replace('T', ' '),
+    detail: v.status === 'approved' ? time(v.arrivalTime) + ' 到场' :
+      v.status === 'closed' ? '定位签到成功，原申请自动关闭' : v.reason || '申请已关闭' };
+}
 Page({
   data: {
-    activityId: '',
-    activity: null,
-    statusBarHeight: 0,
-    navBarHeight: 44,
-    filter: 'all',
-    filters: [],
-    participants: [],
-    page: 0,
-    hasMore: false,
-    initialLoading: true,
-    loadingMore: false,
-    refreshing: false,
-    hasError: false,
-    activityEnded: false
+    filter: 'pending', rangeLabel: '本月', participants: [], page: 0, hasMore: false, loading: true, personal: false,
+    tabs: [{ key:'pending', label:'待核实' }, { key:'history', label:'处理记录' },
+      { key:'roster', label:'名单' }, { key:'stats', label:'到场统计' }],
+    seconds: Array.from({length:60}, (_,i) => String(i).padStart(2,'0'))
   },
-
   onLoad(options) {
-    const token = wx.getStorageSync('token');
-    const activityId = String(options.id || '').trim();
-    if (!token) {
-      wx.showModal({
-        title: '需要登录',
-        content: '请登录后查看活动签到管理',
-        confirmText: '去登录',
-        cancelText: '返回',
-        success: (result) => result.confirm
-          ? wx.navigateTo({ url: '/pages/auth/login' })
-          : wx.navigateBack()
-      });
-      return;
+    const id = String(options.id || '').trim();
+    if (!wx.getStorageSync('token') || !id) {
+      this.setData({ loading:false, error: id ? '请登录后查看签到管理' : '活动信息无效' });
+      if (id) wx.navigateTo({url:'/pages/auth/login'});
     }
-    if (!activityId) {
-      wx.showToast({ title: '活动信息无效', icon: 'none' });
-      setTimeout(() => wx.navigateBack(), 800);
-      return;
-    }
-    const statusBarHeight = getApp().globalData.statusBarHeight || 0;
-    this.setData({
-      activityId,
-      statusBarHeight,
-      navBarHeight: statusBarHeight + 44
-    });
-    this.loadOverview(true);
+    this.setData({ id });
   },
-
-  async loadOverview(reset = false) {
-    if (this.data.initialLoading && !reset) return;
-    if (!reset && !this.data.hasMore) return;
-    const nextPage = reset ? 0 : this.data.page + 1;
-    this.setData(reset
-      ? { initialLoading: true, hasError: false }
-      : { loadingMore: true });
-
+  onShow() {
+    const account = getApp().globalData.currentUserId;
+    if (this.account !== account || !wx.getStorageSync('token')) {
+      this.account = account;
+      this.setData({ activity:null, participants:[], review:null, chart:null });
+    }
+    if (this.data.id && wx.getStorageSync('token')) this.loadOverview();
+    else this.setData({ loading:false, error:'请登录后查看签到管理' });
+  },
+  onUnload() { this.generation = -1; },
+  onPullDownRefresh() { this.loadOverview(); },
+  onReachBottom() {
+    if (this.data.hasMore && !this.data.loading && !this.data.review) this.loadOverview(false);
+  },
+  async loadOverview(reset = true) {
+    const generation = this.generation = (this.generation || 0) + 1;
+    const { id, filter, personal } = this.data;
+    const page = reset ? 0 : this.data.page + 1;
+    const params = { status: ['stats','history'].includes(filter) ? 'pending' : filter,
+      page: filter === 'history' ? 0 : page, size: ['stats','history'].includes(filter) ? 1 : 20 };
+    this.setData({ loading:true, error:'', ...(reset ? { participants:[], hasMore:false } : {}) });
     try {
-      const result = await checkinAPI.getManagementOverview(this.data.activityId, {
-        status: this.data.filter,
-        page: nextPage,
-        size: 20
-      });
-      if (result.code !== 0 || !result.data) throw new Error(result.message || '签到信息加载失败');
-
-      const overview = result.data;
-      overview.startTimeText = formatActivityTime(overview.startTime);
-      const pageData = overview.participants || {};
-      const content = Array.isArray(pageData.content) ? pageData.content : [];
-      const participantRows = content.map((item) => {
-        const hasCheckin = Boolean(item.checkinTime);
-        const outOfRange = hasCheckin && item.isValid === false;
-        const hasDistance = item.distance !== null && item.distance !== undefined && Number.isFinite(Number(item.distance));
-        const name = item.registrationName || item.userNickname || '未填写姓名';
-        return {
-          ...item,
-          name,
-          avatar: fixImageUrl(item.userAvatar || ''),
-          visibleFields: Array.isArray(item.visibleFields)
-            ? item.visibleFields
-              .filter((field) => field && String(field.label || '').trim() && String(field.value || '').trim())
-              .map((field) => ({
-                id: String(field.id || field.label),
-                label: String(field.label).trim(),
-                value: String(field.value).trim()
-              }))
-            : [],
-          initial: getNameInitial(name),
-          avatarColor: getAvatarColor(name),
-          hasCheckin,
-          outOfRange,
-          timeText: formatClock(item.checkinTime),
-          distanceText: hasDistance ? formatDistance(Number(item.distance)) : '',
-          statusText: !hasCheckin ? '未记录签到' : (outOfRange ? '位置需核实' : '已签到'),
-          statusClass: !hasCheckin ? 'unchecked' : (outOfRange ? 'review' : 'checked'),
-          lateText: hasCheckin && item.isLate ? '迟到' : '',
-          locationText: !hasCheckin
-            ? (this.isActivityEnded(overview.endTime, overview.activityStatus) ? '未记录到签到，建议核实是否到场' : '活动结束后可核实是否到场')
-            : (outOfRange
-              ? (hasDistance
-                ? `距活动地点约${formatDistance(Number(item.distance))}，超过${overview.checkinRadius || 0}米范围`
-                : '签到位置超出范围，具体距离未记录')
-              : (overview.locationVerificationConfigured === true && item.isValid === true && hasDistance
-                ? `距活动地点约${formatDistance(Number(item.distance))}`
-                : '未进行距离核验'))
-        };
-      });
-      const allRows = reset ? participantRows : this.data.participants.concat(participantRows);
-      const activityEnded = this.isActivityEnded(overview.endTime, overview.activityStatus);
-
+      const [overview, extra] = await Promise.all([checkinAPI.getManagementOverview(id, params),
+        filter === 'history' ? checkinAPI.history(id, { page, size:20 }) :
+        filter === 'stats' && personal ? statisticsAPI.getMyStatistics('month') : null]);
+      if (generation !== this.generation) return;
+      const a = unwrap(overview);
+      const other = extra ? unwrap(extra) : null;
+      const result = filter === 'history' ? other : a.participants || {};
+      const rows = filter === 'stats' ? [] : (result.content || []).map(filter === 'history' ? history : participant);
+      const {participants, ...activity} = a;
       this.setData({
-        activity: overview,
-        participants: allRows,
-        page: nextPage,
-        hasMore: typeof pageData.hasNext === 'boolean'
-          ? pageData.hasNext
-          : Number(pageData.number || 0) + 1 < Number(pageData.totalPages || 0),
-        activityEnded,
-        filters: [
-          { key: 'all', label: '全部', count: overview.approvedCount || 0 },
-          { key: 'unchecked', label: '未记录签到', count: overview.uncheckedCount || 0 },
-          { key: 'late', label: '迟到', count: overview.lateCount || 0 },
-          { key: 'out_of_range', label: '位置异常', count: overview.outOfRangeCount || 0 }
-        ],
-        hasError: false
+        activity, participants: reset ? rows : this.data.participants.concat(rows),
+        chart: ring(personal && other && filter === 'stats' ? other : a, filter === 'stats' && personal),
+        page, hasMore: filter !== 'stats' && (result.hasNext ?? (page + 1 < result.totalPages)),
+        filters: [{key:'all',label:'全部', count:a.approvedCount},{key:'unchecked',label:'未签到', count:a.uncheckedCount},
+          {key:'late',label:'迟到', count:a.lateCount},{key:'out_of_range',label:'位置异常',count:a.outOfRangeCount}]
       });
-    } catch (error) {
-      console.error('加载签到管理信息失败:', error);
-      this.setData({ hasError: true });
-      if (reset && !this.data.participants.length) {
-        wx.showToast({ title: error.message || '加载失败，请重试', icon: 'none' });
-      }
+    } catch (err) {
+      if (generation === this.generation) this.setData({ error:err.message || '加载失败', participants:[], activity:null, review:null });
     } finally {
-      this.setData({ initialLoading: false, loadingMore: false, refreshing: false });
+      if (generation === this.generation) this.setData({ loading:false });
       wx.stopPullDownRefresh();
     }
   },
-
-  isActivityEnded(endTime, status) {
-    if (status === '已结束' || status === 'finished') return true;
-    const end = parseDate(endTime);
-    return Boolean(end && end.getTime() < Date.now());
+  switchFilter(e) {
+    const key = e.currentTarget.dataset.key;
+    this.setData({ filter:key === 'roster' ? 'all' : key, roster:['roster','all','late','unchecked','out_of_range'].includes(key),
+      participants:[], hasMore:false, personal:false, chart:null });
+    this.loadOverview();
   },
-
-  switchFilter(event) {
-    const filter = event.currentTarget.dataset.filter;
-    if (!filter || filter === this.data.filter) return;
-    this.setData({ filter, participants: [], page: 0, hasMore: true, initialLoading: false });
-    this.loadOverview(true);
+  switchStats(e) {
+    this.setData({ personal: e.currentTarget.dataset.key === 'personal', chart:null });
+    this.loadOverview();
   },
-
-  onRefresh() {
-    this.setData({ refreshing: true });
-    this.loadOverview(true);
+  onAvatarError(e) { this.setData({ [`participants[${e.currentTarget.dataset.index}].avatar`]:'' }); },
+  openReview(e) {
+    const { index, action } = e.currentTarget.dataset;
+    const p = this.data.participants[index];
+    if (!p?.pending || this.data.busy) return;
+    const requested = local(stamp(p.v.requestedAt));
+    this.setData({ review:p, approve:action === 'approve', reason:'', day:requested.slice(0,10),
+      clock:requested.slice(11,16), second:requested.slice(17), firstDay:local(stamp(this.data.activity.startTime)-1800000).slice(0,10),
+      lastDay:local(stamp(this.data.activity.endTime)-1000).slice(0,10) });
   },
-
-  onLoadMore() {
-    if (!this.data.initialLoading && !this.data.loadingMore && this.data.hasMore) {
-      this.loadOverview(false);
+  edit(e) {
+    const key = e.currentTarget.dataset.key;
+    this.setData({ [key]: key === 'second' ? this.data.seconds[e.detail.value] : e.detail.value });
+  },
+  closeReview() { if (!this.data.busy) this.setData({ review:null }); },
+  async decide() {
+    const { id, review, busy, day, clock, second, approve, reason, activity } = this.data;
+    if (!review || busy) return;
+    const arrivalTime = day+'T'+clock+':'+second;
+    const ms = stamp(arrivalTime);
+    if (approve && (!Number.isFinite(ms) || ms < stamp(activity.startTime)-1800000 || ms >= stamp(activity.endTime))) {
+      return wx.showToast({ title:'请选择签到窗口内的时间', icon:'none' });
     }
-  },
-
-  retry() {
-    this.loadOverview(true);
-  },
-
-  onAvatarError(event) {
-    const index = Number(event.currentTarget.dataset.index);
-    if (!Number.isInteger(index) || index < 0) return;
-    this.setData({ [`participants[${index}].avatar`]: '' });
-  },
-
-  goBack() {
-    if (getCurrentPages().length > 1) wx.navigateBack({ delta: 1 });
-    else wx.redirectTo({ url: `/pages/management/index?id=${this.data.activityId}` });
+    if (!approve && !reason.trim()) return wx.showToast({title:'请填写未通过的原因', icon:'none'});
+    this.setData({ busy:true });
+    try {
+      unwrap(await checkinAPI.decide(id, review.v.id, approve ? { approve, arrivalTime } : { approve, reason:reason.trim() }));
+      this.setData({ review:null });
+      wx.showToast({ title:'已处理' });
+    } catch (err) {
+      wx.showToast({ title:err.message || '操作失败，请刷新确认', icon:'none' });
+      if (!/时间|时刻|原因/.test(err.message || '')) this.setData({ review:null });
+    } finally {
+      this.setData({ busy:false });
+      if (!this.data.review) await this.loadOverview();
+    }
   }
 });

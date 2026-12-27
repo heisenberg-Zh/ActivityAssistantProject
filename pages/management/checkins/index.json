@@ -1,6 +1,1 @@
-{
-  "navigationBarTitleText": "签到管理",
-  "navigationStyle": "custom",
-  "enablePullDownRefresh": true,
-  "usingComponents": {}
-}
+{"navigationBarTitleText":"签到管理","enablePullDownRefresh":true}

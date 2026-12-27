@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "活动回顾",
+  "navigationBarBackgroundColor": "#ffffff",
+  "navigationBarTextStyle": "black",
+  "enableShareAppMessage": true,
+  "enablePullDownRefresh": true
+}

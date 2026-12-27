@@ -1,5 +1,8 @@
-// pages/management/registrations.js
-const { activityAPI, registrationAPI, blacklistAPI } = require('../../utils/api.js');
+const { supplementWindow, validateArrival, attendanceSummary } = require('./supplement-time.js');
+const { stamp } = require('../../utils/attendance.js');
+const { activityAPI, registrationAPI, blacklistAPI, administratorAPI } = require('../../utils/api.js');
+const { activityTiming, activityTimeLabel } = require('../../utils/activity-display.js');
+const { readPages } = require('../../utils/page-data.js');
 const { checkManagementPermission } = require('../../utils/activity-management-helper.js');
 const { fixImageUrl, getNameInitial, formatCheckinStatus } = require('../../utils/formatter.js');
 const app = getApp();
@@ -25,36 +28,38 @@ const normalizeCustomFields = (value) => {
   return [];
 };
 
-const parseActivityTime = (value) => {
-  if (!value) return null;
-  const date = new Date(String(value).replace(/-/g, '/').replace('T', ' '));
-  return Number.isNaN(date.getTime()) ? null : date;
-};
+function isPresent(row) {
+  return row.status === 'approved' && ['checked','late'].includes(row.checkinStatus) && row.checkinValid !== false;
+}
 
-const getSupplementCodeAvailability = (activity) => {
-  if (!activity) {
-    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动不存在，无法获取补录码' };
-  }
-  if (activity.status === 'cancelled' || activity.status === '已取消') {
-    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动已取消，无法获取补录码' };
-  }
+function getSupplementCodeAvailability(activity) {
+  const available = !activity.isHidden && activityTiming(activity).status === '进行中';
+  return { canGetSupplementCode:available, supplementCodeDisabledReason:available ? '' : '补录码仅活动进行中可用。' };
+}
 
-  const startTime = parseActivityTime(activity.startTime);
-  const endTime = parseActivityTime(activity.endTime);
-  if (!startTime || !endTime) {
-    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动时间配置不完整，无法获取补录码' };
+function countSeats(activity, rows) {
+  const scope = (id, name, total) => ({ id, name, total:Number(total) || 0, approved:0, pending:0 });
+  const whole = scope('', '整场', activity.total);
+  const groups = (activity.groups || []).map(group => scope(String(group.id), group.name, group.total));
+  const byId = new Map(groups.map(group => [group.id,group]));
+  for (const row of rows) {
+    if (!['approved','pending'].includes(row.status)) continue;
+    whole[row.status]++;
+    const group = byId.get(String(row.groupId));
+    if (group) group[row.status]++;
   }
-
-  const now = new Date();
-  if (activity.status === 'finished' || activity.status === '已结束' || now >= endTime) {
-    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动已结束，补录码已失效，可使用手动补录' };
+  whole.remaining = Math.max(0,whole.total - whole.approved);
+  for (const group of groups) {
+    group.remaining = Math.max(0, Math.min(whole.remaining, group.total - group.approved));
   }
-  if (now < startTime) {
-    return { canGetSupplementCode: false, supplementCodeDisabledReason: '活动尚未开始，补录码仅活动进行中可获取' };
+  const closed = activity.isHidden || ['已结束','已取消','草稿','待发布'].includes(activityTiming(activity).status);
+  for (const row of rows) {
+    const group = byId.get(String(row.groupId));
+    row.blocked = closed ? '活动不可审核通过' : !whole.remaining ? '整场已满' :
+      groups.length && !group ? '分组已变更' : group && !group.remaining ? '本组已满' : '';
   }
-
-  return { canGetSupplementCode: true, supplementCodeDisabledReason: '' };
-};
+  return [whole].concat(groups);
+}
 
 Page({
   data: {
@@ -64,7 +69,7 @@ Page({
     activity: null,
     allRegistrations: [],
     displayRegistrations: [],
-    statusFilter: 'all', // 'all', 'pending', 'approved', 'rejected'
+    statusFilter: '', scopes: [], busy:false, loading:false, error:'',
 
     // 报名详情弹层
     showDetailDialog: false,
@@ -78,6 +83,8 @@ Page({
     addToBlacklist: false,
     removeReason: '',
     showSupplementDialog: false,
+    arrivalSelected:false, arrivalTime:'', arrivalError:'', arrivalWindow:null,
+    supplementReview:null, supplementReceipt:null,
     supplementForm: { groupId: '', groupName: '', name: '', mobile: '' },
     supplementFields: [],
     supplementCustomData: {},
@@ -88,9 +95,6 @@ Page({
     supplementCodeDisabledReason: '补录码仅活动进行中可获取',
     showSupplementCodeDialog: false,
 
-    // 系统信息
-    statusBarHeight: 0,
-    navBarHeight: 0
   },
 
   onLoad(query) {
@@ -113,9 +117,6 @@ Page({
       return;
     }
 
-    const statusBarHeight = app.globalData.statusBarHeight || 0;
-    const navBarHeight = statusBarHeight + 44;
-    this.setData({ statusBarHeight, navBarHeight });
 
     const activityId = String(query.id || '').trim();
     if (!activityId) {
@@ -126,52 +127,77 @@ Page({
 
     const groupId = String(query.groupId || '').trim();
     this.setData({ activityId, groupId });
+    this._owner = app.globalData.currentUserId;
+  },
+
+  onShow() {
+    if (!this.data.activityId) return;
+    if (!this.isCurrent()) {
+      this.clearRoster();
+      wx.navigateBack();
+      return;
+    }
+    if (this.data.busy || this.data.supplementReceipt) return;
+    if (this.data.showSupplementDialog) return this.watchSupplementWindow();
     this.loadData();
+  },
+
+  isCurrent() {
+    return !!this._owner && app.checkLoginStatus() && app.globalData.currentUserId === this._owner;
+  },
+
+  clearRoster() {
+    this._rows = [];
+    this.resetSupplementDialog();
+    this.closeDetailDialog();
+    this.closeRemoveDialog();
+    this.setData({ activity:null, allRegistrations:[], displayRegistrations:[], decision:null,
+      showSupplementCodeDialog:false, supplementCode:'', scopes:[], loading:false });
+  },
+
+  onHide() { this.stopSupplementClock(); },
+  onUnload() {
+    this.stopSupplementClock();
+    this._generation = -1;
+    this._owner = null;
   },
 
   onRegistrationAvatarError(e) {
     const registrationId = String(e.currentTarget.dataset.id || '');
     if (!registrationId) return;
-    const clearFailedAvatar = (items) => (items || []).map(item =>
-      item.id === registrationId ? { ...item, userAvatar: '' } : item
-    );
+    const clearFailedAvatar = items => items.map(item => item.id === registrationId ? { ...item, userAvatar:'' } : item);
+    this.data.allRegistrations = clearFailedAvatar(this.data.allRegistrations);
+    this._rows = clearFailedAvatar(this._rows || []);
     const detailTarget = this.data.detailTarget && this.data.detailTarget.id === registrationId
       ? { ...this.data.detailTarget, userAvatar: '' }
       : this.data.detailTarget;
     this.setData({
       displayRegistrations: clearFailedAvatar(this.data.displayRegistrations),
-      allRegistrations: clearFailedAvatar(this.data.allRegistrations),
       detailTarget
     });
   },
 
   async loadData() {
+    const generation = this._generation = (this._generation || 0) + 1;
+    const active = () => generation === this._generation && this.isCurrent();
+    if (!active()) return;
+    this.setData({ loading:true, error:'' });
     try {
-      wx.showLoading({ title: '加载中...' });
-
       const { activityId, groupId } = this.data;
-      let currentUserId = app.globalData.currentUserId;
-      if (!currentUserId) {
-        try {
-          const { getSecureStorage } = require('../../utils/security.js');
-          currentUserId = getSecureStorage('currentUserId');
-        } catch (e) {}
-      }
-
+      const currentUserId = this._owner;
       const detailResult = await activityAPI.getDetail(activityId);
+      if (!active()) return;
       if (detailResult.code !== 0) throw new Error(detailResult.message || '获取活动详情失败');
       const activity = detailResult.data;
 
       if (!activity) {
-        wx.hideLoading();
-        wx.showToast({ title: '活动不存在', icon: 'none' });
-        setTimeout(() => wx.navigateBack(), 1500);
-        return;
+        this.clearRoster();
+        return this.setData({ error:'活动不存在' });
       }
 
       const permission = checkManagementPermission(activity, currentUserId);
       if (!permission.hasPermission) {
-        wx.hideLoading();
+        this.clearRoster();
         wx.showModal({
           title: '无权限',
           content: '您不是此活动的创建者或管理员。',
@@ -181,10 +207,11 @@ Page({
         return;
       }
 
-      const registrationsResult = await registrationAPI.getByActivity(activityId, { page: 0, size: 1000 });
-      const activityRegs = registrationsResult.code === 0
-        ? (registrationsResult.data.content || registrationsResult.data || [])
-        : [];
+      const activityRegs = await readPages(page => registrationAPI.getByActivity(activityId, page),active);
+      if (!active()) return;
+      const access = permission.role === 'admin' && administratorAPI?.getAccess ?
+        await administratorAPI.getAccess(activityId).catch(() => null) : null;
+      if (!active()) return;
 
       const groups = Array.isArray(activity.groups) ? activity.groups : [];
       const groupNameById = groups.reduce((acc, g) => {
@@ -242,41 +269,27 @@ Page({
           groupName,
           statusText: this.getStatusText(reg.status),
           statusColor: this.getStatusColor(reg.status),
-          registeredAt: reg.registeredAt || reg.createdAt || '未知时间',
+          registeredAt: String(reg.registeredAt || reg.createdAt || '未知时间').replace('T',' '),
           checkinStatus,
-          checkinText: isCheckedIn ? '已打卡' : '未打卡',
+          checkinText: isCheckedIn ? '已签到' : '未签到',
           checkinColor,
           checkinDisplay
         };
       });
 
-      const scopedRegistrations = groupId
-        ? allRegistrations.filter(r => String(r.groupId || '') === groupId)
-        : allRegistrations;
-
-      const scopedGroupName = groupId ? (groupNameById[groupId] || '') : '';
-      if (groupId && scopedGroupName) {
-        try {
-          wx.setNavigationBarTitle({ title: `${scopedGroupName} - 报名管理` });
-        } catch (e) {}
-      }
-
-      const supplementCodeAvailability = getSupplementCodeAvailability(activity);
-
+      const scopes = countSeats(activity, allRegistrations);
+      this.data.allRegistrations = allRegistrations;
       this.setData({
-        activity,
-        groupName: scopedGroupName,
-        allRegistrations: scopedRegistrations,
-        displayRegistrations: this.filterRegistrations(scopedRegistrations, this.data.statusFilter),
-        ...supplementCodeAvailability
+        activity, scopes, loading:false,
+        canBlacklist: permission.role === 'creator' || (access?.code === 0 && (!access.data.scoped || access.data.lists)),
+        timeRange:activityTimeLabel(activity), activityStatus:activityTiming(activity).status,
+        ...getSupplementCodeAvailability(activity)
       });
-
-      wx.hideLoading();
+      this.showScope(groupId, this.data.statusFilter);
     } catch (err) {
-      wx.hideLoading();
-      console.error('加载报名数据失败:', err);
-      wx.showToast({ title: err.message || '加载失败', icon: 'none', duration: 2000 });
-      setTimeout(() => wx.navigateBack(), 2000);
+      if (!active()) return;
+      this.clearRoster();
+      this.setData({ error:err.message || '报名数据加载失败，请重试' });
     }
   },
 
@@ -302,20 +315,31 @@ Page({
     return colorMap[status] || 'default';
   },
 
-  switchFilter(e) {
-    const filter = e.currentTarget.dataset.filter;
-    const { allRegistrations } = this.data;
-    this.setData({
-      statusFilter: filter,
-      displayRegistrations: this.filterRegistrations(allRegistrations, filter)
-    });
+  changeGroup(e) {
+    this.showScope(e.currentTarget.dataset.id, this.data.statusFilter);
   },
 
-  filterRegistrations(allRegistrations, filter) {
-    if (!Array.isArray(allRegistrations)) return [];
-    if (filter === 'all') return allRegistrations;
-    return allRegistrations.filter(r => r.status === filter);
+  switchFilter(e) {
+    this.showScope(this.data.groupId, e.currentTarget.dataset.filter);
   },
+
+  showScope(id, filter) {
+    const { scopes, allRegistrations } = this.data;
+    const scope = scopes.find(s => s.id === id) || scopes[0];
+    const statusFilter = filter || (scope.pending ? 'pending' : 'all');
+    const summary = scope.id ? '整场已通过 ' + scopes[0].approved + ' / ' + scopes[0].total :
+      scopes.slice(1).map(s => s.name + ' ' + s.approved + ' / ' + s.total).join('　·　');
+    this._rows = allRegistrations.filter(r => (!scope.id || String(r.groupId) === scope.id) &&
+      (statusFilter === 'all' || r.status === statusFilter));
+    this.setData({ groupId:scope.id, groupName:scope.id ? scope.name : '', scope, statusFilter, summary,
+      displayRegistrations:this._rows.slice(0,30) });
+  },
+
+  onReachBottom() {
+    if (this._rows) this.setData({ displayRegistrations:this._rows.slice(0,this.data.displayRegistrations.length+30) });
+  },
+
+  showAll() { this.showScope('', 'all'); },
 
   openRegistrationDetail(e) {
     const { id } = e.currentTarget.dataset;
@@ -324,7 +348,7 @@ Page({
     if (!reg) return;
 
     const groups = Array.isArray(activity?.groups) ? activity.groups : [];
-    const group = reg.groupId ? groups.find(g => g && g.id === reg.groupId) : null;
+    const group = reg.groupId ? groups.find(g => g && String(g.id) === String(reg.groupId)) : null;
     const groupName = group ? (group.name || '') : '';
 
     const customData = safeJsonParse(reg.customData, {});
@@ -349,11 +373,19 @@ Page({
   },
 
   openSupplementDialog() {
+    if (this.data.busy || this.data.loading || !this.isCurrent()) return;
     const firstGroup = Array.isArray(this.data.activity?.groups) && this.data.activity.groups.length === 1
       ? this.data.activity.groups[0]
       : null;
     const groupId = this.data.groupId || (firstGroup ? firstGroup.id : '');
+    const { userInfo, currentUser } = app.globalData;
+    const profile = [userInfo, currentUser].find(user => user && String(user.id) === String(this._owner) &&
+      (user.nickName || user.name));
+    const actor = profile?.nickName || profile?.name;
+    const role = String(this.data.activity.organizerId) === String(this._owner) ? '组织者' : '本场管理员';
     this.setData({
+      supplementActor:actor ? actor + ' · ' + role : role,
+      arrivalSelected:false, arrivalTime:'', arrivalError:'', supplementReview:null,
       showSupplementDialog: true,
       supplementForm: {
         groupId,
@@ -364,9 +396,77 @@ Page({
       supplementFields: this.buildSupplementFields(groupId),
       supplementCustomData: {}
     });
+    this.watchSupplementWindow();
+  },
+
+  stopSupplementClock() {
+    if (this._arrivalClock) clearInterval(this._arrivalClock);
+    this._arrivalClock = null;
+  },
+
+  watchSupplementWindow() {
+    this.stopSupplementClock();
+    const refresh = () => {
+      if (!this.isCurrent()) return this.clearRoster();
+      if (this.data.busy || !this.data.showSupplementDialog) return;
+      const window = supplementWindow(this.data.activity);
+      if (this.data.arrivalSelected && !window.available) {
+        this.resetArrival('签到窗口已关闭，本次未保存。请重新核对是否仅补报名。');
+      } else if (window.available !== this.data.arrivalWindow?.available ||
+                 window.clock !== this.data.arrivalWindow?.clock || window.hint !== this.data.arrivalWindow?.hint) {
+        this.setData({ arrivalWindow:window, activityStatus:activityTiming(this.data.activity).status });
+      }
+    };
+    refresh();
+    if (this.data.showSupplementDialog && typeof setInterval === 'function') this._arrivalClock = setInterval(refresh, 1000);
+  },
+
+  resetArrival(message) {
+    this.setData({ arrivalSelected:false, arrivalTime:'', arrivalDay:'', arrivalClock:'', arrivalDisplay:'',
+      arrivalWindow:supplementWindow(this.data.activity), activityStatus:activityTiming(this.data.activity).status,
+      arrivalError:message, supplementReview:null });
+  },
+
+  toggleArrival(e) {
+    const window = supplementWindow(this.data.activity);
+    const checked = window.available && e.detail.value.includes('confirmed');
+    this.setData({ arrivalSelected:checked, arrivalWindow:window, arrivalError:'',
+      arrivalTime:checked ? window.current : '', arrivalDay:window.today,
+      arrivalClock:window.clock, arrivalDisplay:window.current.slice(11) });
+  },
+
+  changeArrival(e) {
+    if (!this.data.arrivalSelected || !this.data.arrivalTime) return;
+    const current = this.data.arrivalTime;
+    const selected = e.currentTarget.dataset.part === 'day'
+      ? e.detail.value + current.slice(10)
+      : current.slice(0,11) + e.detail.value + ':00';
+    this.setData({ arrivalTime:selected, arrivalDay:selected.slice(0,10),
+      arrivalClock:selected.slice(11,16), arrivalDisplay:selected.slice(11),
+      arrivalError:validateArrival(supplementWindow(this.data.activity),selected) });
+  },
+
+  checkArrival(value) {
+    if (!value) return true;
+    const window = supplementWindow(this.data.activity);
+    const error = validateArrival(window, value);
+    if (!error) return true;
+    if (!window.available) this.resetArrival(error + ' 本次未保存，请重新核对。');
+    else this.setData({ arrivalError:error, supplementReview:null });
+    return false;
+  },
+
+  editSupplement() {
+    if (this.data.busy) return;
+    this.setData({ supplementReview:null });
+  },
+
+  finishSupplement() {
+    this.setData({ supplementReceipt:null });
   },
 
   closeSupplementDialog() {
+    if (this.data.busy) return;
     if (this.hasSupplementDraft()) {
       wx.showModal({
         title: '确认关闭？',
@@ -387,7 +487,11 @@ Page({
   },
 
   resetSupplementDialog() {
+    this.stopSupplementClock();
     this.setData({
+      arrivalSelected:false, arrivalTime:'', arrivalDay:'', arrivalClock:'', arrivalDisplay:'',
+      arrivalWindow:null, arrivalError:'',
+      supplementReview:null, supplementReceipt:null, supplementActor:'',
       showSupplementDialog: false,
       supplementForm: { groupId: '', groupName: '', name: '', mobile: '' },
       supplementFields: [],
@@ -398,7 +502,7 @@ Page({
   hasSupplementDraft() {
     const form = this.data.supplementForm || {};
     const customData = this.data.supplementCustomData || {};
-    if (String(form.name || '').trim() || String(form.mobile || '').trim()) {
+    if (this.data.arrivalSelected || String(form.name || '').trim() || String(form.mobile || '').trim()) {
       return true;
     }
     return Object.keys(customData).some(key => String(customData[key] || '').trim());
@@ -426,7 +530,7 @@ Page({
   buildSupplementFields(groupId) {
     const activity = this.data.activity || {};
     const groups = Array.isArray(activity.groups) ? activity.groups : [];
-    const group = groupId ? groups.find(g => g && g.id === groupId) : null;
+    const group = groupId ? groups.find(g => g && String(g.id) === String(groupId)) : null;
     return normalizeCustomFields(group?.customFields || activity.customFields)
       .filter(field => field && field.id && field.id !== 'name' && field.id !== 'mobile');
   },
@@ -439,6 +543,8 @@ Page({
   },
 
   async getSupplementCode() {
+    if (!this.isCurrent()) return;
+    this.setData(getSupplementCodeAvailability(this.data.activity));
     if (!this.data.canGetSupplementCode) {
       wx.showToast({
         title: this.data.supplementCodeDisabledReason || '补录码仅活动进行中可获取',
@@ -450,6 +556,7 @@ Page({
 
     try {
       const result = await registrationAPI.getSupplementCode(this.data.activityId);
+      if (!this.isCurrent()) return;
       if (result.code !== 0 || !result.data) {
         wx.showToast({ title: result.message || '获取补录码失败', icon: 'none' });
         return;
@@ -478,7 +585,9 @@ Page({
   },
 
   submitManualSupplement() {
-    const form = this.data.supplementForm || {};
+    if (this.data.busy || !this.data.showSupplementDialog || !this.isCurrent()) return;
+    const form = { ...this.data.supplementForm };
+    if (this.data.scopes.length > 1 && !form.groupId) return wx.showToast({ title:'请选择分组', icon:'none' });
     const customData = this.data.supplementCustomData || {};
     if (!form.name || !String(form.name).trim()) {
       wx.showToast({ title: '请输入姓名', icon: 'none' });
@@ -495,23 +604,27 @@ Page({
     }
 
     const duplicate = this.findDuplicateSupplementRegistration(form);
-    if (duplicate) {
-      wx.showModal({
-        title: '可能重复补录',
-        content: `已存在${duplicate.reason}的报名记录：${duplicate.name}。是否仍要继续补录？`,
-        confirmText: '继续补录',
-        cancelText: '返回检查',
-        confirmColor: '#2563eb',
-        success: (res) => {
-          if (res.confirm) {
-            this.doSubmitManualSupplement(form, customData);
-          }
-        }
-      });
-      return;
-    }
-
-    this.doSubmitManualSupplement(form, customData);
+    const whole = this.data.scopes[0];
+    const group = this.data.scopes.find(s => s.id && s.id === String(form.groupId));
+    const change = s => s.name + ' ' + s.approved + ' → ' + (s.approved+1) + ' / ' + s.total + ' 人';
+    const arrivalTime = this.data.arrivalSelected ? this.data.arrivalTime : '';
+    if (this.data.arrivalSelected && (!arrivalTime || !this.checkArrival(arrivalTime))) return;
+    const warnings = [];
+    if (!whole.remaining || group?.remaining === 0) warnings.push('补录后将超出人数上限。');
+    if (duplicate) warnings.push('已有' + duplicate.reason + '记录（' + duplicate.name + '），请核对是否重复。');
+    const hasCheckin = this.data.activity.needCheckin === true;
+    const late = arrivalTime && stamp(arrivalTime) > this.data.arrivalWindow.start + 600000;
+    const checked = this.data.allRegistrations.filter(isPresent).length;
+    const summary = hasCheckin ? attendanceSummary(whole.approved + 1, checked + (arrivalTime ? 1 : 0)) : null;
+    this.setData({ supplementReview:{
+      registration:{ groupId:form.groupId || null, name:String(form.name).trim(), mobile:form.mobile || '',
+        customData:Object.keys(customData).length ? JSON.stringify(customData) : null },
+      groupName:group?.name || '', groupChange:group ? change(group) : '', wholeChange:change(whole),
+      warnings, summary, before:attendanceSummary(whole.approved, checked),
+      arrivalTime, arrivalLabel:arrivalTime.replace('T',' '),
+      status:!hasCheckin ? '无需签到' : arrivalTime ? '人工确认 · ' + (late ? '迟到' : '准时') : '未签到',
+      actor:this.data.supplementActor
+    }, arrivalError:'' });
   },
 
   findDuplicateSupplementRegistration(form) {
@@ -525,7 +638,7 @@ Page({
       }
     }
     if (name) {
-      const foundByName = registrations.find(item => String(item.name || item.displayName || '').trim() === name);
+      const foundByName = registrations.find(item => [item.name,item.displayName].some(v => String(v || '').trim() === name));
       if (foundByName) {
         return { reason: '相同姓名', name: foundByName.displayName || foundByName.name || name };
       }
@@ -533,23 +646,58 @@ Page({
     return null;
   },
 
-  async doSubmitManualSupplement(form, customData) {
+  async doSubmitManualSupplement() {
+    const { supplementReview:review, activityId, busy, showSupplementDialog } = this.data;
+    if (!review || busy || !showSupplementDialog || !this.isCurrent()) return;
+    const { registration, arrivalTime } = review;
+    if (!this.checkArrival(arrivalTime)) return;
+    this.setData({ busy:true });
     try {
-      const result = await registrationAPI.createManualSupplement(this.data.activityId, {
-        groupId: form.groupId || null,
-        name: String(form.name).trim(),
-        mobile: form.mobile || '',
-        customData: Object.keys(customData).length > 0 ? JSON.stringify(customData) : null
-      });
-      if (result.code === 0) {
-        wx.showToast({ title: '补录成功', icon: 'success' });
-        this.resetSupplementDialog();
-        setTimeout(() => this.loadData(), 600);
-      } else {
-        wx.showToast({ title: result.message || '补录失败', icon: 'none' });
+      const result = arrivalTime
+        ? await registrationAPI.createManualSupplementWithArrival(activityId, registration, arrivalTime)
+        : await registrationAPI.createManualSupplement(activityId, registration);
+      if (!this.isCurrent()) return;
+      if (result.code !== 0) throw result;
+      const saved = result.data;
+      if (arrivalTime && (!saved?.registrationId || !saved.arrivalTime || !saved.reviewedAt ||
+          !Number.isInteger(saved.approvedCount) || !Number.isInteger(saved.checkedCount))) {
+        throw new Error('补录结果不完整');
       }
+      this.resetSupplementDialog();
+      await this.loadData();
+      if (!this.isCurrent() || !this.data.activity) {
+        if (this.isCurrent()) wx.showToast({ title:'补录已保存，请刷新名单', icon:'none' });
+        return;
+      }
+      const approved = this.data.allRegistrations.filter(row => row.status === 'approved');
+      const checked = approved.filter(isPresent);
+      this.setData({ supplementReceipt:{
+        name:registration.name, groupName:review.groupName, before:review.before, actor:review.actor,
+        summary:arrivalTime ? attendanceSummary(saved.approvedCount,saved.checkedCount,true)
+          : review.summary ? attendanceSummary(approved.length,checked.length) : null,
+        status:arrivalTime ? '人工确认 · ' + (saved.late ? '迟到' : '准时') : review.status,
+        arrivalLabel:arrivalTime ? saved.arrivalTime.replace('T',' ') : '',
+        reviewedAt:arrivalTime ? saved.reviewedAt.replace('T',' ') : ''
+      } });
     } catch (err) {
-      wx.showToast({ title: err.message || '补录失败', icon: 'none' });
+      if (!this.isCurrent()) return;
+      const cause = err.originalError || err;
+      const code = cause.businessCode || err.code;
+      if (arrivalTime && Number(code) === 4003) {
+        this.resetArrival('当前无法确认到场，本次未保存。请重新核对是否仅补报名。');
+      } else if (cause.statusCode === 404 || err.type === 'AUTH_EXPIRED' || err.type === 'no_network' ||
+                 (code > 0 && code !== 500)) {
+        this.setData({ supplementReview:null, arrivalError:cause.statusCode === 404
+          ? '服务暂不可用，本次未保存。请检查服务版本和活动状态。' : err.message || '补录失败，请重新核对。' });
+      } else {
+        // 请求可能已提交。先刷新名单，避免一键重试产生第二个线下身份。
+        this.resetSupplementDialog();
+        await this.loadData();
+        if (this.isCurrent()) wx.showModal({ title:'请先核对报名名单',
+          content:'暂时无法确认补录结果。请在全部报名中核对姓名和签到状态，避免重复补录。', showCancel:false });
+      }
+    } finally {
+      this.setData({ busy:false });
     }
   },
 
@@ -647,6 +795,7 @@ Page({
   // 显示移除对话框
   showRemoveDialog(e) {
     const { id, userId, name, mobile } = e.currentTarget.dataset;
+    this.closeDetailDialog();
     this.setData({
       showRemoveDialog: true,
       removeTarget: { id, userId, name, mobile },
@@ -674,7 +823,10 @@ Page({
 
   async confirmRemove() {
     const { removeTarget, addToBlacklist, removeReason, activityId } = this.data;
-    if (!removeTarget) return;
+    if (!removeTarget || this.data.busy || !this.isCurrent()) return;
+    if (addToBlacklist && (!removeTarget.mobile || !this.data.canBlacklist)) {
+      return wx.showToast({ title:'无法加入黑名单', icon:'none' });
+    }
 
     if (addToBlacklist) {
       if (!removeReason.trim()) {
@@ -687,6 +839,8 @@ Page({
       }
     }
 
+    this.setData({ busy:true });
+    let removed = false;
     try {
       wx.showLoading({ title: '处理中...' });
 
@@ -694,7 +848,8 @@ Page({
       if (removeResult.code !== 0) {
         throw new Error(removeResult.message || '移除报名失败');
       }
-
+      removed = true;
+      if (!this.isCurrent()) return wx.hideLoading();
       if (addToBlacklist && removeTarget.mobile) {
         const blacklistResult = await blacklistAPI.addBatch(activityId, {
           phones: [removeTarget.mobile],
@@ -703,77 +858,62 @@ Page({
         });
 
         if (blacklistResult.code !== 0) {
-          console.error('添加黑名单失败:', blacklistResult.message);
+          throw new Error(blacklistResult.message || '加入黑名单失败');
         }
       }
 
       wx.hideLoading();
       wx.showToast({ title: addToBlacklist ? '已移除并加入黑名单' : '已移除报名', icon: 'success', duration: 2000 });
 
-      this.closeRemoveDialog();
-      setTimeout(() => this.loadData(), 800);
     } catch (err) {
       wx.hideLoading();
-      console.error('移除报名失败:', err);
-      wx.showToast({ title: err.message || '操作失败，请重试', icon: 'none', duration: 2000 });
+      wx.showToast({ title:removed ? '已移除，加入黑名单失败' : (err.message || '操作失败'), icon:'none' });
+    } finally {
+      if (removed && this.isCurrent()) {
+        this.closeRemoveDialog();
+        await this.loadData();
+      }
+      this.setData({ busy:false });
     }
   },
 
-  approveRegistration(e) {
-    const { id, name } = e.currentTarget.dataset;
-
-    wx.showModal({
-      title: '通过审核',
-      content: `确定通过"${name}"的报名申请吗？`,
-      confirmText: '确定通过',
-      success: async (res) => {
-        if (!res.confirm) return;
-        try {
-          wx.showLoading({ title: '处理中...' });
-          const result = await registrationAPI.approve(id, { approved: true, note: '' });
-          wx.hideLoading();
-          if (result.code === 0) {
-            wx.showToast({ title: '已通过', icon: 'success', duration: 2000 });
-            setTimeout(() => this.loadData(), 800);
-          } else {
-            wx.showToast({ title: result.message || '审核失败', icon: 'none', duration: 2000 });
-          }
-        } catch (err) {
-          wx.hideLoading();
-          console.error('审核通过失败:', err);
-          wx.showToast({ title: '操作失败，请重试', icon: 'none', duration: 2000 });
-        }
-      }
-    });
+  openDecision(e) {
+    if (this.data.busy || this.data.loading || !this.isCurrent()) return;
+    const { id, action } = e.currentTarget.dataset;
+    const row = this.data.allRegistrations.find(r => r.id === id && r.status === 'pending');
+    const approved = action === 'approve';
+    if (!row || (approved && row.blocked)) return;
+    const scope = this.data.scopes.find(s => s.id === String(row.groupId)) || this.data.scopes[0];
+    this.setData({ decision:{ id, approved, name:row.displayName, scope, note:'' } });
   },
 
-  rejectRegistration(e) {
-    const { id, name } = e.currentTarget.dataset;
+  closeDecision() {
+    if (!this.data.busy) this.setData({ decision:null });
+  },
 
-    wx.showModal({
-      title: '拒绝审核',
-      content: `确定拒绝"${name}"的报名申请吗？`,
-      confirmText: '确定拒绝',
-      confirmColor: '#ef4444',
-      success: async (res) => {
-        if (!res.confirm) return;
-        try {
-          wx.showLoading({ title: '处理中...' });
-          const result = await registrationAPI.approve(id, { approved: false, note: '' });
-          wx.hideLoading();
-          if (result.code === 0) {
-            wx.showToast({ title: '已拒绝', icon: 'success', duration: 2000 });
-            setTimeout(() => this.loadData(), 800);
-          } else {
-            wx.showToast({ title: result.message || '审核失败', icon: 'none', duration: 2000 });
-          }
-        } catch (err) {
-          wx.hideLoading();
-          console.error('审核拒绝失败:', err);
-          wx.showToast({ title: '操作失败，请重试', icon: 'none', duration: 2000 });
-        }
-      }
-    });
+  onDecisionInput(e) {
+    this.setData({ 'decision.note':e.detail.value });
+  },
+
+  async submitDecision() {
+    const { decision, busy, loading } = this.data;
+    if (!decision || busy || loading || !this.isCurrent()) return;
+    const { id, approved, note } = decision;
+    this.setData({ busy:true });
+    let error = '';
+    try {
+      const result = await registrationAPI.approve(id, { approved, note:approved ? '' : note.trim() });
+      if (result.code !== 0) throw new Error(result.message || '审核未完成');
+    } catch (err) {
+      error = err.message || '无法确认审核结果，请核对最新记录';
+    } finally {
+      this.setData({ decision:null });
+      await this.loadData();
+      this.setData({ busy:false });
+    }
+    if (!this.isCurrent()) return;
+    if (error) wx.showModal({ title:'请核对审核结果', content:error, showCancel:false });
+    else wx.showToast({ title:approved ? '已通过报名' : '已拒绝报名', icon:'success' });
   },
 
   goBack() {

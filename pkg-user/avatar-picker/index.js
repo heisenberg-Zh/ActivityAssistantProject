@@ -113,7 +113,7 @@ Page({
   },
 
   onPreviewError(event) {
-    console.warn('头像预览加载失败:', event.detail);
+    console.warn('头像预览加载失败');
     this.setData({ previewLoadFailed: true });
   }
 });

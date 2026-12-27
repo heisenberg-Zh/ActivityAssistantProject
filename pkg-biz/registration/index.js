@@ -1,12 +1,14 @@
 // pages/registration/index.js
 const { activityAPI, registrationAPI, userAPI } = require('../../utils/api.js');
 const { validateRegistrationForm } = require('../utils/validator.js');
-const { formatMobile, formatMoney, getAvatarColor, getNameInitial, fixImageUrl, calculateActivityStatus } = require('../../utils/formatter.js');
+const { formatMobile, getAvatarColor, getNameInitial, fixImageUrl } = require('../../utils/formatter.js');
+const { groupOptions, signupNotes, activityTiming, activityTimeLabel } = require('../../utils/activity-display.js');
 const { formatDateCN, isBeforeRegisterDeadline } = require('../../utils/datetime.js');
 const { getCurrentUserId } = require('../utils/user-helper.js');
 const { submitGuard } = require('../utils/submit-guard.js');
 const { getActivityImage } = require('../../utils/default-images.js');
 const { markActivityRead } = require('../../utils/activity-read.js');
+const { hasRegistrationSummary, legacyRegistrations } = require('../../utils/registration-state.js');
 
 const formatLastRegistrationTime = (value) => {
   if (!value) return '';
@@ -75,33 +77,60 @@ const buildLatestRegistrationSyncPayload = (registration, customFields) => {
   };
 };
 
+// 旧数据可能没有字段配置，沿用创建页的昵称必填、联系方式选填。
+function registrationFields(detail, group) {
+  const configured = [group?.customFields, detail.customFields]
+    .find(fields => Array.isArray(fields) && fields.length);
+  return configured || [
+    { id: 'name', label: '昵称', required: true, desc: '默认获取微信昵称，可修改', isCustom: false },
+    { id: 'mobile', label: '联系方式', required: false, desc: '用于联系参与者', isCustom: false }
+  ];
+}
+
+function registrationDetail(data) {
+  const options = groupOptions(data);
+  const timing = activityTiming(data);
+  // 分组顺序可变，所有预选、重新核对和提交都使用同一份字符串 ID。
+  const groups = options.map((option, index) => ({ ...data.groups[index], id: option.id }));
+  return {
+    detail: {
+      ...data, groups, hasGroups: groups.length > 0,
+      timeRange: activityTimeLabel(data), status: timing.status,
+      imageUrl: getActivityImage(data.image, data.type)
+    },
+    deadline: formatDateCN(data.registerDeadline),
+    progress: timing.progress,
+    isFull: !(Number(data.total) > Number(data.joined || 0)),
+    groupOptions: options
+  };
+}
+
+function initialForm(fields, previous = {}) {
+  const values = {};
+  fields.forEach(field => {
+    values[field.id] = ['name', 'mobile'].includes(field.id) ? (previous[field.id] || '') : '';
+  });
+  return values;
+}
+
 // 生成温馨提示
-const generateGuidelines = (detail) => {
+const generateGuidelines = (detail, supplement = false) => {
   const guidelines = [];
 
-  // 审核提示
-  if (detail.needReview) {
-    guidelines.push('本活动需要审核，报名后请耐心等待审核通过');
-  } else {
-    guidelines.push('报名提交后立即生效，请确认信息准确无误');
-  }
-
+  if (!supplement) guidelines.push(detail.needReview
+    ? '报名提交后请等待组织者审核'
+    : '报名提交后立即生效，请确认信息准确无误');
   // 截止时间提示
   guidelines.push('报名截止时间后将无法取消报名，请谨慎操作');
 
   // 签到提示
-  guidelines.push('请在规定的时间范围内进行现场签到（默认为活动开始前后30分钟）');
-  guidelines.push('签到需在活动地点范围内（通常为50-500米）');
+  if (detail.needCheckin !== false) {
+    guidelines.push('签到从活动开始前 30 分钟开放，至活动结束前截止');
+    if (detail.checkinRadius) guidelines.push(`请在活动地点 ${detail.checkinRadius} 米范围内签到`);
+  }
 
   // 联系方式提示
   guidelines.push('请确保填写的联系方式准确，以便接收活动通知');
-
-  // 费用提示
-  if (detail.feeType === 'AA') {
-    guidelines.push('本活动AA制，费用由参与者现场自行结算');
-  } else if (detail.feeType !== '免费') {
-    guidelines.push(`本活动收费${formatMoney(detail.fee)}/人，请提前做好缴费准备`);
-  }
 
   // 名额紧张提示
   if (detail.joined >= detail.total * 0.8) {
@@ -114,20 +143,20 @@ const generateGuidelines = (detail) => {
   return guidelines;
 };
 
-Page({
-  data: {
+function initialRegistrationState() {
+  return {
     id: '',
     detail: {},
     deadline: '',
     progress: 0,
-    feeInfo: '',
+    notes: {},
+    groupOptions: [],
+    groupNotice: '',
     guidelines: [],
     participants: [],
     allRegistrations: [], // 存储所有报名记录，用于分组筛选
     customFields: [], // 动态字段配置
     formData: {}, // 动态表单数据
-    displayRequirements: '', // 展示用：报名要求（无分组取活动级，有分组取所选/已报分组）
-    displayDescription: '', // 展示用：活动说明及注意事项（无分组取活动级，有分组取所选/已报分组）
     agree: false,
     isRegistered: false,
     isEditMode: false,
@@ -145,6 +174,52 @@ Page({
     lastRegistrationTimeText: '',
     showLastRegistrationSync: false,
     loadingLastRegistration: false
+  };
+}
+
+Page({
+  data: initialRegistrationState(),
+
+  onShow() {
+    if (this._loginQuery) {
+      const query = this._loginQuery;
+      this._loginQuery = null;
+      if (wx.getStorageSync('token')) return this.onLoad(query);
+      this.leaveRegistration();
+    } else if (this._account && !this.sameAccount()) {
+      this.clearRegistrationContext();
+      this.leaveRegistration();
+    }
+  },
+
+  sameAccount() {
+    return !!wx.getStorageSync('token') && !!this._account && this._account === getCurrentUserId();
+  },
+
+  clearRegistrationContext() {
+    this._loginQuery = null;
+    this._account = null;
+    this.setData({ ...initialRegistrationState(), myRegistration: null,
+      registeredGroupName: '', registrationStatus: '' });
+  },
+
+  handleInvalidInvitation(message) {
+    if (!(this.data.fromShare || this.data.shareToken) || !/分享链接|活动入口|私密活动/.test(message)) return false;
+    this.clearRegistrationContext();
+    wx.showModal({
+      title: '链接不可用',
+      content: '当前入口已失效，请联系组织者确认。',
+      showCancel: false,
+      confirmText: '我知道了',
+      confirmColor: '#3b82f6',
+      success: () => this.leaveRegistration()
+    });
+    return true;
+  },
+
+  leaveRegistration() {
+    if (getCurrentPages().length > 1) wx.navigateBack();
+    else wx.switchTab({ url: '/pages/home/index' });
   },
 
   onLoad(query) {
@@ -167,78 +242,58 @@ Page({
         confirmColor: '#3b82f6',
         success: (res) => {
           if (res.confirm) {
-            // 直接跳转到登录页面
-            wx.navigateTo({
-              url: '/pages/auth/login'
-            });
+            this._loginQuery = { ...query };
+            wx.navigateTo({ url: '/pages/auth/login', fail: () => this.leaveRegistration() });
           } else {
-            wx.navigateBack();
+            this.leaveRegistration();
           }
         },
-        fail: () => {
-          wx.navigateBack();
-        }
+        fail: () => this.leaveRegistration()
       });
       return; // 中止页面加载
     }
     // ========== 登录检查结束 ==========
 
-    const id = query.id || 'a1';
+    const id = String(query.id || '').trim();
+    if (!id) {
+      wx.showToast({ title: '缺少活动编号，请返回重试', icon: 'none' });
+      return;
+    }
     const fromShare = query.from === 'share';
     const shareToken = query.shareToken ? String(query.shareToken).trim() : '';
     const isEditMode = query.mode === 'edit';
     const isSupplementMode = query.mode === 'supplement';
     const editRegistrationId = query.registrationId ? String(query.registrationId).trim() : '';
     const supplementCode = query.supplementCode ? String(query.supplementCode).trim() : '';
+    this._account = getCurrentUserId();
     this.setData({ fromShare, shareToken, isEditMode, editRegistrationId, isSupplementMode, supplementCode });
-    this.loadActivityDetail(id);
-    // 注意：loadParticipants 将在 loadActivityDetail 完成后自动调用
+    const preferredGroup = query.groupId == null ? '' : String(query.groupId);
+    return this.loadActivityDetail(id, preferredGroup);
+  },
+
+  requestActivity(id) {
+    const params = {};
+    if (this.data.fromShare) params.from = 'share';
+    if (this.data.shareToken) params.shareToken = this.data.shareToken;
+    return activityAPI.getDetail(id, params);
   },
 
   // 加载活动详情
-  async loadActivityDetail(id) {
+  async loadActivityDetail(id, preferredGroup = '') {
     try {
       wx.showLoading({ title: '加载中...' });
 
-      const params = {};
-      if (this.data.fromShare) params.from = 'share';
-      if (this.data.shareToken) params.shareToken = this.data.shareToken;
+      const result = await this.requestActivity(id);
 
-      // 从后端API获取活动详情（私密活动分享进入需携带 shareToken）
-      const result = await activityAPI.getDetail(id, params);
-
-      if (result.code !== 0 || !result.data) {
+      if (!this.sameAccount()) {
         wx.hideLoading();
-        wx.showToast({
-          title: result.message || '活动不存在',
-          icon: 'none'
-        });
         return;
       }
+      if (result.code !== 0 || !result.data) throw new Error(result.message || '活动不存在');
 
-      const detail = result.data;
-
-      // 计算报名截止时间
-      const deadline = formatDateCN(detail.registerDeadline);
-
-      // 计算进度
-      const progress = Math.min(100, Math.round((detail.joined / detail.total) * 100));
-
-      // 生成费用说明
-      let feeInfo = '';
-      if (detail.feeType === '免费') {
-        feeInfo = '本次活动免费参加';
-      } else if (detail.feeType === 'AA') {
-        feeInfo = `本次活动采用AA制，预估每人${formatMoney(detail.fee)}，具体费用以现场消费为准`;
-      } else {
-        feeInfo = `本次活动费用${formatMoney(detail.fee)}/人`;
-      }
-
-      // 生成指引（温馨提示）
-      const guidelines = generateGuidelines(detail);
-
-      // 检查是否已满员
-      const isFull = detail.joined >= detail.total;
+      const activity = registrationDetail(result.data);
+      const { detail, deadline, progress, isFull } = activity;
+      const guidelines = generateGuidelines(detail, this.data.isSupplementMode);
 
       if (this.data.isEditMode) {
         const registrationId = this.data.editRegistrationId;
@@ -250,46 +305,54 @@ Page({
           throw new Error(registrationResult.message || '报名记录不存在');
         }
         const registration = registrationResult.data;
-        if (registration.activityId && registration.activityId !== id) {
+        if (registration.activityId != null && String(registration.activityId) !== id) {
           throw new Error('报名记录与活动不匹配');
         }
         wx.hideLoading();
-        this.showEditState(id, detail, registration, { deadline, progress, feeInfo, isFull });
-        this.loadParticipants(id);
+        if (!this.sameAccount()) return;
+        this.showEditState(id, detail, registration, { deadline, progress, isFull });
         return;
       }
 
       // 检查当前用户是否已报名
       const currentUserId = getCurrentUserId();
 
-      // 先从“我的报名”获取当前用户在该活动的真实报名状态（包含 pending/rejected/cancelled）
-      // 注意：/registrations/activity/{id} 对非组织者默认只返回 approved，无法用于判断 pending
-      let myRegistrationFromMy = null;
-      try {
-        const myRegsResult = await registrationAPI.getMyRegistrations({ page: 0, size: 200 });
-        const myRegs = myRegsResult.code === 0
-          ? (myRegsResult.data.content || myRegsResult.data || [])
-          : [];
-        myRegistrationFromMy = myRegs.find(r => r.activityId === id) || null;
-      } catch (e) {
-        myRegistrationFromMy = null;
+      let myRegistrationFromMy = detail.myRegistration;
+      if (!hasRegistrationSummary(detail)) {
+        const legacy = await legacyRegistrations(registrationAPI, [detail]);
+        myRegistrationFromMy = legacy.get(id);
+      } else if (myRegistrationFromMy && ['approved', 'pending'].includes(myRegistrationFromMy.status)) {
+        // 只有查看本人表单时才读取姓名和自定义答案。
+        const response = await registrationAPI.getDetail(myRegistrationFromMy.id);
+        if (response.code !== 0 || !response.data) throw new Error('暂时无法读取本人的报名信息');
+        myRegistrationFromMy = response.data;
+      }
+      if (!this.sameAccount()) {
+        wx.hideLoading();
+        return;
       }
 
-      const isRegisteredByMy = !!myRegistrationFromMy && (myRegistrationFromMy.status === 'approved' || myRegistrationFromMy.status === 'pending');
-      if (isRegisteredByMy) {
+      if (myRegistrationFromMy && ['approved', 'pending'].includes(myRegistrationFromMy.status)) {
         wx.hideLoading();
         this.showRegisteredState(id, detail, myRegistrationFromMy);
         return;
       }
 
       // 从后端API获取该用户对此活动的报名记录
-      const userRegistrationsResult = await registrationAPI.getByActivity(id, { page: 0, size: 100 });
+      const userRegistrationsResult = await registrationAPI.getByActivity(id, {
+        page: 0, size: 100, shareToken: this.data.shareToken || undefined
+      });
+      if (!this.sameAccount()) {
+        wx.hideLoading();
+        return;
+      }
       const allRegistrations = userRegistrationsResult.code === 0
         ? (userRegistrationsResult.data.content || userRegistrationsResult.data || [])
         : [];
 
       const userRegs = allRegistrations.filter(
-        r => r.userId === currentUserId && r.status !== 'cancelled' && r.status !== 'rejected'
+        r => currentUserId && String(r.userId) === String(currentUserId)
+          && (r.status === 'approved' || r.status === 'pending')
       );
       const isRegistered = userRegs.length > 0;
       const myRegistration = isRegistered ? userRegs[0] : null; // 获取我的报名记录
@@ -306,54 +369,22 @@ Page({
       // 存储所有报名记录，用于后续筛选
       const approvedRegs = allRegistrations.filter(r => r.status === 'approved');
 
-      // 判断是否有分组
-      const hasGroups = detail.hasGroups && detail.groups && detail.groups.length > 0;
-
-      // 如果没有分组，直接加载自定义字段
-      let customFields = [];
-      let formData = {};
-      let showGroupSelection = hasGroups; // 有分组时显示分组选择
-
-      const displayRequirements = hasGroups ? '' : (detail.requirements || '');
-      const displayDescription = hasGroups ? '' : (detail.description || '');
-
-      if (!hasGroups) {
-        // 获取自定义字段配置
-        customFields = detail.customFields || [
-          { id: 'name', label: '昵称', required: true, desc: '默认获取微信昵称，可修改', isCustom: false },
-          { id: 'mobile', label: '联系方式', required: true, desc: '用于联系参与者', isCustom: false }
-        ];
-
-        // 初始化表单数据
-        customFields.forEach(field => {
-          formData[field.id] = '';
-        });
-      }
-
+      const { hasGroups } = detail;
+      const customFields = hasGroups ? [] : registrationFields(detail);
       wx.hideLoading();
-
-      // 动态计算活动状态
-      const enrichedDetail = {
-        ...detail,
-        status: calculateActivityStatus(detail),
-        imageUrl: getActivityImage(detail.image, detail.type)
-      };
 
       this.setData({
         id,
-        detail: enrichedDetail,
-        deadline,
-        progress,
-        feeInfo,
+        ...activity,
+        notes: signupNotes(detail),
         guidelines,
-        isFull,
         isRegistered,
+        groupNotice: myRegistrationFromMy?.status === 'rejected' ? '上次报名未通过，可以重新申请。'
+          : myRegistrationFromMy?.status === 'cancelled' ? '上次报名已取消，可以重新报名。' : '',
         allRegistrations: approvedRegs, // 存储已审核通过的报名记录
         customFields,
-        formData,
-        displayRequirements,
-        displayDescription,
-        showGroupSelection,
+        formData: initialForm(customFields),
+        showGroupSelection: hasGroups,
         lastRegistration: null,
         lastRegistrationSyncValues: {},
         lastRegistrationSyncCount: 0,
@@ -362,7 +393,13 @@ Page({
         loadingLastRegistration: false
       });
 
-      // 【关键修复】在数据设置完成后，加载参与者列表
+      if (preferredGroup && hasGroups) {
+        this.applyGroup(preferredGroup);
+        return;
+      }
+      if (preferredGroup && !hasGroups) {
+        this.setData({ groupNotice: '原分组已取消，请重新核对本场活动的费用与要求。' });
+      }
       this.loadParticipants(id);
 
       // 如果是微信用户且无分组，自动填充昵称
@@ -373,9 +410,10 @@ Page({
         }
       }
     } catch (err) {
-      console.error('加载活动详情失败:', err);
+      wx.hideLoading();
+      console.error('加载活动详情失败');
       const message = (err && err.message) ? String(err.message) : '加载失败';
-
+      if (this.handleInvalidInvitation(message)) return;
       if (this.data.fromShare) {
         if (message.includes('报名已截止')) {
           wx.showModal({
@@ -386,20 +424,6 @@ Page({
             confirmColor: '#3b82f6',
             success: () => {
               wx.navigateTo({ url: '/pages/my-activities/index' });
-            }
-          });
-          return;
-        }
-
-        if (message.includes('分享链接已失效') || message.includes('分享链接无效')) {
-          wx.showModal({
-            title: '链接不可用',
-            content: message,
-            showCancel: false,
-            confirmText: '我知道了',
-            confirmColor: '#3b82f6',
-            success: () => {
-              wx.navigateBack();
             }
           });
           return;
@@ -418,8 +442,8 @@ Page({
       // 如果指定了分组ID，只显示该分组的参与者
       const activityRegs = allRegistrations.filter(r => {
         // 如果有分组ID，只显示该分组的参与者
-        if (groupId) {
-          return r.groupId === groupId;
+        if (groupId != null) {
+          return String(r.groupId) === String(groupId);
         }
         return true;
       });
@@ -439,7 +463,7 @@ Page({
       console.log(`加载参与者列表: 分组=${groupId || '全部'}, 人数=${participants.length}`);
       this.setData({ participants });
     } catch (err) {
-      console.error('加载参与者列表失败:', err);
+      console.error('加载参与者列表失败');
     }
   },
 
@@ -453,14 +477,11 @@ Page({
 
   // 显示已报名状态
   buildRegistrationFormState(detail, registration) {
-    const registeredGroupId = registration && registration.groupId ? registration.groupId : null;
+    const registeredGroupId = registration.groupId == null ? null : String(registration.groupId);
     const registeredGroup = (registeredGroupId && detail && detail.hasGroups && Array.isArray(detail.groups))
       ? detail.groups.find(g => g.id === registeredGroupId)
       : null;
-    const customFields = (registeredGroup && registeredGroup.customFields) || detail.customFields || [
-      { id: 'name', label: '姓名', required: true, desc: '请输入姓名', isCustom: false },
-      { id: 'mobile', label: '联系方式', required: true, desc: '请输入联系方式', isCustom: false }
-    ];
+    const customFields = registrationFields(detail, registeredGroup);
     const formData = {
       name: registration.name || '',
       mobile: registration.mobile || '',
@@ -470,8 +491,7 @@ Page({
     return {
       customFields,
       formData,
-      displayRequirements: (registeredGroup && registeredGroup.requirements) || detail.requirements || '',
-      displayDescription: (registeredGroup && registeredGroup.description) || detail.description || '',
+      notes: signupNotes(detail, registeredGroup),
       registeredGroupName: detail.hasGroups && registeredGroupId
         ? ((registeredGroup && registeredGroup.name) || '未知分组')
         : null
@@ -482,24 +502,18 @@ Page({
     const formState = this.buildRegistrationFormState(detail, registration);
     this.setData({
       id,
-      detail: {
-        ...detail,
-        status: calculateActivityStatus(detail),
-        imageUrl: getActivityImage(detail.image, detail.type)
-      },
+      detail,
       deadline: meta.deadline,
       progress: meta.progress,
-      feeInfo: meta.feeInfo,
+      notes: formState.notes,
       guidelines: ['请核对并更新报名信息，报名分组暂不支持修改', '保存后导出数据将使用最新报名信息'],
       isFull: meta.isFull,
       isRegistered: false,
       isEditMode: true,
       myRegistration: registration,
-      selectedGroupId: registration.groupId || null,
+      selectedGroupId: registration.groupId == null ? null : String(registration.groupId),
       customFields: formState.customFields,
       formData: formState.formData,
-      displayRequirements: formState.displayRequirements,
-      displayDescription: formState.displayDescription,
       showGroupSelection: false,
       registrationStatus: registration.status,
       registeredGroupName: formState.registeredGroupName,
@@ -514,52 +528,8 @@ Page({
   },
 
   showRegisteredState(id, detail, myRegistration) {
-    console.log('用户已报名此活动，显示已报名状态', myRegistration);
-
-    // 解析自定义字段数据
-    // 已报名状态下：多分组活动按已报名分组展示“报名要求/活动说明”
-    const registeredGroupId = myRegistration && myRegistration.groupId ? myRegistration.groupId : null;
-    const registeredGroup = (registeredGroupId && detail && detail.hasGroups && Array.isArray(detail.groups))
-      ? detail.groups.find(g => g.id === registeredGroupId)
-      : null;
-    const displayRequirements = (registeredGroup && registeredGroup.requirements) || detail.requirements || '';
-    const displayDescription = (registeredGroup && registeredGroup.description) || detail.description || '';
-
-    let formData = {
-      name: myRegistration.name || '',
-      mobile: myRegistration.mobile || ''
-    };
-
-    // 如果有customData，解析JSON
-    if (myRegistration.customData) {
-      try {
-        const customData = typeof myRegistration.customData === 'string'
-          ? JSON.parse(myRegistration.customData)
-          : myRegistration.customData;
-        formData = { ...formData, ...customData };
-      } catch (err) {
-        console.error('解析customData失败:', err);
-      }
-    }
-
-    // 获取自定义字段配置
-    const customFields = detail.customFields || [
-      { id: 'name', label: '昵称', required: true, desc: '您之前填写的昵称', isCustom: false },
-      { id: 'mobile', label: '联系方式', required: true, desc: '您之前填写的联系方式', isCustom: false }
-    ];
-
-    // 计算进度
-    const progress = Math.min(100, Math.round((detail.joined / detail.total) * 100));
-
-    // 生成费用说明
-    let feeInfo = '';
-    if (detail.feeType === '免费') {
-      feeInfo = '本次活动免费参加';
-    } else if (detail.feeType === 'AA') {
-      feeInfo = `本次活动采用AA制，预估每人${formatMoney(detail.fee)}`;
-    } else {
-      feeInfo = `本次活动费用${formatMoney(detail.fee)}/人`;
-    }
+    const formState = this.buildRegistrationFormState(detail, myRegistration);
+    const { progress } = activityTiming(detail);
 
     // 生成温馨提示（已报名状态）
     const guidelines = [
@@ -573,21 +543,13 @@ Page({
     // 设置页面数据
     this.setData({
       id,
-      detail: {
-        ...detail,
-        status: calculateActivityStatus(detail),
-        imageUrl: getActivityImage(detail.image, detail.type)
-      },
+      detail,
       deadline: formatDateCN(detail.registerDeadline),
       progress,
-      feeInfo,
+      ...formState,
       guidelines,
       isRegistered: true,
-      displayRequirements,
-      displayDescription,
-      myRegistration, // 保存报名记录，用于取消报名
-      customFields,
-      formData, // 显示用户之前填写的数据
+      myRegistration,
       showGroupSelection: false, // 不显示分组选择
       registrationStatus: myRegistration.status, // 保存报名状态
       lastRegistration: null,
@@ -596,9 +558,7 @@ Page({
       lastRegistrationTimeText: '',
       showLastRegistrationSync: false,
       loadingLastRegistration: false,
-      registeredGroupName: detail.hasGroups && myRegistration.groupId
-        ? (detail.groups.find(g => g.id === myRegistration.groupId)?.name || '未知分组')
-        : null
+      selectedGroupId: myRegistration.groupId == null ? null : String(myRegistration.groupId)
     });
 
     // 显示提示
@@ -615,49 +575,45 @@ Page({
     try {
       // 从后端API获取用户资料
       const result = await userAPI.getProfile();
-
+      if (!this.sameAccount()) return;
       if (result.code === 0 && result.data) {
         const profile = result.data;
         const updates = {};
 
         // 填充昵称（如果字段存在）
-        if (this.data.customFields.find(f => f.id === 'name')) {
+        if (!this.data.formData.name && this.data.customFields.some(f => f.id === 'name')) {
           updates['formData.name'] = profile.nickname || '';
         }
 
         // 填充手机号（如果字段存在）
-        if (this.data.customFields.find(f => f.id === 'mobile')) {
+        if (!this.data.formData.mobile && this.data.customFields.some(f => f.id === 'mobile')) {
           updates['formData.mobile'] = profile.phone || '';
         }
 
         // 批量更新数据
         if (Object.keys(updates).length > 0) {
           this.setData(updates);
-          console.log('已自动填充用户信息:', {
-            nickname: profile.nickname || '(空)',
-            phone: profile.phone || '(空)'
-          });
         }
       }
     } catch (err) {
-      console.warn('获取用户资料失败，尝试使用缓存:', err);
+      console.warn('获取用户资料失败，尝试使用缓存');
 
       // 降级方案：从缓存获取微信昵称
       try {
         const userInfo = wx.getStorageSync('userInfo');
-        if (userInfo && userInfo.nickName) {
+        if (userInfo && userInfo.nickName && !this.data.formData.name && this.data.customFields.some(f => f.id === 'name')) {
           this.setData({
             'formData.name': userInfo.nickName
           });
         }
       } catch (cacheErr) {
-        console.error('获取缓存用户信息也失败:', cacheErr);
+        console.error('获取缓存用户信息也失败');
       }
     }
   },
 
   async loadLatestRegistrationInfo() {
-    const { detail, customFields, isRegistered, showGroupSelection } = this.data;
+    const { detail, customFields, isRegistered, showGroupSelection, selectedGroupId } = this.data;
 
     if (isRegistered || showGroupSelection || !Array.isArray(customFields) || customFields.length === 0) {
       this.setData({
@@ -688,6 +644,7 @@ Page({
 
     try {
       const result = await registrationAPI.getLatestBySeries(seriesId);
+      if (this.data.showGroupSelection || selectedGroupId !== this.data.selectedGroupId) return;
       const latestRegistration = result && result.code === 0 ? result.data : null;
       const syncPayload = buildLatestRegistrationSyncPayload(latestRegistration, customFields);
 
@@ -700,7 +657,8 @@ Page({
         loadingLastRegistration: false
       });
     } catch (error) {
-      console.warn('加载上次报名信息失败:', error);
+      if (this.data.showGroupSelection || selectedGroupId !== this.data.selectedGroupId) return;
+      console.warn('加载上次报名信息失败');
       this.setData({
         lastRegistration: null,
         lastRegistrationSyncValues: {},
@@ -741,48 +699,36 @@ Page({
 
   // 选择分组
   selectGroup(e) {
-    const groupId = e.currentTarget.dataset.groupId;
-    const { detail, id, allRegistrations } = this.data;
+    this.applyGroup(String(e.currentTarget.dataset.groupId));
+    wx.pageScrollTo({ scrollTop: 0, duration: 180 });
+  },
 
-    // 查找分组
+  applyGroup(groupId) {
+    const { detail, id, groupOptions, isRegistered, isEditMode, isSupplementMode } = this.data;
+    if (isRegistered || isEditMode) return;
     const group = detail.groups.find(g => g.id === groupId);
-    if (!group) {
+    const option = groupOptions.find(g => g.id === groupId);
+    if (!group || !option || option.full) {
+      this.setData({ showGroupSelection: true, selectedGroupId: null,
+        groupNotice: group ? '该分组已满，请选择其他分组。' : '原分组已不存在，请重新选择。' });
       return;
     }
-
-    // 检查是否已满员
-    if (group.joined >= group.total) {
-      wx.showToast({ title: '该分组已满员', icon: 'none' });
-      return;
-    }
-
-    // 检查当前用户是否已报名该分组
-    const currentUserId = getCurrentUserId();
-    const userRegInGroup = allRegistrations.find(
-      r => r.userId === currentUserId && r.groupId === groupId
-    );
-    const isRegistered = !!userRegInGroup;
 
     // 获取该分组的自定义字段
-    const customFields = group.customFields || this.data.detail.customFields || [
-      { id: 'name', label: '昵称', required: true, desc: '默认获取微信昵称，可修改', isCustom: false },
-      { id: 'mobile', label: '联系方式', required: true, desc: '用于联系参与者', isCustom: false }
-    ];
+    const customFields = registrationFields(detail, group);
 
-    // 初始化表单数据
-    const formData = {};
-    customFields.forEach(field => {
-      formData[field.id] = '';
-    });
+    // 更换分组只保留通用信息，避免跨组提交自定义答案。
+    const formData = initialForm(customFields, this.data.formData);
 
     this.setData({
       selectedGroupId: groupId,
       showGroupSelection: false,
       customFields,
       formData,
-      displayRequirements: group.requirements || detail.requirements || '',
-      displayDescription: group.description || detail.description || '',
-      isRegistered,
+      registeredGroupName: group.name,
+      groupNotice: '',
+      notes: signupNotes(detail, group),
+      agree: false,
       lastRegistration: null,
       lastRegistrationSyncValues: {},
       lastRegistrationSyncCount: 0,
@@ -796,17 +742,18 @@ Page({
 
     // 自动填充用户信息
     this.autoFillUserInfo();
-    this.loadLatestRegistrationInfo();
+    if (!isSupplementMode) this.loadLatestRegistrationInfo();
   },
 
   // 返回分组选择
   backToGroupSelection() {
+    if (this.data.isRegistered || this.data.isEditMode) return;
     this.setData({
       showGroupSelection: true,
       selectedGroupId: null,
       agree: false,
-      displayRequirements: '',
-      displayDescription: '',
+      notes: {},
+      registeredGroupName: '',
       lastRegistration: null,
       lastRegistrationSyncValues: {},
       lastRegistrationSyncCount: 0,
@@ -814,6 +761,7 @@ Page({
       showLastRegistrationSync: false,
       loadingLastRegistration: false
     });
+    wx.pageScrollTo({ scrollTop: 0, duration: 180 });
   },
 
   // 同意协议
@@ -839,10 +787,7 @@ Page({
   getPhoneNumber(e) {
     if (e.detail.errMsg === 'getPhoneNumber:ok') {
       // 这里需要后端解密
-      console.log('获取手机号成功:', e.detail);
       wx.showToast({ title: '获取成功', icon: 'success' });
-    } else {
-      console.log('获取手机号失败:', e.detail);
     }
   },
 
@@ -932,19 +877,6 @@ Page({
             if (result.code === 0) {
               wx.showToast({ title: '已取消报名', icon: 'success' });
 
-               // 清除活动详情缓存
-               const { requestCache } = require('../../utils/request-manager.js');
-               const detailCacheKey = requestCache.generateKey(`/api/activities/${id}`, {});
-               requestCache.clear(detailCacheKey);
-
-               // 分享进入时，详情接口缓存key会携带 from/shareToken 参数，需要一并清理
-               if (this.data.fromShare) {
-                 const shareParams = { from: 'share' };
-                 if (this.data.shareToken) shareParams.shareToken = this.data.shareToken;
-                 const shareDetailCacheKey = requestCache.generateKey(`/api/activities/${id}`, shareParams);
-                 requestCache.clear(shareDetailCacheKey);
-               }
-
                // 延迟跳转到活动详情页
                setTimeout(() => {
                  wx.redirectTo({
@@ -956,7 +888,7 @@ Page({
             }
           } catch (err) {
             wx.hideLoading();
-            console.error('取消报名失败:', err);
+            console.error('取消报名失败');
             wx.showToast({ title: '取消失败，请重试', icon: 'none' });
           }
         }
@@ -966,14 +898,14 @@ Page({
 
   // 提交报名
   async submit() {
+    if (this._submitted || this._submitting || !this.sameAccount()) return;
     const { id, detail, formData, isRegistered, isFull, selectedGroupId, isEditMode, isSupplementMode } = this.data;
 
     if (isEditMode) {
       if (!this.validateForm()) {
         return;
       }
-      this.performUpdate(id, formData);
-      return;
+      return this.performUpdate(id, formData);
     }
 
     // 检查是否已报名
@@ -988,18 +920,12 @@ Page({
       return;
     }
 
-    // 校验报名截止时间
-    const deadlineCheck = isBeforeRegisterDeadline(detail.registerDeadline);
-    if (!isSupplementMode && !deadlineCheck.valid) {
-      wx.showToast({
-        title: deadlineCheck.message,
-        icon: 'none',
-        duration: 2500
-      });
+    // 停留在表单期间可能已过截止时间。现场补录沿用原有的补录规则。
+    const timing = activityTiming(detail);
+    if (!isSupplementMode && !timing.canRegister) {
+      wx.showToast({ title: timing.registerButtonText, icon: 'none', duration: 2500 });
       return;
     }
-
-    // 检查是否已满员
     if (isFull) {
       wx.showToast({ title: '活动已满员', icon: 'none' });
       return;
@@ -1008,8 +934,9 @@ Page({
     // 如果有分组，检查分组是否已满员
     if (detail.hasGroups && selectedGroupId) {
       const group = detail.groups.find(g => g.id === selectedGroupId);
-      if (group && group.joined >= group.total) {
-        wx.showToast({ title: '该分组已满员', icon: 'none' });
+      if (!group || !group.total || Number(group.joined || 0) >= Number(group.total)) {
+        this.backToGroupSelection();
+        this.setData({ groupNotice: '原分组已满或不存在，请重新选择。' });
         return;
       }
     }
@@ -1042,7 +969,7 @@ Page({
       });
     } else {
       // 没有多分组或只有一个分组，直接提交
-      this.performSubmit(id, detail, formData, selectedGroupId);
+      return this.performSubmit(id, detail, formData, selectedGroupId);
     }
   },
 
@@ -1054,8 +981,10 @@ Page({
       return;
     }
 
+    const lockKey = `registration-update:${registrationId}`;
+    if (submitGuard.isSubmitting?.(lockKey)) return;
     return submitGuard.wrapAsync(
-      `registration-update:${registrationId}`,
+      lockKey,
       async () => {
         try {
           const { name, mobile, ...customFields } = formData;
@@ -1069,40 +998,86 @@ Page({
 
           const result = await registrationAPI.update(registrationId, updateData);
           if (result.code === 0) {
-            const { requestCache } = require('../../utils/request-manager.js');
-            requestCache.clear(requestCache.generateKey(`/api/activities/${id}`, {}));
-            requestCache.clear(requestCache.generateKey(`/api/registrations/${registrationId}`, {}));
+            this._submitted = true;
             wx.showToast({ title: '保存成功', icon: 'success' });
-            setTimeout(() => wx.navigateBack(), 1200);
+            setTimeout(() => { if (this.sameAccount()) wx.navigateBack(); }, 1200);
           } else {
             wx.showToast({ title: result.message || '保存失败', icon: 'none' });
           }
         } catch (err) {
-          console.error('更新报名信息失败:', err);
+          console.error('更新报名信息失败');
           wx.showToast({ title: err.message || '保存失败，请重试', icon: 'none' });
         }
       }
     );
   },
 
+  // 用户填表期间，分组可能已被调整。多人争抢同一名额仍需服务端校验。
+  async verifySelectedGroup(id, groupId) {
+    const result = await this.requestActivity(id).catch(err => ({ code: -1, message: err?.message }));
+    if (!this.sameAccount()) return '请重新登录';
+    if (!result || result.code !== 0 || !result.data) {
+      if (/分享链接|活动入口|私密活动/.test(result?.message)) throw new Error(result.message);
+      return '暂时无法核对分组，请稍后重试';
+    }
+    const activity = registrationDetail(result.data);
+    const { detail, groupOptions: options } = activity;
+    const option = options.find(g => g.id === groupId);
+    const group = detail.groups.find(g => g.id === groupId);
+    const notes = signupNotes(detail, group);
+    const fields = registrationFields(detail, group);
+    let notice = '';
+    if (!group) {
+      notice = options.length ? '原分组已不存在，请重新选择。' : '原分组已取消，请重新核对本场活动的费用与要求。';
+    } else if (option.full) {
+      notice = '该分组已满，请选择其他分组。';
+    } else if (group.name !== this.data.registeredGroupName
+      || JSON.stringify(notes) !== JSON.stringify(this.data.notes)
+      || JSON.stringify(fields) !== JSON.stringify(this.data.customFields)) {
+      notice = '分组信息有变，请重新核对费用和报名要求。';
+    }
+    if (notice) {
+      this.backToGroupSelection();
+      this.setData({ ...activity, groupNotice: notice, guidelines: generateGuidelines(detail, false) });
+      if (!detail.hasGroups) {
+        this.setData({
+          showGroupSelection: false, notes, customFields: fields,
+          formData: initialForm(fields, this.data.formData)
+        });
+        this.loadParticipants(id);
+        this.loadLatestRegistrationInfo();
+      }
+      return notice;
+    }
+    const timing = activityTiming(detail);
+    return timing.canRegister ? '' : timing.registerButtonText;
+  },
+
   async performSubmit(id, detail, formData, selectedGroupId) {
     // 防重复提交：使用活动ID作为锁定标识
     const lockKey = `registration:${id}`;
-
+    if (this._submitted || this._submitting || !this.sameAccount() || submitGuard.isSubmitting?.(lockKey)) return;
     // 使用submitGuard包装提交逻辑
     return submitGuard.wrapAsync(
       lockKey,
       async () => {
-        wx.showLoading({ title: '提交中...' });
-
+        this._submitting = true;
         try {
-          // 【修复】构建符合后端 DTO 的数据格式
-          // 后端期望格式：{ activityId, groupId, name, mobile, customData }
+          wx.showLoading({ title: '提交中...', mask: true });
+          if (selectedGroupId && !this.data.isSupplementMode) {
+            const notice = await this.verifySelectedGroup(id, selectedGroupId);
+            if (notice) {
+              wx.hideLoading();
+              if (!this.data.groupNotice) wx.showToast({ title: notice, icon: 'none' });
+              return;
+            }
+          }
           const { name, mobile, ...customFields } = formData;
 
           // 构建提交数据
           const submissionData = {
             activityId: id,
+            ...(detail.isPublic === false && this.data.shareToken ? { shareToken: this.data.shareToken } : {}),
             groupId: selectedGroupId || null,
             name: name || '',
             mobile: mobile || null,
@@ -1112,8 +1087,11 @@ Page({
               : null
           };
 
-          console.log('提交报名数据:', submissionData);
 
+          if (!this.sameAccount() || this._submitted) {
+            wx.hideLoading();
+            return;
+          }
           const result = this.data.isSupplementMode
             ? await registrationAPI.createCodeSupplement(id, {
               groupId: selectedGroupId || null,
@@ -1125,48 +1103,20 @@ Page({
             : await registrationAPI.create(submissionData);
 
           wx.hideLoading();
-
+          if (!this.sameAccount()) return;
           if (result.code === 0) {
-            // 判断是否需要审核：检查活动级别或分组级别的needReview
-            let needReview = detail.needReview; // 默认检查活动级别
-
-            // 如果有分组，检查分组级别的needReview
-            if (selectedGroupId && detail.hasGroups && detail.groups) {
-              const selectedGroup = detail.groups.find(g => g.id === selectedGroupId);
-              if (selectedGroup && selectedGroup.needReview !== undefined) {
-                needReview = selectedGroup.needReview;
-              }
-            }
-
-            const message = this.data.isSupplementMode ? '补录成功' : (needReview ? '报名成功，等待审核' : '报名成功');
+            this._submitted = true;
+            const needReview = result.data?.status ? result.data.status === 'pending' : detail.needReview;
+            const message = this.data.isSupplementMode ? '补录成功' : (needReview ? '已提交，等待审核' : '报名成功');
             wx.showToast({ title: message, icon: 'success' });
-
-             // 【修复】清除活动详情和报名列表的缓存，确保返回后显示最新数据
-             const { requestCache } = require('../../utils/request-manager.js');
-             // 清除活动详情缓存
-             const detailCacheKey = requestCache.generateKey(`/api/activities/${id}`, {});
-             requestCache.clear(detailCacheKey);
-             console.log('已清除活动详情缓存:', detailCacheKey);
-
-             // 分享进入时，详情接口缓存key会携带 from/shareToken 参数，需要一并清理
-             if (this.data.fromShare) {
-               const shareParams = { from: 'share' };
-               if (this.data.shareToken) shareParams.shareToken = this.data.shareToken;
-               const shareDetailCacheKey = requestCache.generateKey(`/api/activities/${id}`, shareParams);
-               requestCache.clear(shareDetailCacheKey);
-               console.log('已清除分享详情缓存:', shareDetailCacheKey);
-             }
-
-             // 延迟跳转到详情页，添加时间戳参数强制刷新
-             setTimeout(() => {
-               wx.redirectTo({
-                 url: `/pages/activities/detail?id=${id}&t=${Date.now()}`
-              });
+            // API 已统一失效活动缓存。详情页会重新按账号读取本场的报名。
+            setTimeout(() => {
+              if (this.sameAccount()) wx.redirectTo({ url: '/pages/activities/detail?id=' + encodeURIComponent(id) });
             }, 1500);
           } else {
             // 【优化】友好的错误提示
             let errorMessage = result.message || '报名失败';
-
+            if (this.handleInvalidInvitation(errorMessage)) return;
             // 特殊错误处理
             if (errorMessage.includes('已报名') || errorMessage.includes('重复报名')) {
               errorMessage = '您已报名此活动，无需重复报名';
@@ -1184,13 +1134,16 @@ Page({
           }
         } catch (err) {
           wx.hideLoading();
-          console.error('报名失败:', err);
+          if (!this.sameAccount() || this.handleInvalidInvitation(err?.message)) return;
+          console.error('报名失败');
 
           // 【优化】更友好的错误提示
           let errorMessage = '报名失败，请重试';
           if (err.message) {
             if (err.message.includes('已报名') || err.message.includes('重复报名')) {
               errorMessage = '您已报名此活动，无需重复报名';
+            } else if (/分组|已满|已截止|入口已失效|活动已结束/.test(err.message)) {
+              errorMessage = err.message;
             } else if (err.message.includes('网络')) {
               errorMessage = '网络连接失败，请检查网络后重试';
             }
@@ -1201,6 +1154,8 @@ Page({
             icon: 'none',
             duration: 2000
           });
+        } finally {
+          this._submitting = false;
         }
       },
       {
@@ -1227,7 +1182,7 @@ Page({
     if (selectedGroupId) {
       const group = detail.groups.find(g => g.id === selectedGroupId);
       if (group) {
-        url += `&groupId=${group.id}&groupName=${encodeURIComponent(group.name)}`;
+        url += `&groupId=${encodeURIComponent(group.id)}&groupName=${encodeURIComponent(group.name)}`;
       }
     }
 
@@ -1241,7 +1196,7 @@ Page({
     const { showGroupSelection, detail } = this.data;
 
     // 如果正在显示报名表单且活动有分组，返回到分组选择
-    if (!showGroupSelection && detail.hasGroups) {
+    if (!showGroupSelection && detail.hasGroups && !this.data.isEditMode && !this.data.isRegistered) {
       this.backToGroupSelection();
       return;
     }

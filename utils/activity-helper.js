@@ -58,11 +58,6 @@ function filterActivitiesByPermission(activities, currentUserId, userRegistratio
  * @returns {Object} { hasPermission: Boolean, reason: String }
  */
 function checkActivityViewPermission(activity, currentUserId, userRegistrations = [], fromShare = false) {
-  console.log('[权限检查] 活动ID:', activity.id || activity.activity_id);
-  console.log('[权限检查] 活动公开状态:', activity.isPublic, '类型:', typeof activity.isPublic);
-  console.log('[权限检查] 组织者ID:', activity.organizerId);
-  console.log('[权限检查] 当前用户ID:', currentUserId);
-  console.log('[权限检查] 是否从分享访问:', fromShare);
 
   // 已删除的活动不可访问
   if (activity.isDeleted) {
@@ -70,13 +65,9 @@ function checkActivityViewPermission(activity, currentUserId, userRegistrations 
     return { hasPermission: false, reason: '活动不存在或已删除' };
   }
 
-  const isOrganizer = activity.organizerId && activity.organizerId === currentUserId;
-  let isActivityAdmin = false;
-  if (activity.administrators && Array.isArray(activity.administrators)) {
-    isActivityAdmin = activity.administrators.some(admin =>
-      admin.userId === currentUserId || admin === currentUserId
-    );
-  }
+  const isOrganizer = !!currentUserId && String(activity.organizerId) === String(currentUserId);
+  const isActivityAdmin = !!currentUserId && Array.isArray(activity.administrators)
+    && activity.administrators.some(admin => admin && String(admin.id || admin.userId || admin) === String(currentUserId));
 
   if (activity.isHidden && !isOrganizer && !isActivityAdmin) {
     console.log('[权限检查] 活动已下架');
@@ -109,15 +100,13 @@ function checkActivityViewPermission(activity, currentUserId, userRegistrations 
     return { hasPermission: true };
   }
 
-  // 4. 已报名且审核通过的用户可以查看
-  if (userRegistrations && userRegistrations.length > 0) {
-    const hasApprovedRegistration = userRegistrations.some(
-      reg => reg.activityId === activity.id && reg.status === 'approved'
-    );
-    if (hasApprovedRegistration) {
-      console.log('[权限检查] 用户已报名且审核通过，允许访问');
-      return { hasPermission: true };
-    }
+  // 4. 与服务端关联用户规则一致。待审核仅允许查看详情，不开放联系人、照片或管理操作。
+  if (currentUserId && userRegistrations.some(reg =>
+    String(reg.activityId) === String(activity.id)
+    && (reg.userId == null || String(reg.userId) === String(currentUserId))
+    && (reg.status === 'approved' || reg.status === 'pending')
+  )) {
+    return { hasPermission: true };
   }
 
   // 无权限

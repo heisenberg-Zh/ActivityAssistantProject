@@ -163,13 +163,13 @@ const setSecureStorage = (key, data, secret = null) => {
     wx.setStorageSync(key, encoded);
     return true;
   } catch (err) {
-    console.error('加密存储失败:', err);
+    console.error('加密存储失败');
     // 如果编码失败，降级为普通存储
     try {
       wx.setStorageSync(key, data);
       return true;
     } catch (fallbackErr) {
-      console.error('降级存储也失败:', fallbackErr);
+      console.error('降级存储也失败');
       return false;
     }
   }
@@ -194,7 +194,7 @@ const getSecureStorage = (key, secret = null) => {
         return JSON.parse(decoded);
       } catch (decodeErr) {
         // 如果解码失败，可能是未编码的数据，直接返回
-        console.warn('Base64解码失败，尝试直接解析:', decodeErr);
+        console.warn('Base64解码失败，尝试直接解析');
         try {
           return JSON.parse(encoded);
         } catch (parseErr) {
@@ -207,7 +207,7 @@ const getSecureStorage = (key, secret = null) => {
     // 如果不是字符串，直接返回（可能是旧数据）
     return encoded;
   } catch (err) {
-    console.error('解密读取失败:', err);
+    console.error('解密读取失败');
     return null;
   }
 };

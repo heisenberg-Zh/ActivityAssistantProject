@@ -293,7 +293,7 @@ Page({
   toggleUserSelection(e) {
     const userId = e.currentTarget.dataset.userId;
     let { selectedUserIds } = this.data;
-    selectedUserIds = [...selectedUserIds];
+    selectedUserIds = selectedUserIds.slice();
 
     const index = selectedUserIds.indexOf(userId);
     if (index > -1) {

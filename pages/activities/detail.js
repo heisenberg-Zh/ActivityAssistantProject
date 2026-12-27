@@ -1,68 +1,72 @@
 // pages/activities/detail.js
 const { activityAPI, registrationAPI, userAPI, favoriteAPI, activityPhotoAPI } = require('../../utils/api.js');
-const { parseDate } = require('../../utils/date-helper.js');
-const { isInCheckinWindow } = require('../../utils/datetime.js');
+const { activityTiming, activityTimeLabel, groupOptions, signupNotes } = require('../../utils/activity-display.js');
 const {
-  formatMoney,
-  formatParticipants,
-  calculateActivityStatus,
-  formatActivityStatus,
   getNameInitial,
   getAvatarColor,
   fixImageUrl
 } = require('../../utils/formatter.js');
-const { formatDateCN, getRelativeTime, isBeforeRegisterDeadline } = require('../../utils/datetime.js');
+const { isBeforeRegisterDeadline } = require('../../utils/datetime.js');
 const { openMapNavigation } = require('../../utils/location.js');
 const { checkActivityViewPermission } = require('../../utils/activity-helper.js');
 const { checkManagementPermission } = require('../../utils/activity-management-helper.js');
 const { getActivityImage } = require('../../utils/default-images.js');
 const { markActivityRead } = require('../../utils/activity-read.js');
 const { clearRequestCache } = require('../../utils/api.js');
+const { hasRegistrationSummary, legacyRegistrations } = require('../../utils/registration-state.js');
+const { detailState, nextBoundary, hasLocation } = require('../../utils/detail-state.js');
+const { initialPhotoState, photoActions } = require('../../utils/detail-photos.js');
 const app = getApp();
+const MAX_MEMBER_FACES = 8;
 
-// 状态到CSS类名的映射
-const STATUS_CLASS_MAP = {
-  '报名中': 'registering',
-  '进行中': 'ongoing',
-  '已结束': 'ended',
-  '已取消': 'cancelled',
-  '已满员': 'full'
-};
+function memberFace(reg, avatar) {
+  return {
+    id: reg.id || reg.userId,
+    avatar: fixImageUrl(avatar || ''),
+    initial: getNameInitial(reg.name),
+    bgColor: getAvatarColor(reg.name)
+  };
+}
 
-// 获取状态对应的CSS类名
-const getStatusClass = (status) => {
-  return STATUS_CLASS_MAP[status] || '';
-};
+function groupPreview(selected, byGroup) {
+  const faces = byGroup?.get(selected?.id) || [];
+  const groupMembers = faces.slice(0, Number(selected?.joined) || 0);
+  return { groupMembers, groupFaceLimit: groupMembers.length };
+}
 
-const formatCheckinShortTime = (dateStr) => {
-  if (!dateStr) return '';
-  const raw = String(dateStr);
-  const date = raw.includes('T') ? new Date(raw) : new Date(raw.replace(/-/g, '/'));
-  if (isNaN(date.getTime())) return '';
-
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const hour = String(date.getHours()).padStart(2, '0');
-  const minute = String(date.getMinutes()).padStart(2, '0');
-  return `${month}-${day} ${hour}:${minute}`;
-};
+function selectedGroupState(detail, options, index, byGroup) {
+  const group = options[index] ? detail.groups[index] : null;
+  const selected = options[index];
+  return {
+    currentGroupIndex: index,
+    currentGroupId: selected ? selected.id : null,
+    selectedGroup: selected || null,
+    ...groupPreview(selected, byGroup),
+    notes: signupNotes(detail, group),
+    groupScrollTarget: selected ? 'group-' + index : ''
+  };
+}
 
 Page({
+  ...photoActions(activityPhotoAPI, wx, app),
   data: {
     id: '',
     detail: {},
     organizer: {},
     members: [],
-    allRegistrations: [], // 存储所有报名记录，用于分组筛选
+    faceLimit: 0,
+    groupMembers: [],
+    groupFaceLimit: 0,
     progress: 0,
-    feeInfo: '',
-    statusInfo: {},
-    canRegister: true,
-    registerButtonText: '报名', // 报名按钮文本
+    notes: {},
+    groupOptions: [],
+    selectedGroup: null,
+    canRegister: false,
+    registerButtonText: '立即报名',
     canCheckin: false,
     isRegistered: false,
     isCheckedIn: false,
-    checkinCheckedHint: '',
+    personalLabel: '', checkinAction: '', finalStatus: false,
     loading: true,
     hasLoadedOnce: false,
     currentGroupIndex: 0, // 当前查看的分组索引
@@ -81,18 +85,11 @@ Page({
     managementRole: '', // 'creator' 或 'admin'
     canEditOwnRegistration: false,
     canSupplementByCode: false,
-    activityPhotos: [],
-    activityPhotoCount: 0,
-    activityPhotoLimit: 10,
+    ...initialPhotoState(),
     canManagePhotos: false,
-    photoLoading: false,
-    photoLoadFailed: false,
-    photoUploading: false,
-    photoUploadProgress: 0,
-    photoUploadSummary: '',
-    failedPhotoCount: 0,
-    collapsedEndedInfo: false,
-    collapsedGroupRules: false,
+    descriptionExpanded: false,
+    longDescription: false,
+    collapsedRules: false,
     collapsedActivityDescription: false,
     showSupplementCodeModal: false,
     supplementCodeInput: '',
@@ -109,11 +106,20 @@ Page({
   },
 
   onMemberAvatarError(e) {
-    const index = Number(e.currentTarget.dataset.index);
-    if (!Number.isInteger(index) || index < 0 || index >= this.data.members.length) return;
-    const members = this.data.members.slice();
-    members[index] = { ...members[index], avatar: '' };
-    this.setData({ members });
+    const { index: rawIndex, groupId: rawGroupId, id } = e.currentTarget.dataset;
+    const groupId = String(rawGroupId ?? '');
+    const index = Number(rawIndex);
+    if (!Number.isInteger(index) || index < 0) return;
+    const grouped = !!groupId;
+    if (grouped && groupId !== this.data.currentGroupId) return;
+    const key = grouped ? 'groupMembers' : 'members';
+    const member = this.data[key][index];
+    if (!member || (id != null && member.id !== id)) return;
+    this.setData({ [key + '[' + index + '].avatar']: '' });
+    if (grouped) {
+      const cached = this._groupFaces?.get(groupId)?.[index];
+      if (cached && cached.id === member.id) cached.avatar = '';
+    }
   },
 
   noop() {},
@@ -147,10 +153,10 @@ Page({
       return {
         title: '链接不可用',
         icon: '/images/ui-icons-mini/refresh-v2/alert-gold.png',
-        reason: '当前分享链接无效，请联系活动组织者重新分享。',
-        hint: '请确认你打开的是最新的活动分享链接。',
+        reason: '当前活动入口已失效。',
+        hint: '请联系活动组织者确认最新入口。',
         modalTitle: '链接不可用',
-        modalContent: '当前分享链接无效，请联系活动组织者重新分享。'
+        modalContent: '当前活动入口已失效，请联系活动组织者。'
       };
     }
 
@@ -158,10 +164,10 @@ Page({
       return {
         title: '链接已失效',
         icon: '/images/ui-icons-mini/refresh-v2/alert-gold.png',
-        reason: '该活动已结束，当前分享链接已失效。',
+        reason: '该活动已结束，当前入口已失效。',
         hint: '如需查看活动记录，请联系活动组织者。',
         modalTitle: '链接已失效',
-        modalContent: '该活动已结束，当前分享链接已失效。'
+        modalContent: '该活动已结束，当前入口已失效。'
       };
     }
 
@@ -192,26 +198,35 @@ Page({
       return {
         title: '私密活动',
         icon: '/images/ui-icons-mini/refresh-v2/alert-gold.png',
-        reason: '该活动为私密活动，请通过组织者分享的有效入口查看。',
+        reason: '这是私密活动，请联系组织者确认访问权限。',
         hint: '如你已报名或参与管理，请登录对应账号后再查看。',
         modalTitle: '私密活动',
-        modalContent: '该活动为私密活动，请通过组织者分享的有效入口查看。'
+        modalContent: '这是私密活动，请联系组织者确认访问权限。'
       };
     }
 
     return {
       title: '加载失败',
       icon: '/images/ui-icons-mini/refresh-v2/alert-gold.png',
-      reason: text || '活动详情加载失败，请稍后重试。',
+      reason: '活动详情加载失败，请稍后重试。',
       hint: '请检查网络后重试，或返回活动列表。',
       modalTitle: '加载失败',
-      modalContent: text || '活动详情加载失败，请稍后重试。'
+      modalContent: '活动详情加载失败，请稍后重试。'
     };
   },
 
   showDetailError(errorState) {
+    this.resetPhotos();
+    this.clearBoundaryTimer();
+    this._groupFaces = null;
     const state = errorState || this.buildDetailErrorState('加载失败');
+    if (!state.requireLogin) {
+      this.setData({ shareToken: '', shareReady: false, detail: {}, faceLimit: 0, members: [],
+        activityPhotos: [], currentUserRegistration: null, canViewContact: false });
+      try { wx.hideShareMenu(); } catch (_) {}
+    }
     this.setData({
+      groupMembers: [], groupFaceLimit: 0,
       hasPermission: false,
       permissionDeniedTitle: state.title,
       permissionDeniedIcon: state.icon,
@@ -229,6 +244,7 @@ Page({
       confirmColor: '#3b82f6',
       success: (res) => {
         if (state.requireLogin && res.confirm) {
+          this._returningFromLogin = true;
           wx.navigateTo({ url: '/pages/auth/login' });
         }
       }
@@ -237,13 +253,13 @@ Page({
 
   onLoad(query) {
     // 确保ID是字符串类型，并去除可能的空格
-    const id = String(query.id || 'a1').trim();
+    const id = String(query.id || '').trim();
+    if (!id) {
+      this.showDetailError(this.buildDetailErrorState('活动不存在'));
+      return;
+    }
     const fromShare = query.from === 'share'; // 检查是否通过分享链接访问
     const shareToken = query.shareToken ? String(query.shareToken).trim() : '';
-
-    console.log('详情页接收到的原始 query:', query);
-    console.log('处理后的活动 ID:', id, '类型:', typeof id);
-    console.log('是否通过分享访问:', fromShare);
 
     // 私密活动的分享需要 shareToken；未准备好时先隐藏分享入口
     try {
@@ -256,21 +272,41 @@ Page({
   },
 
   onShow() {
+    this._hidden = false;
+    if (this._returningFromLogin) {
+      this._returningFromLogin = false;
+      if (app.checkLoginStatus()) this.loadActivityDetail(this.data.id);
+      else this.goBack();
+      return;
+    }
     if (this.data.id && this.data.hasLoadedOnce && !this.data.loading) {
       const currentUserId = app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '';
       let preferredGroupId = this.data.currentGroupId;
       if (this._loadedUserId !== currentUserId) {
+        this.resetPhotos();
         clearRequestCache();
+        this._returnTop = null;
+        this._scrollTop = 0;
         this._sessionGeneration = (this._sessionGeneration || 0) + 1;
         preferredGroupId = null;
         this.setData({
           loading: true,
           hasLoadedOnce: false,
+          currentGroupId: null,
+          selectedGroup: null,
+          groupOptions: [],
+          notes: {},
+          currentUserRegistration: null,
+          canViewContact: false,
+          shareReady: false,
+          shareToken: '',
+          fromShare: false,
           hasPermission: true,
           detail: {},
           organizer: {},
           members: [],
-          allRegistrations: [],
+          groupMembers: [], groupFaceLimit: 0,
+          faceLimit: 0,
           isRegistered: false,
           isCheckedIn: false,
           canManage: false,
@@ -282,19 +318,82 @@ Page({
           isApproved: false
         });
       }
+      // 系统相册返回时可能正处于上传或删除过程，避免覆盖正在进行的操作。
+      if (this._photos && this._photos.token !== (wx.getStorageSync('token') || '')) this.resetPhotos();
+      if (this._photos?.picking || this.data.photoUploading || this.data.photoDeleting) {
+        this.refreshTimeState();
+        return;
+      }
       this.loadActivityDetail(this.data.id, { preferredGroupId });
     }
   },
 
+  clearBoundaryTimer() {
+    if (this._boundaryTimer != null) clearTimeout(this._boundaryTimer);
+    this._boundaryTimer = null;
+  },
+
+  scheduleBoundary() {
+    this.clearBoundaryTimer();
+    if (this._hidden || this.data.finalStatus || !this.data.hasPermission ||
+        !this.data.hasLoadedOnce || typeof clearTimeout !== 'function') return;
+    const delay = nextBoundary(this.data.detail);
+    if (!delay) return;
+    this._boundaryTimer = setTimeout(() => this.refreshTimeState(), delay);
+  },
+
+  refreshTimeState() {
+    if (this._hidden || !this.data.hasLoadedOnce || !this.data.hasPermission) return;
+    const { detail, currentUserRegistration, groupOptions } = this.data;
+    const { status, ...state } = detailState(detail, currentUserRegistration, groupOptions);
+    this.setData({ ...state, 'detail.status': status });
+    this.scheduleBoundary();
+  },
+
+  measureDescription() {
+    if (this.data.finalStatus || !this.data.notes.introduction) return;
+    const query = wx.createSelectorQuery();
+    if (!query?.select) return;
+    const introduction = this.data.notes.introduction;
+    query.select('.description-measure').boundingClientRect();
+    query.select('.description-line').boundingClientRect();
+    query.exec(([body, line]) => {
+      if (this.data.notes.introduction !== introduction || !body?.height || !line?.height) return;
+      this.setData({ longDescription: body.height > 4 * line.height + 2 });
+    });
+  },
+
+  toggleDescriptionText() {
+    this.setData({ descriptionExpanded: !this.data.descriptionExpanded });
+  },
+
+  onPageScroll(event) {
+    this._scrollTop = event.scrollTop;
+  },
+
+  onHide() {
+    this._returnTop = this._scrollTop;
+    this._hidden = true;
+    this.clearBoundaryTimer();
+  },
+
+  onUnload() {
+    this.onHide();
+    this._photos = null;
+    this._sessionGeneration = (this._sessionGeneration || 0) + 1;
+    this._groupFaces = null;
+  },
+
   // 加载活动详情
   async loadActivityDetail(id, options = {}) {
+    const initialGroupId = this.data.currentGroupId;
     const preferredGroupId = Object.prototype.hasOwnProperty.call(options, 'preferredGroupId')
       ? options.preferredGroupId
       : this.data.currentGroupId;
     const generation = (this._sessionGeneration || 0) + 1;
     this._sessionGeneration = generation;
+    this._groupFaces = null;
     const requestToken = wx.getStorageSync('token') || '';
-    const requestUserId = app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '';
     try {
       wx.showLoading({ title: '加载中...' });
 
@@ -313,10 +412,8 @@ Page({
           try {
             const { getSecureStorage } = require('../../utils/security.js');
             currentUserId = getSecureStorage('currentUserId');
-            console.log('✅ 从存储读取到 currentUserId:', currentUserId);
           } catch (err) {
             currentUserId = wx.getStorageSync('currentUserId');
-            console.log('✅ 从普通存储读取到 currentUserId:', currentUserId);
           }
 
           // 更新全局数据
@@ -326,7 +423,9 @@ Page({
         }
       }
 
-      console.log('用户登录状态:', isLoggedIn, '当前用户ID:', currentUserId);
+      const requestUserId = currentUserId || '';
+      const sessionChanged = () => (wx.getStorageSync('token') || '') !== requestToken
+        || (app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '') !== requestUserId;
       // ========== 登录状态检查结束 ==========
 
       // 分享进入：未登录先拦截（避免直接展示“加载失败”）
@@ -341,6 +440,7 @@ Page({
           confirmColor: '#3b82f6',
           success: (res) => {
             if (res.confirm) {
+                this._returningFromLogin = true;
               wx.navigateTo({ url: '/pages/auth/login' });
             } else {
               this.goBack();
@@ -354,18 +454,15 @@ Page({
       if (this.data.fromShare) detailParams.from = 'share';
       if (this.data.shareToken) detailParams.shareToken = this.data.shareToken;
 
-      // 并行请求活动详情和报名记录
       const [detailResult, registrationsResult] = await Promise.all([
         activityAPI.getDetail(id, detailParams),
-        registrationAPI.getByActivity(id, { page: 0, size: 100 })
+        registrationAPI.getByActivity(id, { page: 0, size: MAX_MEMBER_FACES, status: 'approved',
+          shareToken: detailParams.shareToken }).catch(() => null)
       ]);
 
-      if (generation !== this._sessionGeneration) {
-        wx.hideLoading();
-        return;
-      }
-      if ((wx.getStorageSync('token') || '') !== requestToken || (app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '') !== requestUserId) {
-        this.setData({ loading: false, hasLoadedOnce: false, detail: {}, organizer: {}, members: [], allRegistrations: [], isRegistered: false, isCheckedIn: false, canManage: false, isFavorited: false });
+      if (generation !== this._sessionGeneration) return;
+      if (sessionChanged()) {
+        this.setData({ loading: false, hasLoadedOnce: false });
         wx.hideLoading();
         return;
       }
@@ -378,46 +475,37 @@ Page({
       const detail = detailResult.data;
 
       if (!detail) {
-        wx.hideLoading();
-        wx.showToast({ title: '活动不存在', icon: 'none' });
+        throw new Error('活动不存在');
+      }
+
+      const entries = result => {
+        const rows = result?.code === 0 && (result.data?.content || result.data);
+        return Array.isArray(rows) ? rows : [];
+      };
+      const allRegistrations = entries(registrationsResult);
+      // 普通名单只有已通过成员。按场返回的本人状态还包含尚未审核的申请。
+      let ownRegistration = detail.myRegistration;
+      if (currentUserId && !hasRegistrationSummary(detail)) {
+        const legacy = await legacyRegistrations(registrationAPI, [detail]);
+        ownRegistration = legacy.get(String(id)) || allRegistrations.find(r => String(r.userId) === String(currentUserId));
+        if (ownRegistration?.userId != null && String(ownRegistration.userId) !== String(currentUserId)) {
+          ownRegistration = null;
+        }
+      }
+      if (generation !== this._sessionGeneration || sessionChanged()) {
+        if (generation === this._sessionGeneration) wx.hideLoading();
         return;
       }
-
-      // 私密活动：确保 shareToken 就绪后再开放分享（避免分享出去的链接不带 token）
-      await this.ensurePrivateShareTokenReady(detail, id, isLoggedIn);
-
-      // 【调试】输出活动详细数据，帮助排查问题
-      console.log('===== 活动详情数据 =====');
-      console.log('活动标题:', detail.title);
-      console.log('活动ID:', detail.id);
-      console.log('total字段:', detail.total, '类型:', typeof detail.total);
-      console.log('joined字段:', detail.joined, '类型:', typeof detail.joined);
-      console.log('hasGroups:', detail.hasGroups);
-      if (detail.groups) {
-        console.log('分组数据:', JSON.stringify(detail.groups));
-      }
-      console.log('======================');
-
-      console.log('成功加载活动详情:', detail.title);
-
-      // ========== 权限检查 ==========
-      // 获取当前用户的报名记录（从活动报名列表中筛选）
-      const allRegistrations = registrationsResult.code === 0
-        ? (registrationsResult.data.content || registrationsResult.data || [])
-        : [];
-      const currentUserRegistrations = allRegistrations.filter(r => r.userId === currentUserId);
-
-      console.log('当前用户的报名记录:', currentUserRegistrations);
+      const currentUserRegistrations = currentUserId && ownRegistration ? [ownRegistration] : [];
 
       // 检查用户是否有权查看此活动（私密活动等）
       const permissionCheck = checkActivityViewPermission(
         detail,
         currentUserId,
         currentUserRegistrations, // 传入当前用户的报名记录
-        this.data.fromShare
+        this.data.fromShare && !!this.data.shareToken
       );
 
-      console.log('权限检查结果:', permissionCheck);
 
       // 如果没有权限，显示无权限页面
       if (!permissionCheck.hasPermission) {
@@ -425,7 +513,9 @@ Page({
         this.showDetailError(this.buildDetailErrorState(permissionCheck.reason));
         return;
       }
-      // ========== 权限检查结束 ==========
+      // 通过访问校验后再准备私密活动的原生菜单。
+      await this.ensurePrivateShareTokenReady(detail, id, isLoggedIn);
+      if (generation !== this._sessionGeneration) return;
 
       // 获取组织者信息
       let organizerInfo = {
@@ -458,7 +548,7 @@ Page({
           };
         }
       } catch (err) {
-        console.warn('获取组织者信息失败，使用默认信息:', err);
+        console.warn('获取组织者信息失败，使用默认信息');
         organizerInfo = {
           ...organizerInfo,
           initial: getNameInitial(organizerInfo.name),
@@ -466,195 +556,20 @@ Page({
         };
       }
 
-      // 【修复】分离已审核报名记录（用于显示）和所有报名记录（用于判断isRegistered）
-      // 显示用的报名记录：只显示已通过审核的
       const activityRegs = allRegistrations.filter(r => r.status === 'approved');
-      // 判断用的报名记录：包含所有状态（approved, pending, rejected）
-      const allStatusRegs = allRegistrations;
+      const currentUserRegistration = currentUserRegistrations.find(r =>
+        r.status === 'approved' || r.status === 'pending') || null;
+      const isRegistered = !!currentUserRegistration;
+      const isApproved = isRegistered && currentUserRegistration.status === 'approved';
 
-      // 首次进入默认显示第一个分组；页面从子页面返回刷新时尽量恢复原分组。
-      const groups = detail.hasGroups && Array.isArray(detail.groups) ? detail.groups : [];
-      const restoredGroupIndex = preferredGroupId === null || preferredGroupId === undefined
-        ? -1
-        : groups.findIndex(group => String(group.id) === String(preferredGroupId));
-      const currentGroupIndex = restoredGroupIndex >= 0 ? restoredGroupIndex : 0;
-      const currentGroupId = groups.length > 0 ? groups[currentGroupIndex].id : null;
-
-      const filteredRegs = currentGroupId
-        ? activityRegs.filter(r => r.groupId === currentGroupId)
-        : activityRegs;
-
-      const members = filteredRegs.map(reg => ({
-        id: reg.userId,
-        name: reg.name, // 使用报名时填写的昵称
-        avatar: fixImageUrl(reg.userAvatar || ''), // 使用用户头像（如果后端返回）并修复URL
-        initial: getNameInitial(reg.name), // 生成首字母用于头像显示
-        bgColor: getAvatarColor(reg.name), // 生成背景色
-        groupId: reg.groupId
+      const optionsList = groupOptions(detail).map(group => ({
+        ...group,
+        mine: group.id && group.id === String(currentUserRegistration?.groupId ?? '')
+          ? (isApproved ? '我的分组' : '申请中') : ''
       }));
-
-      // 存储所有报名记录，用于分组切换时筛选
-      const allApprovedRegs = activityRegs;
-
-      // 计算进度
-      const progress = Math.min(100, Math.round((detail.joined / detail.total) * 100));
-
-      // 生成费用说明
-      let feeInfo = '';
-      if (detail.feeType === '免费') {
-        feeInfo = '本次活动免费参加';
-      } else if (detail.feeType === 'AA') {
-        feeInfo = `本次活动采用AA制，预估每人${formatMoney(detail.fee)}`;
-      } else {
-        feeInfo = `本次活动费用${formatMoney(detail.fee)}/人`;
-      }
-
-      // 动态计算活动状态（根据时间）
-      const dynamicStatus = calculateActivityStatus(detail);
-      const statusInfo = formatActivityStatus(dynamicStatus);
-
-      // 判断是否可以报名
-      // 【修复】不再使用parseDate处理截止时间，避免null值被错误处理为当前时间
-      const now = new Date();
-
-      // 检查报名截止时间
-      let isBeforeDeadline = true;  // 默认允许报名
-      if (detail.registerDeadline) {
-        // 【修复】直接使用ISO格式，现代浏览器都支持
-        // 不再使用 replace(/-/g, '/') 转换，避免破坏ISO格式
-        let deadlineStr = detail.registerDeadline;
-
-        // 如果缺少秒数，补充 :00
-        if (deadlineStr.length === 16 && deadlineStr.includes('T')) {
-          deadlineStr += ':00';
-        }
-
-        const deadline = new Date(deadlineStr);
-        isBeforeDeadline = now < deadline;
-
-        console.log('报名截止时间检查:', {
-          registerDeadline: detail.registerDeadline,
-          deadlineStr: deadlineStr,
-          now: now.toISOString(),
-          deadline: deadline.toISOString(),
-          isBeforeDeadline,
-          nowTime: now.getTime(),
-          deadlineTime: deadline.getTime(),
-          isValidDate: !isNaN(deadline.getTime())
-        });
-      } else {
-        console.log('未设置报名截止时间，默认允许报名');
-      }
-
-      // 【修复】增加对total字段的有效性检查,防止因total为null/undefined/0导致误判
-      // 如果 total 无效（null/undefined/0），视为没有人数限制，允许报名
-      const hasValidTotal = detail.total && detail.total > 0;
-      let hasCapacity = true;  // 默认允许报名
-
-      if (hasValidTotal) {
-        // 只有在 total 有效的情况下才检查容量
-        hasCapacity = (detail.joined || 0) < detail.total;
-      } else {
-        // total 无效时，记录警告但仍允许报名（避免误判为满员）
-        console.warn('活动人数上限配置异常:', {
-          activityId: detail.id,
-          title: detail.title,
-          total: detail.total,
-          joined: detail.joined
-        });
-      }
-
-      const canRegister = isBeforeDeadline && hasCapacity;
-
-      // 计算报名按钮文本（用于显示截止原因）
-      let registerButtonText = '报名';
-      if (!canRegister) {
-        if (!isBeforeDeadline) {
-          registerButtonText = '报名已截止';
-        } else if (!hasCapacity) {
-          registerButtonText = '活动已满员';
-        }
-      }
-
-      console.log('canRegister计算:', {
-        isBeforeDeadline,
-        hasValidTotal,
-        hasCapacity,
-        canRegister
-      });
-
-      // 判断是否可以签到（活动开始前30分钟 至 活动结束时间）
-      const needCheckin = detail.needCheckin !== false;
-      const canCheckin = needCheckin && isInCheckinWindow(detail.startTime, 30, detail.endTime);
-
-      // 【调试】输出签到相关的状态信息
-      console.log('===== 签到状态调试 =====');
-      console.log('活动标题:', detail.title);
-      console.log('活动状态 (dynamicStatus):', dynamicStatus);
-      console.log('开始时间 (startTime):', detail.startTime);
-      console.log('结束时间 (endTime):', detail.endTime);
-      console.log('当前时间:', new Date().toISOString());
-      console.log('canCheckin (签到时间窗口):', canCheckin);
-      console.log('isApproved (是否已审核通过):', isApproved);
-      console.log('isRegistered (是否已报名):', isRegistered);
-      console.log('是否显示签到按钮:', isApproved && dynamicStatus === '进行中');
-      console.log('======================');
-
-      // 【新增】生成签到时间提示
-      let checkinTimeHint = '';
-      if (needCheckin && !canCheckin && detail.startTime) {
-        const now = new Date();
-        const startTime = new Date(detail.startTime);
-        const checkinStartTime = new Date(startTime.getTime() - 30 * 60 * 1000); // 开始前30分钟
-        const endTime = detail.endTime ? new Date(detail.endTime) : null;
-
-        if (now < checkinStartTime) {
-          // 签到未开始
-          const minutes = Math.ceil((checkinStartTime - now) / (60 * 1000));
-          if (minutes > 60) {
-            const hours = Math.floor(minutes / 60);
-            checkinTimeHint = `签到将在活动开始前30分钟开放（约${hours}小时后）`;
-          } else {
-            checkinTimeHint = `签到将在活动开始前30分钟开放（约${minutes}分钟后）`;
-          }
-        } else if (endTime && now > endTime) {
-          // 签到已结束
-          checkinTimeHint = '签到时间已过';
-        }
-      }
-
-      // ========== 【关键】检查当前用户是否已报名 ==========
-      // 【修复】使用 allStatusRegs 而不是 activityRegs，确保能检测到 pending 状态的报名
-      let isRegistered = false;
-      let isApproved = false;  // 【新增】是否已审核通过
-      let currentUserRegistration = null;  // 【新增】保存当前用户的报名记录
-      if (currentUserId) {
-        // 只有登录用户才检查是否已报名（包含所有状态）
-        currentUserRegistration = allStatusRegs.find(r =>
-          r.userId === currentUserId &&
-          (r.status === 'approved' || r.status === 'pending')
-        );
-        isRegistered = !!currentUserRegistration;
-        // 只有审核通过的用户才算真正"已批准"，可以签到
-        isApproved = currentUserRegistration && currentUserRegistration.status === 'approved';
-      }
-      console.log('是否已报名:', isRegistered, '是否已审核通过:', isApproved, '(登录状态:', !!currentUserId, ')');
-      if (currentUserRegistration) {
-        console.log('当前用户的报名ID:', currentUserRegistration.id, '状态:', currentUserRegistration.status);
-      }
-      // ========== 报名状态检查结束 ==========
-
-      let isCheckedIn = false;
-      let checkinCheckedHint = '';
-      if (currentUserRegistration) {
-        const checkinStatus = currentUserRegistration.checkinStatus;
-        const checkinTime = currentUserRegistration.checkinTime;
-        isCheckedIn = needCheckin && (checkinStatus === 'checked' || checkinStatus === 'late' || !!checkinTime);
-        if (isCheckedIn) {
-          const shortTime = formatCheckinShortTime(checkinTime);
-          checkinCheckedHint = shortTime ? `已于 ${shortTime} 签到` : '已完成签到';
-        }
-      }
+      // 顶部进度和头像都代表整场，切换报名分组不改变名单。
+      const members = activityRegs.slice(0, Math.min(Number(detail.joined) || 0, MAX_MEMBER_FACES))
+        .map(reg => memberFace(reg, reg.userAvatar));
 
       // 检查管理权限（只有登录用户才能管理）
       const managementPermission = currentUserId
@@ -664,10 +579,7 @@ Page({
       // 判断是否可以查看联系方式
       // 规则：已报名且审核通过的用户、管理员、组织者都可以查看
       // 游客无法查看联系方式
-      const isOrganizer = currentUserId && currentUserId === detail.organizerId;
-      const isAdministrator = currentUserId && detail.administrators && detail.administrators.some(admin => (admin.id || admin.userId) === currentUserId);
-      // 联系方式查看口径：仅审核通过(approved)的报名者 / 组织者 / 管理员可见（pending 不算）
-      const canViewContact = currentUserId && (isApproved || isOrganizer || isAdministrator || managementPermission.hasPermission);
+      const canViewContact = !!currentUserId && (isApproved || managementPermission.hasPermission);
 
       // 检查是否已收藏（从后端API获取）
       let isFavorited = false;
@@ -678,7 +590,7 @@ Page({
             isFavorited = favoriteResult.data?.favorited || false;
           }
         } catch (err) {
-          console.warn('检查收藏状态失败，使用默认值false:', err);
+          console.warn('检查收藏状态失败，使用默认值false');
         }
       }
 
@@ -686,10 +598,8 @@ Page({
       const extra = {
         organizer: organizerInfo.name,
         organizerInitial: organizerInfo.initial,
-        deadline: detail.registerDeadline || '活动开始前',
-        addressDetail: detail.address || '详细地址待确定',
-        feeInfo: feeInfo,
-        activityId: detail.id
+        hasLocation: hasLocation(detail),
+        addressDetail: detail.address?.trim() && detail.address.trim() !== detail.place?.trim() ? detail.address.trim() : ''
       };
 
       // 公开/私密标识（两种都显示；兼容布尔/字符串/数字；默认按“公开”处理，除非明确为 false）
@@ -698,77 +608,82 @@ Page({
       const privacyText = isHidden ? '已下架' : (normalizedIsPublic ? '公开' : '私密');
       const privacyClass = isHidden ? 'hidden' : (normalizedIsPublic ? 'public' : 'private');
 
-      // 设置活动详情（使用动态计算的状态）
+      const { status: dynamicStatus, ...state } = detailState(detail, currentUserRegistration, optionsList);
       const enrichedDetail = {
         ...detail,
         status: dynamicStatus, // 使用动态计算的状态
-        statusClass: getStatusClass(dynamicStatus), // 添加状态CSS类名
+        timeRange: activityTimeLabel(detail, { showOtherYears: true }),
         imageUrl: getActivityImage(detail.image, detail.type), // 添加图片URL（自定义或默认）
         privacyText,
         privacyClass
       };
 
-      const activityEndTime = detail.endTime ? parseDate(detail.endTime) : null;
-      const activityEndedForEdit = dynamicStatus === '已结束'
-        || (activityEndTime && Date.now() > activityEndTime.getTime());
-      const canEditOwnRegistration = !!(
-        isRegistered
-        && currentUserRegistration
-        && currentUserRegistration.id
-        && !activityEndedForEdit
-        && dynamicStatus !== '已取消'
-      );
-      const canSupplementByCode = !isRegistered && dynamicStatus === '进行中' && detail.status !== 'cancelled';
-
+      if (generation !== this._sessionGeneration) return;
+      if (sessionChanged()) {
+        this.setData({ loading: false, hasLoadedOnce: false });
+        wx.hideLoading();
+        return;
+      }
+      // 刷新期间手动切换的组优先，首次进入则优先定位本人报名的组。
+      const targetGroup = this.data.currentGroupId !== initialGroupId
+        ? this.data.currentGroupId : preferredGroupId ?? currentUserRegistration?.groupId;
+      const restoredGroupIndex = optionsList.findIndex(group => group.id === String(targetGroup));
+      const groupState = selectedGroupState(detail, optionsList, Math.max(0, restoredGroupIndex));
+      const returning = this.data.hasLoadedOnce && this._loadedUserId === requestUserId &&
+        String(this.data.detail.id) === String(id);
+      const restoreTop = returning && this._returnTop > 0 && !this._scrollTop ? this._returnTop : 0;
+      this._returnTop = null;
+      const keepPanels = returning && this.data.finalStatus === state.finalStatus;
+      const canSeePhotos = managementPermission.hasPermission || isApproved;
+      if (!canSeePhotos || !returning || this._photos?.token !== requestToken) this.resetPhotos();
       this.setData({
+        hasPermission: true,
         detail: enrichedDetail,
         organizer: organizerInfo,
         members,
-        allRegistrations: allApprovedRegs, // 存储所有已审核通过的报名记录
-        progress,
-        feeInfo,
-        extra,
-        statusInfo,
-        canRegister,
-        registerButtonText, // 报名按钮文本
-        canCheckin,
-        checkinTimeHint, // 【新增】签到时间提示
+        faceLimit: members.length,
+        ...state,
         isRegistered,
         isApproved,  // 【新增】是否已审核通过（用于控制签到功能显示）
-        isCheckedIn,
-        checkinCheckedHint,
         currentUserRegistration,  // 【新增】保存当前用户的报名记录
         hasLoadedOnce: true,
-        currentGroupIndex,
-        currentGroupId,
+        groupOptions: optionsList,
+        ...groupState,
         canManage: managementPermission.hasPermission,
         managementRole: managementPermission.role || '',
-        canEditOwnRegistration,
-        canSupplementByCode,
         canViewContact, // 是否可以查看联系方式
-        activityPhotos: [],
-        activityPhotoCount: 0,
         canManagePhotos: managementPermission.hasPermission,
-        collapsedEndedInfo: dynamicStatus === '已结束',
-        collapsedGroupRules: dynamicStatus === '已结束',
-        collapsedActivityDescription: dynamicStatus === '已结束',
+        photoLoading: canSeePhotos,
+        managingPhotos: false,
+        collapsedRules: keepPanels ? this.data.collapsedRules : state.finalStatus,
+        collapsedActivityDescription: keepPanels ? this.data.collapsedActivityDescription : state.finalStatus,
+        descriptionExpanded: returning && this.data.descriptionExpanded,
+        longDescription: returning && this.data.notes.introduction === groupState.notes.introduction && this.data.longDescription,
         isFavorited, // 是否已收藏
         loading: false
+      }, () => {
+        this.fitMemberFaces();
+        this.measureDescription();
+        if (restoreTop && !this._scrollTop && !this._hidden && generation === this._sessionGeneration) {
+          wx.pageScrollTo({ scrollTop: restoreTop, duration: 0 });
+        }
       });
+      this.scheduleBoundary();
       this._loadedUserId = requestUserId;
 
       wx.hideLoading();
+      this.loadGroupFaces(id, generation, sessionChanged);
       if (managementPermission.hasPermission || isApproved) {
         this.loadActivityPhotos(id);
       }
     } catch (err) {
-      wx.hideLoading();
       if (generation !== this._sessionGeneration) return;
-      if ((wx.getStorageSync('token') || '') !== requestToken || (app.checkLoginStatus() ? (app.globalData.currentUserId || '') : '') !== requestUserId) {
-        this.setData({ loading: false, hasLoadedOnce: false, detail: {}, organizer: {}, members: [], allRegistrations: [], isRegistered: false, isCheckedIn: false, canManage: false, isFavorited: false });
+      wx.hideLoading();
+      if ((wx.getStorageSync('token') || '') !== requestToken) {
+        this.setData({ loading: false, hasLoadedOnce: false });
         return;
       }
-      console.error('加载活动详情失败:', err);
+      console.error('加载活动详情失败');
 
       const message = (err && err.message) ? String(err.message) : '加载失败';
 
@@ -776,211 +691,29 @@ Page({
     }
   },
 
-  async loadActivityPhotos(activityId = this.data.id) {
-    if (!activityId || (!this.data.canManagePhotos && !this.data.isApproved)) return;
-    const requestUserId = app.globalData.currentUserId || '';
-    const requestToken = wx.getStorageSync('token') || '';
-    this.setData({ photoLoading: true, photoLoadFailed: false });
-    try {
-      const response = await activityPhotoAPI.list(activityId);
-      if (requestUserId !== (app.globalData.currentUserId || '')
-        || requestToken !== (wx.getStorageSync('token') || '')) return;
-      if (!response || response.code !== 0 || !response.data) return;
-      const photos = Array.isArray(response.data.photos) ? response.data.photos : [];
-      const photosWithLocalImages = await Promise.all(photos.map(async (photo) => {
-        try {
-          const displayUrl = await activityPhotoAPI.downloadImage(photo.imageUrl);
-          return { ...photo, displayUrl };
-        } catch (error) {
-          console.warn('加载活动记录图片失败:', photo.id, error);
-          return { ...photo, displayUrl: '' };
-        }
-      }));
-      if (requestUserId !== (app.globalData.currentUserId || '')
-        || requestToken !== (wx.getStorageSync('token') || '')) return;
-      this.setData({
-        activityPhotos: photosWithLocalImages,
-        activityPhotoCount: Number(response.data.count) || photos.length,
-        activityPhotoLimit: Number(response.data.limit) || 10,
-        canManagePhotos: response.data.canManage === true,
-        photoLoading: false,
-        photoLoadFailed: false
-      });
-    } catch (error) {
-      console.warn('加载活动记录失败:', error);
-      if (requestUserId === (app.globalData.currentUserId || '')
-        && requestToken === (wx.getStorageSync('token') || '')) {
-        this.setData({ photoLoading: false, photoLoadFailed: true });
-      }
+  openActivityRecap() {
+    if (!this.data.canManage || !this.data.canManagePhotos || this.data.detail.status !== '已结束' || this.data.detail.isHidden) return;
+    wx.navigateTo({ url: `/pkg-biz/activity-recap/manage/index?activityId=${encodeURIComponent(this.data.id)}` });
+  },
+
+  scrollToRules() {
+    const scroll = () => wx.pageScrollTo({ selector: '#signup-rules', duration: 240 });
+    if (this.data.collapsedRules) {
+      this.setData({ collapsedRules: false }, scroll);
+    } else {
+      scroll();
     }
   },
 
-  retryLoadActivityPhotos() {
-    this.loadActivityPhotos(this.data.id);
-  },
-
-  toggleEndedInfo() {
-    if (this.data.detail.status !== '已结束') return;
-    this.setData({ collapsedEndedInfo: !this.data.collapsedEndedInfo });
-  },
-
-  toggleGroupRules() {
-    if (this.data.detail.status !== '已结束') return;
-    this.setData({ collapsedGroupRules: !this.data.collapsedGroupRules });
+  toggleRules() {
+    if (this.data.finalStatus) {
+      this.setData({ collapsedRules: !this.data.collapsedRules });
+    }
   },
 
   toggleActivityDescription() {
-    if (this.data.detail.status !== '已结束') return;
+    if (!this.data.finalStatus) return;
     this.setData({ collapsedActivityDescription: !this.data.collapsedActivityDescription });
-  },
-
-  async addActivityPhotos() {
-    if (!this.data.canManagePhotos || this.data.photoUploading) return;
-    const remaining = Math.max(0, this.data.activityPhotoLimit - this.data.activityPhotoCount);
-    if (!remaining) {
-      wx.showToast({ title: '活动记录已达10张上限', icon: 'none' });
-      return;
-    }
-    wx.showActionSheet({
-      itemList: ['拍照', '从相册选择'],
-      success: (result) => this.chooseActivityPhotos(result.tapIndex === 0 ? 'camera' : 'album', remaining),
-      fail: () => {}
-    });
-  },
-
-  chooseActivityPhotos(sourceType, remaining) {
-    wx.chooseMedia({
-      count: Math.min(remaining, 9),
-      mediaType: ['image'],
-      sourceType: [sourceType],
-      sizeType: ['compressed'],
-      success: async (result) => {
-        const files = Array.isArray(result.tempFiles) ? result.tempFiles : [];
-        if (!files.length) return;
-        await this.uploadActivityPhotoBatch(files.slice(0, remaining));
-      },
-      fail: (error) => {
-        if (error && !String(error.errMsg || '').includes('cancel')) {
-          wx.showToast({ title: '无法获取图片，请重试', icon: 'none' });
-        }
-      }
-    });
-  },
-
-  async compressActivityPhoto(filePath) {
-    const getFileSize = (path) => new Promise((resolve) => {
-      wx.getFileInfo({ filePath: path, success: (result) => resolve(result.size || 0), fail: () => resolve(0) });
-    });
-    let compressedPath = filePath;
-    let size = await getFileSize(compressedPath);
-    for (const quality of [80, 65, 50, 35]) {
-      if (size > 1024 * 1024 && typeof wx.compressImage === 'function') {
-        try {
-          const result = await new Promise((resolve, reject) => wx.compressImage({
-            src: compressedPath, quality,
-            success: resolve,
-            fail: reject
-          }));
-          compressedPath = result.tempFilePath || compressedPath;
-          size = await getFileSize(compressedPath);
-        } catch (error) {
-          break;
-        }
-      }
-    }
-    if (size > 1024 * 1024) throw new Error('图片压缩后仍超过1MB，请换一张图片或使用其他压缩方式');
-    return compressedPath;
-  },
-
-  async uploadActivityPhotoBatch(files) {
-    if (!this.data.canManagePhotos || this.data.photoUploading) return;
-    this.setData({ photoUploading: true, photoUploadProgress: 0, photoUploadSummary: `准备上传 ${files.length} 张图片` });
-    let succeeded = 0;
-    const failures = [];
-    try {
-      for (let index = 0; index < files.length; index += 1) {
-        const file = files[index];
-        this.setData({
-          photoUploadProgress: Math.round((index / files.length) * 100),
-          photoUploadSummary: `正在上传第 ${index + 1}/${files.length} 张`
-        });
-        try {
-          const compressedPath = await this.compressActivityPhoto(file.tempFilePath);
-          await activityPhotoAPI.upload(this.data.id, compressedPath, (progress) => {
-            const overall = Math.round(((index + progress / 100) / files.length) * 100);
-            this.setData({ photoUploadProgress: overall });
-          });
-          succeeded += 1;
-        } catch (error) {
-          failures.push({ file, message: error.message || '上传失败' });
-        }
-      }
-      await this.loadActivityPhotos(this.data.id);
-      if (failures.length) {
-        this._failedActivityPhotoFiles = failures.map((item) => item.file);
-        this.setData({ photoUploadSummary: `已完成 ${succeeded} 张，${failures.length} 张失败`, failedPhotoCount: failures.length });
-        wx.showModal({
-          title: '部分图片未上传',
-          content: `${succeeded} 张已保存，${failures.length} 张失败。您可以重新选择失败图片后再试。`,
-          showCancel: false,
-          confirmText: '知道了'
-        });
-      } else {
-        this._failedActivityPhotoFiles = [];
-        this.setData({ failedPhotoCount: 0 });
-        this.setData({ photoUploadProgress: 100, photoUploadSummary: `已成功添加 ${succeeded} 张` });
-        wx.showToast({ title: `已添加${succeeded}张图片`, icon: 'success' });
-      }
-    } finally {
-      if (this.data.failedPhotoCount > 0) {
-        this.setData({ photoUploading: false });
-      } else {
-        setTimeout(() => this.setData({ photoUploading: false, photoUploadSummary: '' }), 1200);
-      }
-    }
-  },
-
-  retryFailedActivityPhotos() {
-    const files = this._failedActivityPhotoFiles || [];
-    this._failedActivityPhotoFiles = [];
-    this.setData({ failedPhotoCount: 0, photoUploadSummary: '' });
-    if (files.length) this.uploadActivityPhotoBatch(files);
-  },
-
-  previewActivityPhoto(event) {
-    const index = Number(event.currentTarget.dataset.index);
-    const urls = this.data.activityPhotos.map((photo) => photo.displayUrl).filter(Boolean);
-    const currentPhoto = this.data.activityPhotos[index];
-    const current = currentPhoto && currentPhoto.displayUrl;
-    if (!current) return;
-    wx.previewImage({ current, urls });
-  },
-
-  deleteActivityPhoto(event) {
-    if (!this.data.canManagePhotos) return;
-    const photoId = String(event.currentTarget.dataset.id || '');
-    const photo = this.data.activityPhotos.find((item) => item.id === photoId);
-    if (!photoId || !photo) return;
-    wx.showModal({
-      title: '删除这张活动记录？',
-      content: '删除后该图片将从活动记录中移除，其他活动成员也将无法查看。',
-      confirmText: '删除',
-      confirmColor: '#d64b45',
-      success: async (result) => {
-        if (!result.confirm) return;
-        try {
-          const response = await activityPhotoAPI.remove(this.data.id, photoId);
-          if (!response || response.code !== 0) throw new Error(response?.message || '删除失败');
-          this.setData({
-            activityPhotos: this.data.activityPhotos.filter((item) => item.id !== photoId),
-            activityPhotoCount: Math.max(0, this.data.activityPhotoCount - 1)
-          });
-          wx.showToast({ title: '已删除', icon: 'success' });
-        } catch (error) {
-          wx.showToast({ title: error.message || '删除失败，请重试', icon: 'none' });
-        }
-      }
-    });
   },
 
   // 私密活动：拉取 shareToken 并控制分享入口
@@ -1025,18 +758,54 @@ Page({
     // 获取失败：按方案A，禁用分享并提示
     this.setData({ shareReady: false });
     try { wx.hideShareMenu(); } catch (e) {}
-    wx.showToast({ title: '分享链接生成失败，请稍后重试', icon: 'none', duration: 2500 });
+    wx.showToast({ title: '暂时无法验证活动入口，请稍后重试', icon: 'none' });
+  },
+
+  async loadGroupFaces(id, generation, sessionChanged) {
+    const { groupOptions, detail, shareToken } = this.data;
+    if (groupOptions.length < 2 || !groupOptions.some(group => group.joined > 0)) return;
+    const params = detail.isPublic === false && shareToken ? { shareToken } : {};
+    try {
+      const result = await registrationAPI.getParticipants(id, params, { silent: true });
+      if (generation !== this._sessionGeneration || sessionChanged() || !this.data.hasPermission) return;
+      if (result?.code !== 0 || !Array.isArray(result.data)) return;
+      // 成员接口仅返回已通过的报名。每组只暂存一行头像，不保存报名资料。
+      const byGroup = new Map();
+      for (const group of groupOptions) {
+        if (group.id && group.joined > 0) byGroup.set(group.id, []);
+      }
+      for (const row of result.data) {
+        if (row?.groupId == null || (row.status && row.status !== 'approved')) continue;
+        const faces = byGroup.get(String(row.groupId));
+        if (faces && faces.length < MAX_MEMBER_FACES) faces.push(memberFace(row, row.avatar));
+      }
+      this._groupFaces = byGroup;
+      this.setData(groupPreview(this.data.selectedGroup, byGroup), () => this.fitMemberFaces(true));
+    } catch (_) {
+      // 预览不可用时仍允许进入成员页，不影响报名。
+    }
+  },
+
+  viewGroupMembers() {
+    const { id, detail, selectedGroup, groupOptions } = this.data;
+    if (groupOptions.length < 2 || !selectedGroup?.id || !(selectedGroup.joined > 0)) return;
+    wx.navigateTo({
+      url: '/pages/participants/index?activityId=' + encodeURIComponent(id) +
+        '&activityTitle=' + encodeURIComponent(detail.title || '活动') +
+        '&groupId=' + encodeURIComponent(selectedGroup.id) +
+        '&groupName=' + encodeURIComponent(selectedGroup.name || '当前分组')
+    });
   },
 
   // 切换分组
   switchGroup(e) {
-    const index = e.currentTarget.dataset.index;
-    const { detail } = this.data;
-    const groupId = detail && detail.groups && detail.groups[index] ? detail.groups[index].id : null;
-    this.setData({ currentGroupIndex: index, currentGroupId: groupId });
-
-    // 更新参与成员列表，显示当前分组的成员
-    this.updateMembersByGroup(index);
+    const index = Number(e.currentTarget.dataset.index);
+    const { detail, groupOptions: optionsList } = this.data;
+    if (!optionsList[index]) return;
+    this.setData(selectedGroupState(detail, optionsList, index, this._groupFaces), () => {
+      this.fitMemberFaces(true);
+      this.measureDescription();
+    });
   },
 
   // 进入报名管理（按当前分组范围）
@@ -1056,47 +825,9 @@ Page({
     wx.navigateTo({ url });
   },
 
-  // 根据分组更新参与成员列表
-  updateMembersByGroup(groupIndex) {
-    const { detail, allRegistrations } = this.data;
-
-    if (!detail.hasGroups || !detail.groups || detail.groups.length === 0) {
-      return;
-    }
-
-    const currentGroup = detail.groups[groupIndex];
-    if (!currentGroup) return;
-
-    // 从已存储的所有报名记录中筛选该分组的参与者
-    const filteredRegs = allRegistrations.filter(r => r.groupId === currentGroup.id);
-
-    const members = filteredRegs.map(reg => ({
-      id: reg.userId,
-      name: reg.name, // 使用报名时填写的昵称
-      avatar: fixImageUrl(reg.userAvatar || ''), // 使用用户头像（如果后端返回）并修复URL
-      initial: getNameInitial(reg.name), // 生成首字母用于头像显示
-      bgColor: getAvatarColor(reg.name), // 生成背景色
-      groupId: reg.groupId
-    }));
-
-    console.log(`切换到分组: ${currentGroup.name}, 成员数: ${members.length}`);
-    this.setData({ members });
-  },
-
   // 跳转报名页
   goRegister() {
-    const { id, canRegister, isRegistered, detail, shareToken, fromShare, shareReady } = this.data;
-
-    // 【调试】输出报名前的状态检查
-    console.log('===== 报名状态检查 =====');
-    console.log('活动标题:', detail.title);
-    console.log('活动ID:', id);
-    console.log('canRegister:', canRegister);
-    console.log('isRegistered:', isRegistered);
-    console.log('total:', detail.total);
-    console.log('joined:', detail.joined);
-    console.log('registerDeadline:', detail.registerDeadline);
-    console.log('======================');
+    const { id, isRegistered, detail, shareToken, fromShare, shareReady, selectedGroup } = this.data;
 
     // 【优先级1】先检查登录状态
     if (!app.checkLoginStatus()) {
@@ -1117,7 +848,7 @@ Page({
 
     // 私密活动：若分享 token 未就绪，避免进入报名页后再“加载失败”
     if (detail && detail.isPublic === false && (!shareReady || !shareToken)) {
-      wx.showToast({ title: '分享链接生成失败，请稍后重试', icon: 'none', duration: 2000 });
+      wx.showToast({ title: '暂时无法验证活动入口，请稍后重试', icon: 'none' });
       return;
     }
 
@@ -1127,41 +858,14 @@ Page({
       return;
     }
 
-    // 【优先级3】检查是否满员（在截止时间检查之前）
-    if (!canRegister) {
-      const { total, joined } = detail;
-
-      // 【优化】先检查是报名截止还是人数已满
-      const deadlineCheck = isBeforeRegisterDeadline(detail.registerDeadline);
-
-      if (!deadlineCheck.valid) {
-        // 报名已截止
-        wx.showToast({
-          title: deadlineCheck.message,
-          icon: 'none',
-          duration: 2500
-        });
-        return;
-      }
-
-      // 检查total字段是否有效
-      if (!total || total <= 0) {
-        wx.showModal({
-          title: '活动配置异常',
-          content: `活动人数上限配置错误(total: ${total}),请联系活动组织者处理。`,
-          showCancel: false,
-          confirmText: '我知道了'
-        });
-        console.error('活动人数上限异常:', { activityId: id, total, joined });
-        return;
-      }
-
-      // 确实已满员
-      wx.showToast({ title: `活动已满员(${joined}/${total})`, icon: 'none', duration: 2000 });
+    const timing = activityTiming(detail);
+    if (!timing.canRegister || selectedGroup?.full) {
+      wx.showToast({ title: timing.canRegister ? '该分组已满，请选择其他组' : timing.registerButtonText, icon: 'none' });
       return;
     }
 
-    let url = `/pkg-biz/registration/index?id=${id}`;
+    let url = `/pkg-biz/registration/index?id=${encodeURIComponent(id)}`;
+    if (selectedGroup) url += `&groupId=${encodeURIComponent(selectedGroup.id)}`;
     if (detail && detail.isPublic === false) {
       if (shareToken) url += `&shareToken=${encodeURIComponent(shareToken)}`;
       // 报名页需要与详情页一致的分享标记（用于错误提示/策略）
@@ -1328,7 +1032,6 @@ Page({
               return;
             }
 
-            console.log('准备取消报名，报名ID:', currentUserRegistration.id);
 
             const result = await registrationAPI.cancel(currentUserRegistration.id);
 
@@ -1346,7 +1049,7 @@ Page({
             }
           } catch (err) {
             wx.hideLoading();
-            console.error('取消报名失败:', err);
+            console.error('取消报名失败');
             wx.showToast({ title: '取消失败，请重试', icon: 'none' });
           }
         }
@@ -1356,7 +1059,8 @@ Page({
 
   // 跳转签到页
   goCheckin() {
-    const { id, canCheckin, detail } = this.data;
+    const { id, detail } = this.data;
+    const { canCheckin } = activityTiming(detail);
 
     if (detail && detail.needCheckin === false) {
       wx.showToast({ title: '本活动无需签到', icon: 'none' });
@@ -1381,7 +1085,7 @@ Page({
     }
 
     // 【优先级2】检查是否在签到时间范围内
-    if (!canCheckin) {
+    if (!canCheckin && !this.data.verificationStatus) {
       wx.showToast({ title: '不在签到时间范围内', icon: 'none' });
       return;
     }
@@ -1392,40 +1096,54 @@ Page({
   // 打开地图
   openMap() {
     const { detail } = this.data;
-    if (!detail.latitude || !detail.longitude) {
-      wx.showToast({ title: '位置信息不完整', icon: 'none' });
-      return;
-    }
+    if (!hasLocation(detail)) return;
 
     openMapNavigation(
-      detail.latitude,
-      detail.longitude,
+      Number(detail.latitude),
+      Number(detail.longitude),
       detail.place,
       detail.address
     );
   },
 
-  // 查看所有参与者
+  // 分别测量两行头像的可用宽度，组名较长时为剩余人数留出空间。
+  fitMemberFaces(grouped = false) {
+    const members = grouped ? this.data.groupMembers : this.data.members;
+    const scope = grouped ? this.data.selectedGroup : this.data.detail;
+    if (!scope || !members.length) return;
+    const selector = grouped ? '.group-member-line' : '.member-line';
+    const limitKey = grouped ? 'groupFaceLimit' : 'faceLimit';
+    const query = wx.createSelectorQuery();
+    if (!query?.select) return;
+    query.select(selector + ' .mini-faces').boundingClientRect();
+    query.select(selector + ' .mini-face').boundingClientRect();
+    query.exec(([row, face]) => {
+      if (!row?.width || !face?.width || scope !== (grouped ? this.data.selectedGroup : this.data.detail)) return;
+      const width = row.width * 48 / face.width;
+      let limit = members.length;
+      while (limit > 1) {
+        const more = scope.joined - limit;
+        const badgeWidth = more > 0 ? 28 + String(more).length * 14 : 0;
+        if (16 + limit * 32 + badgeWidth <= width) break;
+        limit--;
+      }
+      if (limit !== this.data[limitKey]) this.setData({ [limitKey]: limit });
+    });
+  },
+
+  onResize() {
+    this.measureDescription();
+    this.fitMemberFaces();
+    this.fitMemberFaces(true);
+  },
+
   viewAllMembers() {
-    const { id, detail, currentGroupIndex, members } = this.data;
-
-    if (members.length === 0) {
-      wx.showToast({ title: '暂无参与者', icon: 'none' });
-      return;
-    }
-
-    // 构建跳转参数
-    let url = `/pages/participants/index?activityId=${id}`;
-
-    // 如果有分组，传递当前分组信息
-    if (detail.hasGroups && detail.groups && detail.groups.length > 0) {
-      const currentGroup = detail.groups[currentGroupIndex];
-      url += `&groupId=${currentGroup.id}&groupName=${encodeURIComponent(currentGroup.name)}`;
-    }
-
-    url += `&activityTitle=${encodeURIComponent(detail.title)}`;
-
-    wx.navigateTo({ url });
+    const { id, detail } = this.data;
+    if (!(detail.joined > 0)) return;
+    wx.navigateTo({
+      url: '/pages/participants/index?activityId=' + encodeURIComponent(id) +
+        '&activityTitle=' + encodeURIComponent(detail.title || '活动')
+    });
   },
 
   // 联系组织者
@@ -1446,7 +1164,8 @@ Page({
   // 编辑活动（仅组织者）
   editActivity() {
     const { id } = this.data;
-    wx.navigateTo({ url: `/pages/activities/edit?id=${id}` });
+    if (this.data.managementRole !== 'creator') return;
+    wx.navigateTo({ url: `/pkg-biz/create/index?id=${encodeURIComponent(id)}&mode=edit` });
   },
 
   // 取消活动（仅组织者）
@@ -1488,7 +1207,7 @@ Page({
             }
           } catch (err) {
             wx.hideLoading();
-            console.error('取消活动失败:', err);
+            console.error('取消活动失败');
             wx.showToast({
               title: '操作失败，请重试',
               icon: 'none',
@@ -1542,7 +1261,6 @@ Page({
       shareTitle = `【${detail.type}】${detail.title}`;
     }
 
-    console.log('分享活动给好友:', shareTitle);
 
     const token = this.data.shareToken ? encodeURIComponent(this.data.shareToken) : '';
     const tokenParam = token ? `&shareToken=${token}` : '';
@@ -1569,7 +1287,6 @@ Page({
       shareTitle += ` | ${detail.date}`;
     }
 
-    console.log('分享活动到朋友圈:', shareTitle);
 
     const token = this.data.shareToken ? encodeURIComponent(this.data.shareToken) : '';
     const tokenParam = token ? `&shareToken=${token}` : '';
@@ -1583,6 +1300,7 @@ Page({
 
   // 拨打组织者电话
   callOrganizer() {
+    if (!this.data.canViewContact) return;
     const { detail } = this.data;
     const phone = detail.organizerPhone;
 
@@ -1614,7 +1332,7 @@ Page({
         console.log('拨打电话成功');
       },
       fail: (err) => {
-        console.error('拨打电话失败:', err);
+        console.error('拨打电话失败');
         wx.showToast({
           title: '拨打失败',
           icon: 'none'
@@ -1659,7 +1377,7 @@ Page({
         }, 2000);
       },
       fail: (err) => {
-        console.error('复制微信号失败:', err);
+        console.error('复制微信号失败');
         wx.showToast({
           title: '复制失败',
           icon: 'none'
@@ -1722,7 +1440,7 @@ Page({
         }
       }
     } catch (err) {
-      console.error('收藏操作失败:', err);
+      console.error('收藏操作失败');
       wx.showToast({
         title: '操作失败，请重试',
         icon: 'none'

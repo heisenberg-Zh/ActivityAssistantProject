@@ -1,0 +1,23 @@
+<view wx:if="{{chart}}" class="att">
+  <view class="att-card">
+    <view class="att-between">
+      <text class="att-title">{{personal ? '个人 · ' + rangeLabel : activity.activityTitle}}</text>
+      <text class="att-tag ok">{{personal ? '已结束活动' : activity.activityStatus === '已结束' ? '已结束' : '实时统计'}}</text>
+    </view>
+    <view class="att-ring" style="background:{{chart.fill}}">
+      <view class="att-hole"><text class="att-percent">{{chart.rate}}</text><text class="att-small">{{personal ? '个人' : '本场'}}到场率</text></view>
+    </view>
+    <view class="att-center">{{personal ? '到场' : '有效到场'}} {{chart.count}} / {{personal ? '应签到' : '应到'}} {{chart.total}} {{personal ? '场' : '人'}}</view>
+    <view class="att-line">
+      <view class="att-between att-legend" wx:for="{{chart.rows}}" wx:key="label">
+        <view class="att-row"><view class="att-dot" style="background:{{item.color}}"></view>{{item.label}}</view>
+        <text>{{item.number}} {{personal ? '场' : '人'}}</text>
+      </view>
+    </view>
+  </view>
+  <view class="att-card">
+    <text class="att-title">{{personal ? '统计范围' : '到场人数怎么算'}}</text>
+    <view class="att-desc">{{personal ? '仅统计已结束、需要签到且本人报名已通过的活动。取消及无需签到的场次不计入分母。' : '准时签到、迟到签到和人工确认均计入有效到场，每人只算一次。待核实和未签到仍计入应到人数。'}}</view>
+    <view class="att-hint">{{personal ? '核实结果会同步更新。没有应签到场次时显示“—”。' : '人工确认单独列出，到场时间仍保留准时或迟到标记。'}}</view>
+  </view>
+</view>

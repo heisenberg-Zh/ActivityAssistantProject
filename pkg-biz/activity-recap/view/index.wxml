@@ -1,0 +1,40 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="state-card"><view class="loading-dot"></view><text>正在加载活动回顾…</text></view>
+
+  <view wx:elif="{{unavailable}}" class="state-card unavailable-card">
+    <view class="unavailable-mark">!</view>
+    <text class="unavailable-title">这篇活动回顾暂时无法查看</text>
+    <text class="unavailable-copy">链接可能已停止分享，或活动状态发生变化。您可以联系活动发起人获取最新链接。</text>
+    <button class="back-button" bindtap="onBack">返回</button>
+  </view>
+
+  <block wx:else>
+    <view class="hero" data-src="{{photos[0].displayUrl}}" bindtap="previewPhoto">
+      <image wx:if="{{photos[0].displayUrl}}" class="hero-image" src="{{photos[0].displayUrl}}" mode="aspectFill"/>
+      <view class="hero-shade"></view><text class="hero-label">精选回顾</text>
+      <view class="hero-copy"><text class="hero-title">{{recap.title}}</text>
+        <text class="hero-sub">{{recap.activityTitle}}</text><text class="hero-sub">{{recap.activityPeriod}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{recap.summary}}" class="story-card">
+      <text class="story-text">{{recap.summary}}</text>
+    </view>
+
+    <view class="gallery-section" wx:if="{{photos.length > 1 || !photos[0].displayUrl}}">
+      <view wx:for="{{photos}}" wx:key="id" wx:if="{{index || !item.displayUrl}}" class="gallery-photo" data-src="{{item.displayUrl}}" bindtap="previewPhoto">
+        <image wx:if="{{item.displayUrl}}" class="gallery-image" src="{{item.displayUrl}}" mode="widthFix" lazy-load />
+        <view wx:else class="gallery-image-failed">照片暂时无法显示</view>
+      </view>
+    </view>
+
+
+    <view class="action-bar">
+      <button class="like-button {{recap.liked ? 'is-liked' : ''}}" bindtap="toggleLike" loading="{{likeBusy}}">
+        <text class="heart">{{recap.liked ? '♥' : '♡'}}</text><text>{{recap.liked ? '已点赞' : '点赞'}}</text><text class="like-count">{{recap.likeCount}}</text>
+      </button>
+      <button class="share-button" open-type="share">分享给群友</button>
+    </view>
+    <view class="report-link" bindtap="reportRecap">内容反馈</view>
+  </block>
+</view>

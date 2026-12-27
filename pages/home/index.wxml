@@ -1,110 +1,79 @@
-<!-- pages/home/index.wxml -->
-<view class="px-24 py-24">
-  <!-- 产品介绍卡片 -->
-  <view class="product-intro-card">
-    <image class="product-intro-bg" src="/images/product-intro-bg.jpg" mode="aspectFill"></image>
-    <view class="product-intro-overlay"></view>
-
-    <view class="product-intro-content">
-      <!-- 第一行：产品名称 + 副标题 -->
-      <view class="product-intro-header">
-        <text class="product-intro-title">活动记鹿</text>
-        <text class="product-intro-divider">·</text>
-        <text class="product-intro-subtitle">记录精彩</text>
-      </view>
-
-      <!-- 第二行：功能点 -->
-      <view class="product-intro-features">
-        <text class="product-intro-features-text">创建 • 报名 • 签到 • 统计</text>
-      </view>
-
-      <!-- 第三行：品牌语 -->
-      <view class="product-intro-footer">
-        <text class="product-intro-slogan">让每场活动都值得回忆</text>
-      </view>
+<view class="home-page">
+  <view class="sky">
+    <image class="sky-image" src="/images/product-intro-bg.jpg" mode="aspectFill" />
+    <view class="sky-content">
+      <view class="sky-title">活动记鹿<text class="sky-dot">·</text>记录精彩</view>
+      <text class="sky-features">创建  ·  报名  ·  签到  ·  统计</text>
+      <text class="sky-motto">让每场活动都值得回忆</text>
     </view>
   </view>
 
-  <scroll-view scroll-x class="scroll-x mt-24" style="padding-bottom: 8rpx;" show-scrollbar="false">
-    <block wx:for="{{categories}}" wx:key="name" wx:for-item="item">
-      <view class="chip">
-        <view class="tag {{item.active ? 'tag--active' : ''}}" bindtap="onCategoryTap" data-key="{{item.key}}">{{item.name}}</view>
-      </view>
+  <view class="home-filters">
+    <view wx:for="{{categories}}" wx:key="key" class="home-filter {{item.active ? 'home-filter--active' : ''}}" role="button" bindtap="onCategoryTap" data-key="{{item.key}}">{{item.name}}</view>
+  </view>
+
+  <view class="home-shortcuts">
+    <view wx:if="{{canCreateActivity}}" class="quick-card" bindtap="goCreateActivity" role="button">
+      <view class="quick-plus">＋</view>
+      <view><text class="quick-title">创建活动</text><text class="quick-desc">快速发起活动</text></view>
+    </view>
+    <view class="quick-card" bindtap="goMyActivities" role="button">
+      <image class="quick-deer" src="/images/mylogo.png" mode="aspectFill" />
+      <view><text class="quick-title">我的活动</text><text class="quick-desc">管理日程计划</text></view>
+    </view>
+  </view>
+
+  <view wx:if="{{loading && !list.length}}" class="home-state">正在加载活动…</view>
+  <view wx:elif="{{loadError || partialError}}" class="home-state">
+    <text>{{loadError || partialError}}</text>
+    <button class="state-action" bindtap="onPullDownRefresh" disabled="{{loading}}">重新加载</button>
+  </view>
+  <view wx:elif="{{!list.length}}" class="home-state home-empty">
+    <view class="deer-halo"><image src="/images/mylogo.png" class="empty-deer" mode="aspectFill" /></view>
+    <block wx:if="{{enrichedActivities.length}}">
+      <text class="empty-title">该分类暂无活动</text>
+      <text>换个分类，或返回查看全部活动。</text>
+      <button class="state-action" data-key="all" bindtap="onCategoryTap">查看全部活动</button>
     </block>
-  </scroll-view>
-</view>
-
-<view class="px-24 quick-actions">
-  <view class="quick-grid quick-grid--two">
-    <view wx:if="{{canCreateActivity}}" class="quick-card" bindtap="goCreateActivity">
-      <view class="quick-icon quick-icon--blue">
-        <view class="quick-icon-plus quick-icon-plus--vertical"></view>
-        <view class="quick-icon-plus quick-icon-plus--horizontal"></view>
-      </view>
-      <text class="quick-title">创建活动</text>
-      <text class="quick-desc">快速发起活动</text>
-    </view>
-    <view class="quick-card" bindtap="goMyActivities">
-      <view class="quick-icon-image-wrapper">
-        <image class="quick-icon-image" src="/images/mylogo.png" mode="aspectFill"></image>
-      </view>
-      <text class="quick-title">我的活动</text>
-      <text class="quick-desc">管理日程计划</text>
-    </view>
+    <block wx:else>
+      <text class="empty-title">近期暂无活动</text>
+      <text>新活动发布后会显示在这里。</text>
+      <block wx:if="{{hasHistory}}">
+        <text>你也可以先看看往期活动和照片。</text>
+        <button class="state-action" bindtap="goHistory">查看往期活动 ›</button>
+      </block>
+      <button wx:else class="state-action" bindtap="browseActivities">浏览公开活动 ›</button>
+    </block>
   </view>
-</view>
 
-<view class="px-24 pb-24">
-  <block wx:for="{{list}}" wx:key="id" wx:for-item="item">
-    <view class="card mb-24" bindtap="goDetail" data-id="{{item.id}}">
-      <view class="banner-container">
-        <image class="banner-image" src="{{item.imageUrl}}" mode="aspectFill"></image>
-        <view class="banner-overlay"></view>
-
-        <!-- 活动类型标签 - 右上角 -->
-        <view class="list-type-badge">
-          <text class="list-badge-text">{{item.type}}</text>
-        </view>
-
-        <!-- 活动状态标签 - 左上角 -->
-        <view class="list-status-badge list-status-badge--{{item.statusClass}}">
-          <text class="list-badge-text-white">{{item.status}}</text>
-        </view>
-
-        <!-- 创建人昵称 - 左下角 -->
-        <view class="organizer-badge">
-          <image class="organizer-icon" src="/images/ui-icons-mini/refresh-v2/organizer-white.png" mode="aspectFit" /><text class="organizer-text">{{item.organizerName || '组织者'}}</text>
-        </view>
-
-        <!-- 活动编号 - 右下角 -->
-        <view class="activity-id-badge">
-          <text class="activity-id-text">No. {{item.id}}</text>
-        </view>
-      </view>
-
-      <view class="card--pad">
-        <text class="text-lg mb-12">{{item.title}}</text>
-        <view class="row text-sm mb-12">
-          <image class="home-activity-meta-icon" src="/images/ui-icons-mini/refresh-v2/calendar-gray.png" mode="aspectFit" />
-          <text>{{item.date}}</text>
-          <image class="home-activity-meta-icon home-activity-meta-icon--place" src="/images/ui-icons-mini/refresh-v2/location-orange.png" mode="aspectFit" />
-          <text>{{item.place}}</text>
+  <view class="listing" wx:for="{{list}}" wx:key="id" bindtap="goDetail" data-id="{{item.id}}">
+    <view class="listing-cover">
+      <image class="listing-image" src="{{item.imageUrl}}" mode="aspectFill" lazy-load />
+      <view class="listing-overlay">
+        <view class="row-between">
+          <text class="listing-badge listing-badge--{{item.statusClass}}">{{item.status}}</text>
+          <text class="listing-badge">{{item.type}}</text>
         </view>
         <view class="row-between">
-          <view class="home-activity-count"><image class="home-activity-meta-icon" src="/images/ui-icons-mini/refresh-v2/users-gray.png" mode="aspectFit" /><text class="text-sm">已报 {{item.joined}}/{{item.total}} 人</text></view>
-          <view
-            class="btn {{item.buttonStyle}} btn--small"
-            catchtap="onCardButtonTap"
-            data-id="{{item.id}}"
-            data-action="{{item.buttonAction}}"
-          >{{item.buttonText}}</view>
+          <view class="listing-owner"><image class="meta-icon" src="/images/ui-icons-mini/refresh-v2/organizer-white.png" /><text>{{item.organizerName || '组织者'}}</text></view>
+          <text class="listing-number">No. {{item.id}}</text>
         </view>
       </view>
     </view>
-  </block>
+    <view class="listing-content">
+      <text class="listing-title">{{item.title}}</text>
+      <view class="listing-line"><image class="meta-icon" src="/images/ui-icons-mini/refresh-v2/calendar-gray.png"/><text>{{item.displayTime}}</text></view>
+      <view class="listing-line"><image class="meta-icon" src="/images/ui-icons-mini/refresh-v2/location-orange.png"/><text>{{item.place || '地点待定'}}</text></view>
+      <view class="listing-bottom">
+        <view class="listing-count">
+          <text>已报 <text class="listing-joined">{{item.joined || 0}}</text> / {{item.total || '—'}} 人</text>
+          <view class="listing-track"><view style="width: {{item.progress}}%"></view></view>
+        </view>
+        <button class="btn listing-action {{item.buttonStyle}}" catchtap="onCardButtonTap" data-id="{{item.id}}" data-action="{{item.buttonAction}}">{{item.buttonText}}</button>
+      </view>
+    </view>
+  </view>
 </view>
-
-<view class="bottom-space"></view>
 
 <!-- 头像提示：系统已分配默认头像，用户可选择更换或继续使用 -->
 <view wx:if="{{showProfileCompletionDialog}}" class="profile-completion-mask" catchtouchmove="true">

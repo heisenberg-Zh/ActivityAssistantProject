@@ -22,7 +22,7 @@ function getAllTasks() {
     const tasks = wx.getStorageSync(STORAGE_KEY) || [];
     return tasks;
   } catch (e) {
-    console.error('获取定时任务失败:', e);
+    console.error('获取定时任务失败');
     return [];
   }
 }
@@ -56,10 +56,9 @@ function addTask(activityId, scheduledTime) {
     }
 
     wx.setStorageSync(STORAGE_KEY, tasks);
-    console.log('定时任务添加成功:', newTask);
     return true;
   } catch (e) {
-    console.error('添加定时任务失败:', e);
+    console.error('添加定时任务失败');
     return false;
   }
 }
@@ -77,7 +76,7 @@ function cancelTask(activityId) {
     console.log('定时任务取消成功:', activityId);
     return true;
   } catch (e) {
-    console.error('取消定时任务失败:', e);
+    console.error('取消定时任务失败');
     return false;
   }
 }
@@ -117,7 +116,7 @@ function updateTaskStatus(activityId, status, failedReason = null) {
     wx.setStorageSync(STORAGE_KEY, tasks);
     return true;
   } catch (e) {
-    console.error('更新任务状态失败:', e);
+    console.error('更新任务状态失败');
     return false;
   }
 }
@@ -153,7 +152,7 @@ function checkAndExecuteTasks(onTaskDue) {
 
     return executedTasks;
   } catch (e) {
-    console.error('检查定时任务失败:', e);
+    console.error('检查定时任务失败');
     return [];
   }
 }
@@ -192,7 +191,7 @@ function cleanupOldTasks(daysToKeep = 7) {
     console.log('清理旧任务成功，保留', filteredTasks.length, '个任务');
     return true;
   } catch (e) {
-    console.error('清理旧任务失败:', e);
+    console.error('清理旧任务失败');
     return false;
   }
 }

@@ -264,7 +264,7 @@ Page({
         this.autoFillUserInfo();
       }
     } catch (err) {
-      console.error('加载活动详情失败:', err);
+      console.error('加载活动详情失败');
       const message = (err && err.message) ? String(err.message) : '加载失败';
 
       if (this.data.fromShare) {
@@ -329,13 +329,12 @@ Page({
       console.log(`加载参与者列表: 分组=${groupId || '全部'}, 人数=${participants.length}`);
       this.setData({ participants });
     } catch (err) {
-      console.error('加载参与者列表失败:', err);
+      console.error('加载参与者列表失败');
     }
   },
 
   // 显示已报名状态
   showRegisteredState(id, detail, myRegistration) {
-    console.log('用户已报名此活动，显示已报名状态', myRegistration);
 
     // 解析自定义字段数据
     // 已报名状态下：多分组活动按已报名分组展示“报名要求/活动说明”
@@ -359,7 +358,7 @@ Page({
           : myRegistration.customData;
         formData = { ...formData, ...customData };
       } catch (err) {
-        console.error('解析customData失败:', err);
+        console.error('解析customData失败');
       }
     }
 
@@ -448,14 +447,10 @@ Page({
         // 批量更新数据
         if (Object.keys(updates).length > 0) {
           this.setData(updates);
-          console.log('已自动填充用户信息:', {
-            nickname: profile.nickname || '(空)',
-            phone: profile.phone || '(空)'
-          });
         }
       }
     } catch (err) {
-      console.warn('获取用户资料失败，尝试使用缓存:', err);
+      console.warn('获取用户资料失败，尝试使用缓存');
 
       // 降级方案：从缓存获取微信昵称
       try {
@@ -466,7 +461,7 @@ Page({
           });
         }
       } catch (cacheErr) {
-        console.error('获取缓存用户信息也失败:', cacheErr);
+        console.error('获取缓存用户信息也失败');
       }
     }
   },
@@ -565,10 +560,7 @@ Page({
   getPhoneNumber(e) {
     if (e.detail.errMsg === 'getPhoneNumber:ok') {
       // 这里需要后端解密
-      console.log('获取手机号成功:', e.detail);
       wx.showToast({ title: '获取成功', icon: 'success' });
-    } else {
-      console.log('获取手机号失败:', e.detail);
     }
   },
 
@@ -682,7 +674,7 @@ Page({
             }
           } catch (err) {
             wx.hideLoading();
-            console.error('取消报名失败:', err);
+            console.error('取消报名失败');
             wx.showToast({ title: '取消失败，请重试', icon: 'none' });
           }
         }
@@ -792,7 +784,6 @@ Page({
               : null
           };
 
-          console.log('提交报名数据:', submissionData);
 
           const result = await registrationAPI.create(submissionData);
 
@@ -818,7 +809,6 @@ Page({
              // 清除活动详情缓存
              const detailCacheKey = requestCache.generateKey(`/api/activities/${id}`, {});
              requestCache.clear(detailCacheKey);
-             console.log('已清除活动详情缓存:', detailCacheKey);
 
              // 分享进入时，详情接口缓存key会携带 from/shareToken 参数，需要一并清理
              if (this.data.fromShare) {
@@ -826,7 +816,6 @@ Page({
                if (this.data.shareToken) shareParams.shareToken = this.data.shareToken;
                const shareDetailCacheKey = requestCache.generateKey(`/api/activities/${id}`, shareParams);
                requestCache.clear(shareDetailCacheKey);
-               console.log('已清除分享详情缓存:', shareDetailCacheKey);
              }
 
              // 延迟跳转到详情页，添加时间戳参数强制刷新
@@ -856,7 +845,7 @@ Page({
           }
         } catch (err) {
           wx.hideLoading();
-          console.error('报名失败:', err);
+          console.error('报名失败');
 
           // 【优化】更友好的错误提示
           let errorMessage = '报名失败，请重试';

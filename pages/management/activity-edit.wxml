@@ -1,0 +1,33 @@
+<view wx:if="{{ready}}" class="workspace">
+  <view class="panel">
+    <text class="title">{{schedule ? '时间与地点' : '说明与集合指引'}}</text>
+    <text class="hint">{{title}}</text>
+    <block wx:if="{{schedule}}">
+      <view wx:for="{{clocks}}" wx:key="key">
+        <text class="label">{{item.label}}</text>
+        <view class="row">
+          <picker mode="date" value="{{item.date}}" class="grow" bindchange="input" data-field="clocks" data-key="date" data-index="{{index}}"><view class="field">{{item.date || '选择日期'}}</view></picker>
+          <picker mode="time" value="{{item.time}}" class="grow" bindchange="input" data-field="clocks" data-key="time" data-index="{{index}}"><view class="field">{{item.time || '选择时间'}}</view></picker>
+        </view>
+      </view>
+      <view class="row"><text class="label grow">活动地点</text><text class="link" bindtap="chooseLocation">地图选址</text></view>
+      <input class="field" value="{{place}}" data-field="place" bindinput="input" placeholder="填写地点名称"/>
+      <input class="field" value="{{address}}" data-field="address" bindinput="input" placeholder="详细地址" maxlength="200"/>
+      <view class="hint">地点名称可直接修改。变更签到位置请从地图选址。{{notify ? '关键变更将通知已通过报名的成员。' : '本场未开启变更通知。'}}</view>
+    </block>
+    <block wx:else>
+      <view wx:for="{{texts}}" wx:key="key">
+        <text class="label">{{item.label}}</text>
+        <textarea class="field" auto-height maxlength="{{index === 0 ? 500 : -1}}" value="{{item.value}}" bindinput="input" data-field="texts" data-index="{{index}}" data-key="value" placeholder="填写{{item.label}}"/>
+      </view>
+      <text wx:if="{{grouped}}" class="hint">此处修改全场说明，各分组已设置的内容仍优先展示。</text>
+      <view wx:for="{{fields}}" wx:key="id" class="divider">
+        <view class="row"><text class="name grow">补充说明 {{index + 1}}</text><text bindtap="removeField" data-index="{{index}}" class="link">移除</text></view>
+        <input class="field" value="{{item.label}}" data-index="{{index}}" data-key="label" data-field="fields" bindinput="input" placeholder="例如集合指引"/>
+        <textarea class="field" auto-height maxlength="-1" value="{{item.value}}" bindinput="input" data-index="{{index}}" data-field="fields" data-key="value" placeholder="填写说明内容"/>
+      </view>
+      <view class="link" bindtap="addField">＋ 添加补充说明</view>
+    </block>
+  </view>
+  <view class="foot"><button bindtap="save" loading="{{saving}}" disabled="{{saving}}" class="primary">保存修改</button></view>
+</view>

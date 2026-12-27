@@ -62,10 +62,12 @@
 }
 
 .admin-actions {
-  flex-shrink: 0;
+  flex-shrink: 0;display:flex;align-items:center;gap:12rpx;
 }
 
-/* 对话框 */
+.grant-link{color:#195ed2;background:#eaf2ff;padding:14rpx;border-radius:16rpx;font-size:25rpx;font-weight:600}
+.admin-info{min-width:0;word-break:break-all}
+.admin-actions .btn{padding:12rpx 14rpx;min-width:0}
 .dialog-overlay {
   position: fixed;
   top: 0;

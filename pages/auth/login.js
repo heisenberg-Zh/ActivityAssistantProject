@@ -4,9 +4,31 @@ const { setSecureStorage } = require('../../utils/security.js');
 const { clearRequestCache } = require('../../utils/api.js');
 const app = getApp();
 
-const PRIVACY_CONSENT_KEY = 'privacyConsent';
-const AGREEMENT_VERSION = '2026-12-13';
-const POLICY_VERSION = '2026-12-13';
+const privacy = require('../../utils/privacy-consent.js');
+
+const navigateAfterLogin = () => {
+  const pendingPath = wx.getStorageSync('postLoginReturnPath') || '';
+  wx.removeStorageSync('postLoginReturnPath');
+  const pages = getCurrentPages();
+  const previous = pages[pages.length - 2];
+  // 活动邀请只保留在原页面栈，登录后返回原页，避免将口令写入本地存储。
+  if (previous && ['pages/activities/detail', 'pkg-biz/registration/index'].includes(previous.route)) {
+    wx.navigateBack({ delta: 1 });
+    return;
+  }
+  const allowedRecapPath = /^\/pkg-biz\/activity-recap\/(?:view\/index\?token=[A-Za-z0-9_-]{32,64}|manage\/index\?activityId=[A-Za-z0-9_-]{1,64})$/;
+  if (allowedRecapPath.test(pendingPath)) {
+    const previousRoute = pages.length > 1 ? pages[pages.length - 2].route : '';
+    const expectedRoute = pendingPath.includes('/view/') ? 'pkg-biz/activity-recap/view/index' : 'pkg-biz/activity-recap/manage/index';
+    if (previousRoute === expectedRoute) {
+      wx.navigateBack({ delta: 1 });
+      return;
+    }
+    wx.redirectTo({ url: pendingPath });
+    return;
+  }
+  wx.switchTab({ url: '/pages/home/index' });
+};
 
 Page({
   data: {
@@ -27,18 +49,8 @@ Page({
 
   togglePrivacyConsent() {
     const next = !this.data.privacyConsent;
+    privacy.setPrivacyConsent(wx, next);
     this.setData({ privacyConsent: next });
-
-    if (next) {
-      wx.setStorageSync(PRIVACY_CONSENT_KEY, {
-        accepted: true,
-        agreementVersion: AGREEMENT_VERSION,
-        policyVersion: POLICY_VERSION,
-        acceptedAt: new Date().toISOString()
-      });
-    } else {
-      wx.removeStorageSync(PRIVACY_CONSENT_KEY);
-    }
   },
 
   /**
@@ -62,7 +74,6 @@ Page({
       // 尝试调用后端登录API
       console.log('📡 尝试调用后端登录API（开发模式）');
       const loginResult = await this.callBackendLogin('test_code_dev');
-      console.log('✅ 开发模式登录成功（后端）:', loginResult);
 
       // 保存token和用户信息
       this.saveLoginInfo(loginResult);
@@ -78,19 +89,17 @@ Page({
 
       // 延迟跳转到首页
       setTimeout(() => {
-        wx.switchTab({
-          url: '/pages/home/index'
-        });
+        navigateAfterLogin();
       }, 1500);
 
     } catch (error) {
-      console.warn('⚠️ 后端登录失败，尝试使用纯前端Mock模式:', error);
+      console.warn('⚠️ 后端登录失败，尝试使用纯前端Mock模式');
 
       // 自动降级为纯前端Mock模式
       try {
         this.handleMockLogin();
       } catch (mockError) {
-        console.error('❌ Mock登录也失败了:', mockError);
+        console.error('❌ Mock登录也失败了');
         wx.hideLoading();
 
         wx.showModal({
@@ -144,7 +153,7 @@ Page({
         avatar: mockUser.avatar
       });
     } catch (err) {
-      console.warn('加密存储失败，使用普通存储:', err);
+      console.warn('加密存储失败，使用普通存储');
       wx.setStorageSync('userInfo', {
         nickName: mockUser.nickname,
         avatarUrl: mockUser.avatar,
@@ -185,9 +194,7 @@ Page({
 
     // 延迟跳转到首页
     setTimeout(() => {
-      wx.switchTab({
-        url: '/pages/home/index'
-      });
+      navigateAfterLogin();
     }, 2000);
   },
 
@@ -216,12 +223,10 @@ Page({
       // 第一步：调用 wx.login 获取临时登录凭证code
       console.log('📱 步骤1: 调用 wx.login 获取code');
       const loginCode = await this.getWxLoginCode();
-      console.log('✅ 获取到code:', loginCode);
 
       // 第二步：将code发送到后端进行登录认证
       console.log('🔐 步骤2: 调用后端登录API');
       const loginResult = await this.callBackendLogin(loginCode);
-      console.log('✅ 后端登录成功:', loginResult);
 
       // 第三步：保存token和用户信息
       console.log('💾 步骤3: 保存用户信息和token');
@@ -241,16 +246,12 @@ Page({
 
       // 延迟跳转到首页
       setTimeout(() => {
-        wx.switchTab({
-          url: '/pages/home/index',
-          success: () => {
-            this.setData({ canLogin: true });
-          }
-        });
+        navigateAfterLogin();
+        this.setData({ canLogin: true });
       }, 1500);
 
     } catch (error) {
-      console.error('❌ 登录失败:', error);
+      console.error('❌ 登录失败');
       wx.hideLoading();
 
       // 根据不同错误显示不同提示
@@ -292,7 +293,7 @@ Page({
           }
         },
         fail: (err) => {
-          console.error('wx.login 调用失败:', err);
+          console.error('wx.login 调用失败');
           reject({
             type: 'wx_login_fail',
             message: err.errMsg || '微信登录调用失败'
@@ -310,7 +311,6 @@ Page({
       const apiBase = API_CONFIG.baseUrl;
       const loginUrl = `${apiBase}/api/auth/login`;
 
-      console.log('📡 发送登录请求:', loginUrl);
 
       wx.request({
         url: loginUrl,
@@ -321,7 +321,7 @@ Page({
         },
         timeout: 10000,
         success: (res) => {
-          console.log('📥 后端响应:', res);
+          console.log('登录请求完成，HTTP 状态码', res.statusCode);
 
           if (res.statusCode === 200) {
             const responseData = res.data;
@@ -343,7 +343,7 @@ Page({
           }
         },
         fail: (err) => {
-          console.error('❌ 请求失败:', err);
+          console.error('❌ 请求失败');
           reject({
             type: 'network_error',
             message: err.errMsg || '网络请求失败'
@@ -364,11 +364,6 @@ Page({
 
     app._authGeneration = (app._authGeneration || 0) + 1;
     wx.removeStorageSync('manualLogout');
-
-    console.log('保存用户信息:', {
-      userId: userInfo.id,  // 修正：后端返回 id 而不是 userId
-      nickname: userInfo.nickname
-    });
 
     // 保存token
     wx.setStorageSync('token', token);
@@ -393,7 +388,7 @@ Page({
         avatar: userInfo.avatar
       });
     } catch (err) {
-      console.warn('加密存储失败，使用普通存储:', err);
+      console.warn('加密存储失败，使用普通存储');
       wx.setStorageSync('userInfo', userInfoStorage);
       wx.setStorageSync('currentUserId', userId);
       wx.setStorageSync('currentUser', {
@@ -426,26 +421,14 @@ Page({
         statusBarHeight = wx.getWindowInfo().statusBarHeight || 0;
       }
     } catch (err) {
-      console.warn('读取状态栏高度失败，使用默认位置:', err);
+      console.warn('读取状态栏高度失败，使用默认位置');
     }
     this.setData({ statusBarHeight });
 
     // 初始化隐私协议同意状态（仅在版本未变更时记住勾选）
-    try {
-      const stored = wx.getStorageSync(PRIVACY_CONSENT_KEY);
-      const consent = stored && typeof stored === 'string' ? JSON.parse(stored) : stored;
-      const ok = consent
-        && consent.accepted === true
-        && consent.agreementVersion === AGREEMENT_VERSION
-        && consent.policyVersion === POLICY_VERSION;
-      this.setData({ privacyConsent: !!ok });
-      if (!ok) {
-        wx.removeStorageSync(PRIVACY_CONSENT_KEY);
-      }
-    } catch (err) {
-      wx.removeStorageSync(PRIVACY_CONSENT_KEY);
-      this.setData({ privacyConsent: false });
-    }
+    const accepted = privacy.hasCurrentPrivacyConsent(wx);
+    this.setData({ privacyConsent: accepted });
+    if (!accepted) privacy.setPrivacyConsent(wx, false);
 
     // 允许游客访问登录页，不强制跳转
     const isLoggedIn = wx.getStorageSync('isLoggedIn');

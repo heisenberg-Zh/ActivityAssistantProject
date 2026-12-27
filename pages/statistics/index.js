@@ -23,13 +23,6 @@ Page({
   },
 
   /**
-   * 生命周期函数--监听页面加载
-   */
-  onLoad(options) {
-    this.checkAndLoadData();
-  },
-
-  /**
    * 生命周期函数--监听页面显示
    */
   onShow() {
@@ -42,6 +35,11 @@ Page({
    */
   async checkAndLoadData() {
     const isLoggedIn = app.checkLoginStatus();
+    const user = app.globalData.currentUserId || '';
+    if (user !== this.owner) {
+      this.owner = user;
+      this.setData({ joinedStats: [], createdStats: [] });
+    }
     this.setData({ isLoggedIn });
 
     if (!isLoggedIn) {
@@ -74,18 +72,16 @@ Page({
       const response = await statisticsAPI.getMyStatistics(period);
       if (requestId !== this._statisticsRequestId || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
 
-      if (response && response.data) {
+      if (response?.code === 0 && response.data) {
         const data = response.data;
 
         // 计算签到率格式
-        const checkinRateValue = data.checkinRate !== undefined
-          ? `${Number(data.checkinRate).toFixed(1)}%`
-          : '0%';
+        const checkinRateValue = data.checkinRate == null ? '—' : Number(data.checkinRate) + '%';
 
         // 设置已参加活动的统计数据
         const joinedStats = [
           {
-            label: '已通过报名活动数',
+            label: '报名通过数',
             value: data.participatedActivities || 0,
             icon: `${STAT_ICON_BASE}calendar-blue.png`
           },
@@ -116,7 +112,7 @@ Page({
             icon: `${STAT_ICON_BASE}flag-blue.png`
           },
           {
-            label: '总报名人数',
+            label: '报名通过人次',
             value: hasCreatedActivities ? (data.totalRegistrations || 0) : '',
             icon: `${STAT_ICON_BASE}users-green.png`
           },
@@ -210,7 +206,7 @@ Page({
       return;
     }
     wx.navigateTo({
-      url: '/pkg-stats/joined-detail/index'
+      url: '/pkg-stats/joined-detail/index?period=' + this.data.currentRange
     });
   },
 
@@ -246,7 +242,7 @@ Page({
     }
 
     wx.navigateTo({
-      url: '/pkg-stats/created-detail/index'
+      url: '/pkg-stats/created-detail/index?period=' + this.data.currentRange
     });
   },
 

@@ -1,84 +1,29 @@
-<!-- pages/messages/index.wxml -->
-
-<!-- 游客状态提示 -->
-<view wx:if="{{!isLoggedIn}}" class="guest-container">
-  <view class="guest-content">
-    <image class="guest-icon" src="/images/ui-icons-mini/refresh-v2/messages-orange.png" mode="aspectFit" />
-    <text class="guest-title">消息中心</text>
-    <text class="guest-desc">登录后查看您的消息通知</text>
-    <view class="guest-features">
-      <view class="guest-feature-item">
-        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/messages-orange.png" mode="aspectFit" />
-        <text class="guest-feature-text">接收活动与系统通知</text>
-      </view>
-      <view class="guest-feature-item">
-        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/activity-reminder-gold.png" mode="aspectFit" />
-        <text class="guest-feature-text">查看活动提醒</text>
-      </view>
-      <view class="guest-feature-item">
-        <image class="guest-feature-icon" src="/images/ui-icons-mini/refresh-v2/check-green.png" mode="aspectFit" />
-        <text class="guest-feature-text">管理消息状态</text>
-      </view>
+<view class="jl-page">
+  <view wx:if="{{!isLoggedIn}}" class="jl-card jl-empty"><view class="jl-title">登录后查看</view><view class="jl-link" bindtap="goLogin">立即登录</view></view>
+  <block wx:else>
+    <view class="jl-card jl-row counter">
+      <text class="number">{{unreadCount}}</text><text class="jl-grow">条未读消息</text>
+      <view class="jl-link {{unreadCount?'':'jl-disabled'}}" bindtap="markAllRead">全部已读</view>
     </view>
-    <view class="guest-login-btn" bindtap="goLogin">
-      <text class="guest-login-text">立即登录</text>
-    </view>
-  </view>
-</view>
-
-<!-- 已登录状态显示消息列表 -->
-<view wx:else class="page-container">
-  <view class="filter-section">
-    <view class="filter-header">
-      <view class="mark-all-btn" bindtap="markAllRead">全部已读</view>
-      <scroll-view scroll-x class="filter-scroll-view" show-scrollbar="false">
-        <view class="filter-tabs">
-          <block wx:for="{{filters}}" wx:key="key" wx:for-item="item">
-            <view class="filter-tab {{item.active ? 'filter-tab--active' : ''}}" bindtap="onFilterTap" data-key="{{item.key}}">
-              {{item.name}}
-            </view>
-          </block>
+    <view class="jl-tabs "><view wx:for="{{filters}}" wx:key="key" class="jl-tab {{item.active ? 'jl-on' : ''}}" data-key="{{item.key}}" bindtap="onFilterTap">{{item.name}}</view></view>
+    <view wx:if="{{error}}" class="jl-note warm jl-row"><text class="jl-grow">{{error}}</text><text class="jl-link" bindtap="loadMessages">重试</text></view><view wx:elif="{{loading}}" class="jl-empty">加载中…</view>
+    <view wx:for="{{messages}}" wx:key="id" class="jl-row jl-card message" bindtap="onMessageTap" data-id="{{item.id}}">
+      <view class="symbol" style="background:{{item.iconBg}}"><image class="jl-icon" src="{{item.iconPath}}"/></view>
+      <view class="jl-grow">
+        <view class="jl-row">
+          <view class="jl-grow heading"><text wx:if="{{!item.isRead}}" class="jl-dot"></text>{{item.title}}</view>
+          <text class="jl-muted">{{item.time}}</text>
         </view>
-      </scroll-view>
-    </view>
-  </view>
-
-  <view wx:if="{{messages.length === 0}}" class="message-empty-state"><image class="message-empty-icon" src="/images/ui-icons-mini/refresh-v2/messages-orange.png" mode="aspectFit" /><text class="message-empty-title">暂无消息</text><text class="message-empty-hint">活动与系统通知会显示在这里</text></view>
-
-  <view class="content-section">
-    <block wx:for="{{messages}}" wx:key="id">
-      <view
-        class="message-card card shadow-card {{item.expanded ? 'message-card--expanded' : 'message-card--collapsed'}} {{item.isRead ? 'message-card--read' : 'message-card--unread'}}"
-        bindtap="onMessageTap"
-        data-id="{{item.id}}"
-      >
-        <view class="row gap-16 items-start">
-          <view class="message-icon" style="background: {{item.iconBg}};"><image class="message-icon-image" src="{{item.iconPath}}" mode="aspectFit" /></view>
-          <view class="flex-col message-body">
-            <view class="row-between mb-8">
-              <view class="row gap-12 items-center message-title-wrap">
-                <view wx:if="{{!item.isRead}}" class="unread-dot"></view>
-                <text class="message-title">{{item.title}}</text>
-              </view>
-              <text class="message-time">{{item.time}}</text>
-            </view>
-
-            <text class="message-content {{item.expanded ? 'message-content--expanded' : 'message-content--collapsed'}}">{{item.content}}</text>
-
-            <view class="row gap-12 mt-16 message-tags">
-              <view class="badge badge--type">{{item.categoryName}}</view>
-              <view wx:if="{{item.subTag}}" class="badge badge--sub">{{item.subTag}}</view>
-              <view class="badge {{item.isRead ? 'badge--read' : 'badge--unread'}}">{{item.isRead ? '已读' : '未读'}}</view>
-            </view>
-
-            <view wx:if="{{item.expanded && item.activityId}}" class="message-actions">
-              <view class="btn btn--secondary btn--small" catchtap="onViewActivityTap" data-activity-id="{{item.activityId}}">查看活动详情</view>
-            </view>
-          </view>
+        <view class="body {{item.expanded?'':'clip'}}">{{item.content}}</view>
+        <view class="jl-row jl-line">
+          <text class="jl-grow jl-muted">{{item.categoryName}}</text>
+          <text wx:if="{{item.activityId}}" class="jl-link" catchtap="onViewActivityTap" data-activity-id="{{item.activityId}}" data-id="{{item.id}}">查看活动详情 ›</text>
         </view>
       </view>
-    </block>
-  </view>
-
-  <view class="bottom-space"></view>
+    </view>
+    <view wx:if="{{!messages.length && !loading && !error}}" class="jl-card jl-empty">
+      暂无消息
+      <view wx:if="{{activeFilter!=='all'}}" class="jl-link" data-key="all" bindtap="onFilterTap">查看全部</view>
+    </view>
+  </block>
 </view>

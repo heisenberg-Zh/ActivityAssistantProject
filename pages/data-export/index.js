@@ -1,5 +1,20 @@
 const { activityAPI } = require('../../utils/api.js');
 
+// 首屏和导出前复核只需要汇总，逐场清单仅在展开历史记录时显示。
+async function readExportSummary(startDate, endDate) {
+  const result = await activityAPI.getExportSummary({ startDate, endDate });
+  if (result?.code !== 0 || !result.data) throw new Error(result?.message || '导出统计加载失败');
+  const { activityCount, registrationCount, singleUseCount = 0, scopeVersion } = result.data;
+  return { activityCount, registrationCount, singleUseCount, scopeVersion: scopeVersion ?? null };
+}
+
+function exportRangeText(start, end) {
+  if (start && end) return start + ' 至 ' + end;
+  if (start) return start + ' 起，结束日期不限';
+  if (end) return '截至 ' + end + '，开始日期不限';
+  return '日期不限，导出全部符合权限的活动';
+}
+
 Page({
   data: {
     exportStartDate: '',
@@ -14,7 +29,8 @@ Page({
     historyHasMore: false,
     historyLoading: false,
     historyError: false,
-    expandedHistoryId: ''
+    expandedHistoryId: '',
+    scope: null, scopeLoading: false, scopeError: ''
   },
 
   onLoad() {
@@ -27,7 +43,7 @@ Page({
         content: '数据导出需要登录后才能使用，是否前往登录？',
         confirmText: '去登录',
         cancelText: '返回',
-        confirmColor: '#0f766e',
+        confirmColor: '#195ed2',
         success: (res) => {
           if (res.confirm) {
             wx.navigateTo({ url: '/pages/auth/login' });
@@ -46,7 +62,8 @@ Page({
     if (this._historySessionToken !== sessionToken) {
       this._historySessionToken = sessionToken;
       this.setData({
-        historyRecords: [],
+        scope: null, scopeLoading: false, scopeError: '', historyLoading: false, historyRecords: [],
+        continueFromLast: false, exportStartDate: '', exportEndDate: '',
         historyTotal: 0,
         historyPage: 0,
         historyHasMore: false,
@@ -55,15 +72,36 @@ Page({
       });
     }
     this.setData({ isLoggedIn });
-    if (isLoggedIn) this.loadExportHistory(true);
+    if (isLoggedIn) return Promise.all([this.loadExportHistory(true), this.loadScope()]);
+    this._scopeRequest = null;
+  },
+
+  async loadScope() {
+    const { exportStartDate: startDate, exportEndDate: endDate } = this.data;
+    const request = {};
+    const session = wx.getStorageSync('token');
+    this._scopeRequest = request;
+    const current = () => request === this._scopeRequest && session === wx.getStorageSync('token');
+    this.setData({ scopeLoading: true, scope: null, scopeError: '' });
+    try {
+      if (startDate && endDate && startDate > endDate) throw new Error('开始日期不能晚于结束日期');
+      const scope = await readExportSummary(startDate, endDate);
+      if (!current()) return;
+      this.setData({ scope, scopeLoading: false });
+      return scope;
+    } catch (err) {
+      if (current()) this.setData({ scopeLoading: false, scopeError: err.message || '导出统计加载失败' });
+    }
   },
 
   async loadExportHistory(reset = false) {
     if (this.data.historyLoading) return;
+    const session = wx.getStorageSync('token');
     const page = reset ? 0 : this.data.historyPage + 1;
     this.setData({ historyLoading: true, historyError: false });
     try {
       const result = await activityAPI.getExportHistory({ page, size: 5 });
+      if (session !== wx.getStorageSync('token')) return;
       if (!result || result.code !== 0) {
         throw new Error(result?.message || '获取导出记录失败');
       }
@@ -79,6 +117,7 @@ Page({
         historyError: false
       });
     } catch (error) {
+      if (session !== wx.getStorageSync('token')) return;
       console.error('获取导出记录失败:', error);
       this.setData({ historyLoading: false, historyError: true });
     }
@@ -106,6 +145,7 @@ Page({
       continueFromLast: true,
       exportStartDate: this.data.continuationStartDate
     });
+    return this.loadScope();
   },
 
   onStartDateChange(e) {
@@ -117,14 +157,17 @@ Page({
     if (wasContinuing) {
       wx.showToast({ title: '已关闭接续，可继续调整日期', icon: 'none' });
     }
+    return this.loadScope();
   },
 
   onEndDateChange(e) {
     this.setData({ exportEndDate: e.detail.value || '' });
+    return this.loadScope();
   },
 
   clearDateRange() {
     this.setData({ exportStartDate: '', exportEndDate: '', continueFromLast: false });
+    return this.loadScope();
   },
 
   toggleHistoryDetails(e) {
@@ -132,7 +175,8 @@ Page({
     this.setData({ expandedHistoryId: this.data.expandedHistoryId === id ? '' : id });
   },
 
-  repeatExportHistory(e) {
+  async repeatExportHistory(e) {
+    if (this.data.exporting) return;
     const id = e.currentTarget.dataset.id;
     const record = this.data.historyRecords.find(item => item.id === id);
     if (!record) return;
@@ -143,7 +187,7 @@ Page({
       exportEndDate: endDate,
       continueFromLast: false
     });
-    this.runExport(startDate, endDate);
+    if (await this.loadScope()) return this.runExport(startDate, endDate);
   },
 
   async exportExcel() {
@@ -154,6 +198,7 @@ Page({
     if (this.data.exporting) return;
 
     const app = getApp();
+    const exportSession = wx.getStorageSync('token');
     if (!app.checkLoginStatus()) {
       wx.showToast({ title: '请先登录', icon: 'none' });
       return;
@@ -164,45 +209,42 @@ Page({
       return;
     }
 
-    const dateConfirmed = await this.confirmDateDefaults(exportStartDate, exportEndDate);
-    if (!dateConfirmed) return;
+    if (this.data.scopeLoading || !this.data.scope?.activityCount) return;
+    const scope = this.data.scope;
+    const request = this._scopeRequest;
+    const current = () => exportSession === wx.getStorageSync('token') && app.checkLoginStatus()
+      && exportStartDate === this.data.exportStartDate && exportEndDate === this.data.exportEndDate
+      && request === this._scopeRequest;
+    if (!current()) return;
 
     this.setData({ exporting: true });
     wx.showLoading({ title: '统计数据中...' });
 
     try {
-      const summaryResult = await activityAPI.getExportSummary({
-        startDate: exportStartDate,
-        endDate: exportEndDate
-      });
-      if (!summaryResult || summaryResult.code !== 0) {
-        throw new Error(summaryResult?.message || '获取导出概览失败');
-      }
-
-      const summary = summaryResult.data || {};
+      const summary = await readExportSummary(exportStartDate, exportEndDate);
       wx.hideLoading();
-
-      if (!summary.activityCount) {
-        wx.showModal({
-          title: '暂无可导出数据',
-          content: '当前日期范围内没有符合条件的活动。',
-          showCancel: false,
-          confirmColor: '#0f766e'
-        });
+      if (!current()) return;
+      if (summary.scopeVersion !== scope.scopeVersion || summary.singleUseCount !== scope.singleUseCount ||
+          summary.activityCount !== scope.activityCount || summary.registrationCount !== scope.registrationCount) {
+        this.setData({ scope: summary });
+        wx.showToast({ title: '可导出内容有变，请重新确认', icon: 'none' });
         return;
       }
 
-      const exportConfirmed = await this.confirmExportSummary(summary);
-      if (!exportConfirmed) return;
+      const confirmed = await this.confirmExportSummary(summary, exportStartDate, exportEndDate);
+      if (!confirmed || !current()) return;
 
       wx.showLoading({ title: '生成文件中...' });
       const tempFilePath = await activityAPI.exportActivities({
         startDate: exportStartDate,
-        endDate: exportEndDate
+        endDate: exportEndDate,
+        ...(summary.scopeVersion ? { scopeVersion: summary.scopeVersion } : {})
       });
 
       wx.hideLoading();
-      await this.loadExportHistory(true);
+      if (exportSession !== wx.getStorageSync('token')) return;
+      await Promise.all([this.loadExportHistory(true), this.loadScope()]);
+      if (exportSession !== wx.getStorageSync('token')) return;
       await new Promise((resolve, reject) => {
         wx.openDocument({
           filePath: tempFilePath,
@@ -214,51 +256,29 @@ Page({
       });
     } catch (err) {
       wx.hideLoading();
-      console.error('导出数据失败:', err);
-      wx.showToast({ title: err.message || '导出失败', icon: 'none' });
+      if (exportSession === wx.getStorageSync('token')) {
+        this.loadScope();
+        wx.showToast({ title: err.message || '导出失败', icon: 'none' });
+      }
     } finally {
       this.setData({ exporting: false });
     }
   },
 
-  confirmDateDefaults(startDate, endDate) {
-    if (startDate && endDate) {
-      return Promise.resolve(true);
-    }
-
-    const content = !startDate && !endDate
-      ? '开始日期和结束日期均未填写，将导出全部符合权限的活动。是否继续？'
-      : '导出范围按活动开始日期筛选，报名记录仅包含已通过报名。未填写开始日期时不限制起始日期；未填写结束日期时默认导出至今天。\n是否继续？';
-
-    return new Promise((resolve) => {
-      wx.showModal({
-        title: '日期范围提示',
-        content,
-        confirmText: '继续',
-        cancelText: '返回修改',
-        confirmColor: '#0f766e',
-        success: (res) => resolve(!!res.confirm),
-        fail: () => resolve(false)
-      });
-    });
-  },
-
-  confirmExportSummary(summary) {
+  confirmExportSummary(summary, startDate, endDate) {
     const content = [
-      `导出范围：${summary.rangeText || '全部活动'}`,
-      `活动数量：${summary.activityCount || 0} 场`,
-      `报名记录数：${summary.registrationCount || 0} 条`,
-      '',
-      '确认导出 Excel 文件？'
-    ].join('\n');
+      exportRangeText(startDate, endDate),
+      summary.activityCount + ' 场活动，' + summary.registrationCount + ' 条已通过报名记录',
+      summary.singleUseCount ? '本次将使用 ' + summary.singleUseCount + ' 次单场授权，文件生成后授权失效。' : ''
+    ].filter(Boolean).join('\n');
 
     return new Promise((resolve) => {
       wx.showModal({
-        title: '确认导出',
+        title: '确认导出 Excel 文件？',
         content,
         confirmText: '确认导出',
         cancelText: '取消',
-        confirmColor: '#0f766e',
+        confirmColor: '#195ed2',
         success: (res) => resolve(!!res.confirm),
         fail: () => resolve(false)
       });

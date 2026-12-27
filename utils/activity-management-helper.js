@@ -12,17 +12,6 @@ function isActivityCreator(activity, userId) {
   const orgId = String(activity.organizerId || '').trim();
   const uid = String(userId || '').trim();
 
-  // 添加调试日志
-  console.log('[权限检查] 创建者ID比较:', {
-    organizerId: activity.organizerId,
-    orgIdType: typeof activity.organizerId,
-    userId: userId,
-    userIdType: typeof userId,
-    orgIdStr: orgId,
-    uidStr: uid,
-    isEqual: orgId === uid
-  });
-
   return orgId === uid;
 }
 

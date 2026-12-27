@@ -43,7 +43,7 @@ function getAllNotifications(userId = null) {
     // 按创建时间倒序排列（最新的在前）
     return notifications.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   } catch (e) {
-    console.error('获取消息失败:', e);
+    console.error('获取消息失败');
     return [];
   }
 }
@@ -57,7 +57,7 @@ function getUnreadCount() {
     const notifications = getAllNotifications();
     return notifications.filter(n => !n.isRead).length;
   } catch (e) {
-    console.error('获取未读消息数失败:', e);
+    console.error('获取未读消息数失败');
     return 0;
   }
 }
@@ -86,10 +86,9 @@ function addNotification(notification) {
     notifications.push(newNotification);
     wx.setStorageSync(STORAGE_KEY, notifications);
 
-    console.log('消息添加成功:', newNotification);
     return newNotification;
   } catch (e) {
-    console.error('添加消息失败:', e);
+    console.error('添加消息失败');
     return null;
   }
 }
@@ -178,7 +177,7 @@ function markAsRead(notificationId) {
     wx.setStorageSync(STORAGE_KEY, notifications);
     return true;
   } catch (e) {
-    console.error('标记已读失败:', e);
+    console.error('标记已读失败');
     return false;
   }
 }
@@ -194,7 +193,7 @@ function markAllAsRead() {
     wx.setStorageSync(STORAGE_KEY, notifications);
     return true;
   } catch (e) {
-    console.error('标记所有消息已读失败:', e);
+    console.error('标记所有消息已读失败');
     return false;
   }
 }
@@ -211,7 +210,7 @@ function deleteNotification(notificationId) {
     wx.setStorageSync(STORAGE_KEY, filteredNotifications);
     return true;
   } catch (e) {
-    console.error('删除消息失败:', e);
+    console.error('删除消息失败');
     return false;
   }
 }
@@ -236,7 +235,7 @@ function cleanupOldNotifications(daysToKeep = 30) {
     console.log('清理旧消息成功，保留', filteredNotifications.length, '条消息');
     return true;
   } catch (e) {
-    console.error('清理旧消息失败:', e);
+    console.error('清理旧消息失败');
     return false;
   }
 }

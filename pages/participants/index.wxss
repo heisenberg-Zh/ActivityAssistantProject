@@ -26,17 +26,32 @@
   display: block;
 }
 
-.group-name {
-  font-size: 28rpx;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.9);
-  display: inline-block;
-  padding: 8rpx 20rpx;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 9999rpx;
-  align-self: flex-start;
-  backdrop-filter: blur(8rpx);
+.group-scroll {
+  margin-top: 20rpx;
+  white-space: nowrap;
 }
+.group-filters {
+  display: inline-flex;
+  gap: 12rpx;
+}
+.group-filter {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 0 22rpx;
+  min-height: 68rpx;
+  border-radius: 18rpx;
+  font-size: 26rpx;
+  color: #fff;
+  background: rgba(255, 255, 255, .16);
+}
+.group-filter--active {
+  background: #fff;
+  color: #195ed2;
+  font-weight: 600;
+}
+.group-count { font-size: 24rpx; }
+.member-retry { color: #195ed2; padding: 18rpx 24rpx; }
 
 .member-count {
   font-size: 26rpx;
@@ -156,11 +171,6 @@
   padding: 120rpx 40rpx;
 }
 
-.empty-icon {
-  font-size: 120rpx;
-  margin-bottom: 24rpx;
-  opacity: 0.3;
-}
 
 .empty-text {
   font-size: 32rpx;
@@ -169,12 +179,6 @@
   margin-bottom: 12rpx;
 }
 
-.empty-hint {
-  font-size: 26rpx;
-  color: #9ca3af;
-  text-align: center;
-  line-height: 1.6;
-}
 
 .bottom-space {
   height: 40rpx;

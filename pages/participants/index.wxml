@@ -4,9 +4,16 @@
   <view class="page-header">
     <view class="header-content">
       <text class="activity-title">{{activityTitle}}</text>
-      <text class="group-name" wx:if="{{hasGroup}}">{{groupName}}</text>
-      <text class="member-count">共 {{members.length}} 人</text>
+      <text class="member-count" wx:if="{{!loading && !loadError}}">{{groupName || '全部成员'}} · {{members.length}} 人</text>
     </view>
+    <scroll-view wx:if="{{filters.length}}" class="group-scroll" scroll-x scroll-into-view="{{scrollTarget}}" show-scrollbar="{{false}}">
+      <view class="group-filters">
+        <view wx:for="{{filters}}" wx:key="id" id="members-group-{{index}}" class="group-filter {{item.id === groupId ? 'group-filter--active' : ''}}"
+          role="button" aria-pressed="{{item.id === groupId}}" data-id="{{item.id}}" bindtap="selectGroup">
+          <text>{{item.name}}</text><text class="group-count">{{item.count}}</text>
+        </view>
+      </view>
+    </scroll-view>
   </view>
 
   <!-- 参与者列表 -->
@@ -21,7 +28,7 @@
             mode="cover"
             class="member-avatar-img"
             binderror="onMemberAvatarError"
-            data-index="{{index}}"
+            data-index="{{index}}" data-id="{{member.id}}"
           />
           <view wx:else class="member-avatar-placeholder" style="background: {{member.bgColor}};">
             <text class="avatar-initial">{{member.initial}}</text>
@@ -43,11 +50,13 @@
     </block>
   </view>
 
-  <!-- 空状态 -->
-  <view wx:if="{{members.length === 0}}" class="empty-state">
+  <view wx:if="{{loadError}}" class="empty-state">
+    <text class="empty-text">成员名单暂时无法加载</text>
+    <view wx:if="{{activityId}}" class="member-retry" bindtap="loadMembers">重新加载</view>
+  </view>
+  <view wx:elif="{{!loading && !members.length}}" class="empty-state">
     <image class="empty-icon" src="/images/ui-icons-mini/refresh-v2/users-green.png" mode="aspectFit" />
-    <text class="empty-text">暂无参与者</text>
-    <text class="empty-hint">还没有人报名参加这个{{hasGroup ? '分组' : '活动'}}</text>
+    <text class="empty-text">{{groupId ? '本组暂无可查看的成员' : hasRegistrations ? '暂无可查看的成员' : '暂无参与者'}}</text>
   </view>
 
   <view class="bottom-space"></view>

@@ -1,0 +1,25 @@
+<view class="editor-page">
+  <view class="editor-header" style="padding-top: {{statusBarInsetRpx}}rpx;">
+    <view class="header-side header-back" role="button" aria-label="返回" bindtap="handleBack">
+      <view class="back-arrow"></view>
+    </view>
+    <text class="header-title">编辑回顾说明</text>
+    <view class="header-side header-done" role="button" bindtap="handleDone">完成</view>
+  </view>
+
+  <view class="editor-meta">
+    <text class="editor-hint">写下活动亮点或感想</text>
+    <text class="editor-count">{{count}} / {{maxLength}}</text>
+  </view>
+  <textarea
+    class="editor-input"
+    value="{{text}}"
+    maxlength="{{maxLength}}"
+    placeholder="写下活动亮点或感想（选填）"
+    cursor="{{cursor}}"
+    focus="{{focusEditor}}"
+    adjust-position="false"
+    show-confirm-bar="false"
+    bindinput="onInput"
+  />
+</view>

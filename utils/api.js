@@ -118,6 +118,7 @@ const request = async (url, options = {}) => {
             // 服务器错误
             reject({
               type: NetworkErrorType.SERVER_ERROR,
+              businessCode: res.data?.code,
               message: res.data?.message || '服务器错误',
               statusCode: res.statusCode
             });
@@ -125,6 +126,7 @@ const request = async (url, options = {}) => {
             // 其他错误
             reject({
               type: NetworkErrorType.REQUEST_FAIL,
+              businessCode: res.data?.code,
               message: res.data?.message || '请求失败',
               statusCode: res.statusCode
             });
@@ -135,7 +137,7 @@ const request = async (url, options = {}) => {
             reject(sessionChangedError());
             return;
           }
-          console.error('Request fail:', err);
+          console.error('Request fail');
           reject({
             type: NetworkErrorType.REQUEST_FAIL,
             message: err.errMsg || '网络请求失败',
@@ -180,7 +182,7 @@ const request = async (url, options = {}) => {
           }
         }
       } catch (loginErr) {
-        console.error('❌ 静默登录失败:', loginErr);
+        console.error('❌ 静默登录失败');
       }
 
       // 静默登录失败，提示用户手动登录
@@ -221,6 +223,10 @@ const downloadFileWithAuth = (url, params = {}) => {
           resolve(res.tempFilePath);
           return;
         }
+        if (url === '/api/activities/export' && (res.statusCode === 403 || res.statusCode === 409)) {
+          reject(new Error('导出范围已变化，请重新确认'));
+          return;
+        }
         reject(new Error(`下载失败 (${res.statusCode})`));
       },
       fail: (err) => {
@@ -246,7 +252,7 @@ const invalidateActivityCaches = () => {
   try {
     wx.setStorageSync(ACTIVITY_LIST_DIRTY_KEY, true);
   } catch (err) {
-    console.warn('标记活动列表刷新失败:', err);
+    console.warn('标记活动列表刷新失败');
   }
 };
 
@@ -259,7 +265,7 @@ const consumeActivityListDirty = () => {
     }
     return isDirty;
   } catch (err) {
-    console.warn('读取活动列表刷新标记失败:', err);
+    console.warn('读取活动列表刷新标记失败');
     return false;
   }
 };
@@ -287,7 +293,6 @@ const getMockUserProfile = () => {
 
 // Mock数据请求处理
 const mockRequest = (url, method, data) => {
-  console.log('[Mock API]', method, url, data);
 
   // 活动相关接口
   if (url === '/api/activities' && method === 'GET') {
@@ -508,7 +513,7 @@ const mockRequest = (url, method, data) => {
     const activityId = url.split('/').pop();
     const currentUserId = getApp()?.globalData?.currentUserId || wx.getStorageSync('currentUserId');
     const registration = registrations.find(r => r.activityId === activityId && r.userId === currentUserId);
-    const checkin = registration ? checkinRecords.find(c => c.registrationId === registration.id) : null;
+    const checkin = registration ? checkinRecords.find(c => c.registrationId === registration.id && c.isValid !== false) : null;
     return {
       code: 0,
       data: {
@@ -534,14 +539,15 @@ const mockRequest = (url, method, data) => {
       const user = participants.find(item => item.id === registration.userId) || {};
       return { registration, checkin, user };
     });
-    const checkedCount = rows.filter(row => row.checkin).length;
+    const checkedCount = rows.filter(row => row.checkin?.isValid === true).length;
     const uncheckedCount = rows.length - checkedCount;
-    const lateCount = rows.filter(row => row.checkin?.isLate).length;
+    const lateCount = rows.filter(row => row.checkin?.isValid && row.checkin.isLate).length;
     const outOfRangeCount = rows.filter(row => row.checkin?.isValid === false).length;
     const filter = data.status || 'all';
     const filtered = rows.filter(row => {
-      if (filter === 'unchecked') return !row.checkin;
-      if (filter === 'late') return Boolean(row.checkin?.isLate);
+      if (filter === 'pending') return false;
+      if (filter === 'unchecked') return !row.checkin?.isValid;
+      if (filter === 'late') return Boolean(row.checkin?.isValid && row.checkin.isLate);
       if (filter === 'out_of_range') return row.checkin?.isValid === false;
       return true;
     });
@@ -581,6 +587,9 @@ const mockRequest = (url, method, data) => {
     };
   }
 
+  if (url.includes('/verifications')) {
+    return method === 'GET' ? {code:0, data:{content:[], totalPages:0}} : {code:400, message:'模拟模式暂不支持核实操作'};
+  }
   if (url.startsWith('/api/checkins/activity/')) {
     const activityId = url.split('/').pop();
     const records = checkinRecords.filter(c => c.activityId === activityId);
@@ -607,6 +616,9 @@ const mockRequest = (url, method, data) => {
   // 注意：收藏功能已改用真实后端API，不再使用Mock数据
 
   // 消息相关接口（使用本地存储持久化，兼容 notification.js）
+  if (url === '/api/messages/unread-count' && method === 'GET') {
+    return { code: 0, data: (wx.getStorageSync('notifications') || []).filter(m => !m.isRead).length };
+  }
   if (url === '/api/messages/my' && method === 'GET') {
     // 获取我的消息列表（使用与 notification.js 相同的存储key）
     const messages = wx.getStorageSync('notifications') || [];
@@ -1155,7 +1167,6 @@ const mockRequest = (url, method, data) => {
     };
 
     // 实际应该保存到数据库，这里只是模拟
-    console.log('[Mock] 新反馈已保存:', feedback);
 
     return {
       code: 0,
@@ -1182,20 +1193,20 @@ const activityAPI = {
   clearActivityCaches,
   consumeActivityListDirty,
 
-  // 获取活动列表（启用缓存，支持分页和筛选）
+  // 活动列表包含当前账号的报名摘要及实时余位，跨账号与报名操作后均需重新获取。
   getList: (params = {}) => request('/api/activities', {
     method: 'GET',
     data: params,  // 支持 type, status, keyword, page, size, sort 等参数
-    useCache: params.isPublic === true,
-    cacheMaxAge: 3 * 60 * 1000, // 缓存3分钟
+    useCache: false,
     showLoading: false
   }),
 
   // 获取活动详情（启用缓存）
-  getDetail: (id, params = {}) => request(`/api/activities/${id}`, {
+  getDetail: (id, params = {}, options = {}) => request(`/api/activities/${id}`, {
     method: 'GET',
     data: params,
     useCache: false, // 活动详情可能包含按当前用户权限计算的字段，不跨会话复用
+    showError: options.showError !== false,
     showLoading: false
   }),
 
@@ -1206,7 +1217,7 @@ const activityAPI = {
     showLoading: false
   }),
 
-  // 获取与当前用户相关的私密活动列表（组织者/管理员/白名单/已报名）
+  // 当前账号发起、管理、待审或已通过报名的私密活动
   getRelatedPrivateActivities: (params = {}) => request('/api/activities/related-private', {
     method: 'GET',
     data: params,
@@ -1215,7 +1226,8 @@ const activityAPI = {
   }),
 
   // 获取我创建的活动列表
-  getMyActivities: (params = {}) => request('/api/activities/my-activities', {
+  getMyActivities: (params = {}, options = {}) => request('/api/activities/my-activities', {
+    showError: options.showError !== false,
     method: 'GET',
     data: params,  // 支持分页参数
     useCache: false,
@@ -1223,7 +1235,8 @@ const activityAPI = {
   }),
 
   // 获取我管理的活动列表（管理员）
-  getManagedActivities: (params = {}) => request('/api/activities/managed-activities', {
+  getManagedActivities: (params = {}, options = {}) => request('/api/activities/managed-activities', {
+    showError: options.showError !== false,
     method: 'GET',
     data: params,
     useCache: false,
@@ -1289,30 +1302,30 @@ const activityAPI = {
 // 报名API
 const registrationAPI = {
   // 创建报名（显示loading）
-  create: (data) => request('/api/registrations', {
+  create: (data) => requestActivityMutation('/api/registrations', {
     method: 'POST',
     data,
     timeout: 10000,
     showLoading: true,
     loadingText: '提交中...',
-    retryCount: 1
+    retryCount: 0
   }),
 
   // 取消报名（用户自己取消）
-  cancel: (id) => request(`/api/registrations/${id}`, {
+  cancel: (id) => requestActivityMutation(`/api/registrations/${id}`, {
     method: 'DELETE',
     showLoading: true,
     loadingText: '取消中...'
   }),
 
   // 移除报名（管理员移除）
-  remove: (id) => request(`/api/registrations/${id}`, {
+  remove: (id) => requestActivityMutation(`/api/registrations/${id}`, {
     method: 'DELETE',
     showLoading: false  // 管理员操作不显示全局loading
   }),
 
   // 获取报名详情
-  update: (id, data) => request(`/api/registrations/${id}`, {
+  update: (id, data) => requestActivityMutation(`/api/registrations/${id}`, {
     method: 'PUT',
     data,
     showLoading: true,
@@ -1332,14 +1345,23 @@ const registrationAPI = {
     loadingText: '校验中...'
   }),
 
-  createManualSupplement: (activityId, data) => request(`/api/registrations/activity/${activityId}/supplement/manual`, {
+  createManualSupplement: (activityId, data) => requestActivityMutation(`/api/registrations/activity/${activityId}/supplement/manual`, {
+    retryCount: 0, _retry401: false, showError: false,
     method: 'POST',
     data,
     showLoading: true,
     loadingText: '补录中...'
   }),
+  // 与普通补录分开，旧版服务不能忽略到场要求而只写报名。
+  createManualSupplementWithArrival: (activityId, registration, arrivalTime) =>
+    requestActivityMutation(`/api/registrations/activity/${activityId}/supplement/manual-arrival`, {
+      method:'POST', data:{ registration, arrivalTime },
+      retryCount:0, _retry401:false, showError:false, showLoading:true, loadingText:'正在确认到场'
+    }),
 
-  createCodeSupplement: (activityId, data) => request(`/api/registrations/activity/${activityId}/supplement/code`, {
+
+  createCodeSupplement: (activityId, data) => requestActivityMutation(`/api/registrations/activity/${activityId}/supplement/code`, {
+    retryCount: 0,
     method: 'POST',
     data,
     showLoading: true,
@@ -1352,7 +1374,8 @@ const registrationAPI = {
   }),
 
   // 获取我的报名列表
-  getMyRegistrations: (params = {}) => request('/api/registrations/my', {
+  getMyRegistrations: (params = {}, options = {}) => request('/api/registrations/my', {
+    showError: options.showError !== false,
     method: 'GET',
     data: params,  // 支持分页参数
     useCache: false // 报名数据实时性要求高，不缓存
@@ -1366,9 +1389,12 @@ const registrationAPI = {
   }),
 
   // 获取参与成员名单；后端仅为有权限的查看者返回已开放字段
-  getParticipants: (activityId) => request(`/api/registrations/activity/${activityId}/participants`, {
+  getParticipants: (activityId, params = {}, { silent = false } = {}) => request(`/api/registrations/activity/${activityId}/participants`, {
     method: 'GET',
-    useCache: false
+    data: params,
+    useCache: false,
+    showError: !silent,
+    retryCount: silent ? 0 : 2
   }),
 
   // 获取当前用户在同系列活动中的最近一次报名
@@ -1378,9 +1404,9 @@ const registrationAPI = {
   }),
 
   // 审核报名
-  approve: (id, data) => request(`/api/registrations/${id}/approve`, {
+  approve: (id, data) => requestActivityMutation(`/api/registrations/${id}/approve`, {
     method: 'PUT',
-    data,  // { status: 'approved' 或 'rejected', note: '...' }
+    data, retryCount: 0,  // 服务端只接受待审记录，避免重复提交
     showLoading: true,
     loadingText: '处理中...'
   })
@@ -1395,8 +1421,16 @@ const checkinAPI = {
     timeout: 8000,
     showLoading: true,
     loadingText: '签到中...',
-    retryCount: 1
+    retryCount: 0
   }),
+
+  apply: (id, data) => request(`/api/checkins/activity/${id}/verifications`, {
+    method: 'POST', data, retryCount: 0
+  }),
+  decide: (id, verificationId, data) => request(`/api/checkins/activity/${id}/verifications/${verificationId}`, {
+    method: 'PUT', data, retryCount: 0
+  }),
+  history: (id, data) => request(`/api/checkins/activity/${id}/verifications`, { data, useCache: false }),
 
   // 获取签到详情
   getDetail: (id) => request(`/api/checkins/${id}`, {
@@ -1608,6 +1642,10 @@ const favoriteAPI = {
 
 // 消息API
 const messageAPI = {
+  getUnreadCount: () => request('/api/messages/unread-count', {
+    method: 'GET', useCache: false, showLoading: false, showError: false, retryCount: 0
+  }),
+
   // 获取我的消息列表（减少重试次数，避免大量错误日志）
   getMyMessages: (params = {}, options = {}) => request('/api/messages/my', {
     method: 'GET',
@@ -1643,6 +1681,13 @@ const messageAPI = {
 
 // 管理员管理API
 const administratorAPI = {
+  getAccess: (id, administratorId) => request(`/api/activities/${encodeURIComponent(id)}/management-access`, {
+    method: 'GET', data: { administratorId }, showLoading: false, showError: false, useCache: false, retryCount: 0
+  }),
+  saveGrants: (id, target, changes) => requestActivityMutation(
+    `/api/activities/${encodeURIComponent(id)}/administrators/${encodeURIComponent(target)}/grants`,
+    { method: 'PUT', data: changes, retryCount: 0, showLoading: false }
+  ),
   // 获取活动管理员列表
   getAdministrators: (activityId) => request(`/api/activities/${activityId}/administrators`, {
     method: 'GET',
@@ -1864,7 +1909,6 @@ const uploadAPI = {
       const { API_CONFIG } = require('./config.js');
       const token = wx.getStorageSync('token');
 
-      console.log('开始上传头像:', filePath);
 
       wx.uploadFile({
         url: `${API_CONFIG.baseUrl}/api/upload/avatar`,
@@ -1874,7 +1918,6 @@ const uploadAPI = {
           'Authorization': token ? `Bearer ${token}` : ''
         },
         success: (res) => {
-          console.log('上传成功，响应:', res);
 
           if (res.statusCode === 200) {
             try {
@@ -1882,14 +1925,13 @@ const uploadAPI = {
               if (result.code === 0) {
                 // 返回完整的URL
                 const avatarUrl = result.data.url;
-                console.log('头像上传成功，URL:', avatarUrl);
                 resolve({ code: 0, data: { url: avatarUrl } });
               } else {
-                console.error('上传失败:', result.message);
+                console.error('上传失败，错误码', Number(result?.code) || 0);
                 reject(new Error(result.message || '上传失败'));
               }
             } catch (e) {
-              console.error('解析响应失败:', e);
+              console.error('解析响应失败');
               reject(new Error('解析响应失败'));
             }
           } else {
@@ -1898,7 +1940,7 @@ const uploadAPI = {
           }
         },
         fail: (err) => {
-          console.error('上传请求失败:', err);
+          console.error('上传请求失败');
           reject(new Error(err.errMsg || '上传失败'));
         }
       });
@@ -1984,6 +2026,17 @@ const activityPhotoAPI = {
   })
 };
 
+// 活动回顾：仅引用活动记录照片，阅读/点赞/图片接口均由服务端验证登录和分享token。
+const activityRecapAPI = {
+  getManage: (activityId) => request(`/api/activities/${activityId}/recap/manage`, { method: 'GET', useCache: false, showLoading: false }),
+  save: (activityId, data) => request(`/api/activities/${activityId}/recap/manage`, { method: 'PUT', data, useCache: false, showLoading: true, loadingText: '保存中...' }),
+  publish: (activityId) => request(`/api/activities/${activityId}/recap/manage/publish`, { method: 'POST', useCache: false, showLoading: true, loadingText: '发布中...' }),
+  stop: (activityId) => request(`/api/activities/${activityId}/recap/manage/stop`, { method: 'POST', useCache: false, showLoading: true, loadingText: '停止分享中...' }),
+  view: (token) => request(`/api/activity-recaps/${encodeURIComponent(token)}`, { method: 'GET', useCache: false, showLoading: false }),
+  setLiked: (token, liked) => request(`/api/activity-recaps/${encodeURIComponent(token)}/like`, { method: 'PUT', data: { liked: !!liked }, useCache: false, showLoading: false, retryCount: 0 }),
+  downloadImage: (imageUrl) => downloadFileWithAuth(imageUrl)
+};
+
 module.exports = {
   request,
   clearRequestCache,
@@ -2002,5 +2055,6 @@ module.exports = {
   appConfigAPI,
   adminAPI,
   uploadAPI,
-  activityPhotoAPI
+  activityPhotoAPI,
+  activityRecapAPI
 };

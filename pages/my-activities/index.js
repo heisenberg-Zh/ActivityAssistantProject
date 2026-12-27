@@ -1,9 +1,23 @@
 // pages/my-activities/index.js
 const { activityAPI, registrationAPI, reviewAPI } = require('../../utils/api.js');
-const { calculateActivityStatus, formatRegistrationStatus } = require('../../utils/formatter.js');
-const { isBeforeRegisterDeadline } = require('../../utils/datetime.js');
+const { activityTiming } = require('../../utils/activity-display.js');
+const { card, compareSchedule } = require('../../utils/activity-card.js');
+const { getActivityImage } = require('../../utils/default-images.js');
+const { forAccount } = require('../../utils/activity-drafts.js');
+const { readPages, joinedActivities } = require('../../utils/page-data.js');
 const { getCreateActivityAccess, getDeniedMessage } = require('../../utils/create-activity-access.js');
 const app = getApp();
+
+const PAGE_SIZE = 30;
+const quietRequest = { showError: false };
+
+// 时间校准值由逻辑层持有，返回时仅这些值更新无需重绘列表。
+function sameCards(next, previous) {
+  if (next.length !== previous.length) return false;
+  const visible = (key, value) => key === 'serverTime' || key === 'receivedAt' ? undefined : value;
+  return next.every((item, index) => item.id === previous[index].id &&
+    JSON.stringify(item, visible) === JSON.stringify(previous[index], visible));
+}
 
 const ROLE_OPTIONS = [
   { key: 'all', name: '全部' },
@@ -48,11 +62,6 @@ const getStatusOptionsByRole = (roleKey) => {
   return STATUS_OPTIONS_ALL;
 };
 
-const normalizeArray = (res) => {
-  if (!res || res.code !== 0) return [];
-  return res.data?.content || res.data || [];
-};
-
 const parseTime = (timeStr) => {
   if (!timeStr) return null;
   const date = new Date(timeStr);
@@ -65,13 +74,6 @@ const isScheduledPublish = (activity) => {
   return activity.status === 'pending' && !!scheduledTime && scheduledTime.getTime() > Date.now();
 };
 
-const getStatusBadgeClass = (statusText) => {
-  if (statusText === '进行中') return 'badge--ok';
-  if (statusText === '即将开始') return 'badge--info';
-  if (statusText === '报名中') return 'badge--warning';
-  return 'badge--muted';
-};
-
 Page({
   data: {
     roleFilters: withActive(ROLE_OPTIONS, 'all'),
@@ -82,6 +84,9 @@ Page({
     showHistory: false,
     list: [],
     display: [],
+    loading: false,
+    refreshing: false,
+    error: '',
 
     showReviewModal: false,
     currentActivityId: '',
@@ -112,45 +117,66 @@ Page({
       roleFilters: withActive(ROLE_OPTIONS, next.activeRole),
       statusFilters: withActive(statusOptions, next.activeStatus)
     });
-    this.checkAndLoadData();
   },
 
   onShow() {
-    this.checkAndLoadData();
+    this._hidden = false;
+    return this.checkAndLoadData();
+  },
+
+  onHide() {
+    this._hidden = true;
+  },
+
+  onUnload() {
+    this._hidden = true;
+    this._unloaded = true;
+    this._activitiesGeneration = (this._activitiesGeneration || 0) + 1;
+  },
+
+  resetAccount(owner) {
+    this._owner = owner;
+    this._matches = [];
+    this._hasSnapshot = false;
+    this._displayLimit = PAGE_SIZE;
+    this._scrollTop = 0;
+    this.closeReviewModal();
+    this.setData({ list: [], display: [], error: '', loading: false, refreshing: false });
   },
 
   checkAndLoadData() {
-    const isLoggedIn = app.checkLoginStatus();
-    this.setData({ isLoggedIn });
-
-    if (!isLoggedIn) {
-      this._activitiesGeneration = (this._activitiesGeneration || 0) + 1;
-      wx.hideLoading();
-      this.setData({ list: [], display: [] });
-      return;
-    }
-
-    this.loadActivities();
+    return this.loadActivities();
   },
 
   async loadActivities() {
+    if (this._unloaded) return;
     const generation = (this._activitiesGeneration || 0) + 1;
     this._activitiesGeneration = generation;
-    const currentUserId = app.globalData.currentUserId || '';
+    const isLoggedIn = app.checkLoginStatus();
+    const currentUserId = isLoggedIn ? app.globalData.currentUserId : null;
+    if (!isLoggedIn || this._owner !== currentUserId) this.resetAccount(currentUserId);
+    if (!isLoggedIn) {
+      this.setData({ isLoggedIn: false });
+      return;
+    }
+    const active = () => generation === this._activitiesGeneration && app.checkLoginStatus() &&
+      currentUserId === app.globalData.currentUserId;
+    this._draftStore = forAccount(app, wx);
+    // 包括已确认的空列表。再次显示时保留原视图，直到新数据可一次性替换。
+    const refreshing = !!this._hasSnapshot;
+    this.setData({ isLoggedIn: true, loading: !refreshing, refreshing, error: '' });
     try {
-      wx.showLoading({ title: '加载中...' });
-
-      const drafts = wx.getStorageSync('activity_drafts') || [];
+      const drafts = this._draftStore.read();
       const draftItems = (drafts || []).map(draft => ({
         id: draft.draftId,
         displayId: draft.draftId,
         title: draft?.form?.title || '未命名草稿',
         type: draft?.form?.type || '',
         status: '草稿',
-        statusBadgeClass: getStatusBadgeClass('草稿'),
+        image: getActivityImage(null, draft.form.type),
         rawStatus: 'draft',
         roleKey: 'draft',
-        role: '我的草稿',
+        role: '草稿',
         timeRange: draft?.form?.startDate ? `${draft.form.startDate} ${draft.form.startTime || ''}` : '',
         place: draft?.form?.place || '',
         joined: 0,
@@ -167,143 +193,61 @@ Page({
         ]
       }));
 
-      // 增强接口（我管理的）失败不应导致整页空白
       const settled = await Promise.allSettled([
-        activityAPI.getMyActivities({ page: 0, size: 200 }),
-        activityAPI.getManagedActivities({ page: 0, size: 200 }),
-        registrationAPI.getMyRegistrations({ page: 0, size: 300 })
+        readPages(page => activityAPI.getMyActivities(page, quietRequest), active),
+        readPages(page => activityAPI.getManagedActivities(page, quietRequest), active),
+        readPages(page => registrationAPI.getMyRegistrations(page, quietRequest), active)
       ]);
-
-      if (generation !== this._activitiesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
-
-      const [createdRes, managedRes, registrationsRes] = settled.map((r) => {
-        if (r.status === 'fulfilled') return r.value;
-        return { code: -1, data: null };
+      if (!active()) return;
+      const errors = [];
+      const [created, managed, registrations] = settled.map((result,i) => {
+        if (result.status === 'fulfilled') return result.value;
+        errors.push(['我创建','我管理','我参加'][i]);
+        return [];
       });
-
-      const createdActivities = normalizeArray(createdRes);
-      const managedActivities = normalizeArray(managedRes);
-      const registrations = normalizeArray(registrationsRes);
-
-      const createdItems = createdActivities.map(a => this.buildActivityItem(a, 'created', '我创建的'));
-      const createdIds = new Set(createdItems.map(x => x.id));
-
-      const managedItems = managedActivities
-        .filter(a => a && a.id && !createdIds.has(a.id))
-        .map(a => this.buildActivityItem(a, 'managed', '我管理的'));
-      const managedIds = new Set(managedItems.map(x => x.id));
-
-      const includeHistory = this.data.showHistory === true;
-      const allowedJoinStatuses = includeHistory
-        ? ['approved', 'pending', 'rejected', 'cancelled']
-        : ['approved', 'pending'];
-
-      const joinRegs = (registrations || []).filter(r => r && r.activityId && allowedJoinStatuses.includes(r.status));
-      const regByActivity = new Map();
-      joinRegs.forEach(r => {
-        if (!regByActivity.has(r.activityId)) {
-          regByActivity.set(r.activityId, r);
-          return;
+      const unavailableRoles = ['created','managed','joined'].filter((_,i) => settled[i].status !== 'fulfilled');
+      // 网络失败时保留同一账号之前读到的卡片，需刷新后再执行写操作。
+      const items = this.data.list.filter(row => unavailableRoles.includes(row.roleKey))
+        .map(row => ({ ...row, actions:row.actions.filter(a => a.action === 'detail') }));
+      const known = new Map();
+      for (const [roleKey, role, rows] of [['created','我创建',created],['managed','我管理',managed]]) {
+        for (const a of rows) {
+          if (!a?.id) continue;
+          known.set(a.id, a);
+          const item = { ...card(a), roleKey, role, rawStatus:a.status, isScheduled:isScheduledPublish(a) };
+          item.actions = this.getActionsForItem(item);
+          items.push(item);
         }
-        const prev = regByActivity.get(r.activityId);
-        const prevTime = parseTime(prev.registeredAt) || new Date(0);
-        const curTime = parseTime(r.registeredAt) || new Date(0);
-        if (curTime.getTime() >= prevTime.getTime()) regByActivity.set(r.activityId, r);
+      }
+      const recent = new Map();
+      for (const reg of registrations) {
+        if (!reg?.activityId || recent.has(reg.activityId)) continue;
+        recent.set(reg.activityId, reg);
+      }
+      const rows = Array.from(recent.values()).filter(reg => ['approved','pending'].includes(reg.status) || this.data.showHistory);
+      const joined = await joinedActivities(rows, known, {
+        getDetail: id => activityAPI.getDetail(id, {}, quietRequest)
+      }, active);
+      if (!active()) return;
+      if (joined.some(entry => entry.failed)) errors.push('部分活动详情');
+      joined.forEach(({activity, reg}) => {
+        const base = activity || { id:reg.activityId, title:reg.activityTitle, type:reg.activityType,
+          startTime:reg.activityStartTime, status:reg.activityStatus, isDeleted:reg.activityDeleted };
+        const row = { ...card(base, { ...reg, ...base.myRegistration }), roleKey:'joined', role:'我参加',
+          registrationId:reg.id, unavailable:!activity || base.isDeleted || base.isHidden };
+        if (!activity) row.status = reg.activityDeleted ? '已删除' : '详情暂不可用';
+        row.actions = this.getActionsForItem(row);
+        items.push(row);
       });
-
-      const joinedItemsRaw = await Promise.all(Array.from(regByActivity.values()).map(async (reg) => {
-        try {
-          const detailRes = await activityAPI.getDetail(reg.activityId);
-          const activity = detailRes.code === 0 ? detailRes.data : null;
-          return this.buildJoinedItem(activity, reg);
-        } catch (e) {
-          return this.buildJoinedItem(null, reg);
-        }
-      }));
-
-      if (generation !== this._activitiesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
-
-      const joinedItems = joinedItemsRaw
-        .filter(Boolean)
-        .filter(item => !createdIds.has(item.id) && !managedIds.has(item.id));
-
-      const all = [].concat(draftItems, createdItems, managedItems, joinedItems);
-
-      this.setData({ list: all });
-      this.applyFilters();
-      wx.hideLoading();
+      const list = items.concat(draftItems).sort(compareSchedule);
+      const error = errors.length ? errors.join('、') + '未能加载' : '';
+      await this.applyFilters({ list, refresh: true, error, active });
     } catch (err) {
-      if (generation !== this._activitiesGeneration || !app.checkLoginStatus() || (app.globalData.currentUserId || '') !== currentUserId) return;
-      if (err && err.type === 'SESSION_CHANGED') return;
-      wx.hideLoading();
-      console.error('加载我的活动失败:', err);
-      wx.showToast({ title: err?.message || '加载失败，请稍后重试', icon: 'none' });
+      if (!active()) return;
+      const list = this.data.list.map(row => row.roleKey === 'draft' ? row :
+        { ...row, actions: row.actions.filter(action => action.action === 'detail') });
+      await this.applyFilters({ list, refresh: true, error: '活动加载失败', active });
     }
-  },
-
-  buildActivityItem(activity, roleKey, roleLabel) {
-    const statusText = calculateActivityStatus(activity);
-    const item = {
-      ...activity,
-      id: activity.id,
-      displayId: activity.displayId || activity.id,
-      title: activity.title || '活动',
-      type: activity.type || '',
-      status: statusText,
-      statusBadgeClass: getStatusBadgeClass(statusText),
-      rawStatus: activity.status,
-      roleKey,
-      role: roleLabel,
-      timeRange: activity.timeRange || '',
-      place: activity.place || '',
-      joined: activity.joined || 0,
-      total: activity.total || 0,
-      registerDeadline: activity.registerDeadline || null,
-      isScheduled: isScheduledPublish(activity),
-      registrationId: null,
-      registrationStatus: null,
-      registrationStatusText: '',
-      registrationBadgeClass: ''
-    };
-
-    item.actions = this.getActionsForItem(item);
-    return item;
-  },
-
-  buildJoinedItem(activity, reg) {
-    const base = activity || {};
-    const statusText = activity ? calculateActivityStatus(activity) : '未知';
-    const regUi = formatRegistrationStatus(reg.status);
-    const needsRegBadge = reg.status && reg.status !== 'approved';
-
-    const isHistoryStatus = reg.status === 'rejected' || reg.status === 'cancelled';
-    const registrationStatusText = needsRegBadge ? (regUi?.text || reg.status) : '';
-
-    const item = {
-      ...base,
-      id: reg.activityId,
-      displayId: base.displayId || reg.activityId,
-      title: base.title || reg.activityTitle || '活动',
-      type: base.type || '',
-      status: statusText || '',
-      statusBadgeClass: getStatusBadgeClass(statusText),
-      rawStatus: base.status || null,
-      roleKey: 'joined',
-      role: '我参加的',
-      timeRange: base.timeRange || '',
-      place: base.place || '',
-      joined: base.joined || 0,
-      total: base.total || 0,
-      registerDeadline: base.registerDeadline || null,
-      isScheduled: false,
-      registrationId: reg.id,
-      registrationStatus: reg.status,
-      registrationStatusText: registrationStatusText,
-      registrationBadgeClass: reg.status === 'pending' ? 'badge--warning' : (isHistoryStatus ? 'badge--muted' : 'badge--muted')
-    };
-
-    item.actions = this.getActionsForItem(item);
-    return item;
   },
 
   getActionsForItem(item) {
@@ -322,6 +266,7 @@ Page({
         actions.push({ label: '管理', action: 'manage', type: 'primary' });
         actions.push({ label: '详情', action: 'detail', type: 'secondary' });
       } else if (item.status === '即将开始') {
+        actions.push({ label:'管理', action:'manage', type:'secondary' });
         actions.push({ label: '编辑', action: 'edit', type: 'primary' });
         actions.push({ label: '详情', action: 'detail', type: 'secondary' });
       } else {
@@ -339,43 +284,13 @@ Page({
       return actions;
     }
 
-    if (item.roleKey === 'joined') {
-      if (item.registrationStatus === 'pending') {
-        actions.push({ label: '待审核', action: 'viewRegistration', type: 'primary' });
-        actions.push({ label: '取消报名', action: 'cancelRegistration', type: 'danger' });
-        return actions;
+    if (item.roleKey === 'joined' && !item.unavailable) {
+      if (item.canCancel) actions.push({ label:'取消报名', action:'cancelRegistration', type:'danger' });
+      if (item.buttonAction !== 'viewRegistration') actions.push({ label:'详情', action:'detail' });
+      if (item.buttonAction) actions.push({ label:item.buttonText, action:item.buttonAction, type:'primary' });
+      if (item.registrationStatus === 'approved' && item.status === '已结束') {
+        actions.push({ label:'评价', action:'review', type:'primary' });
       }
-
-      if (item.registrationStatus === 'approved') {
-        if (item.status === '进行中') {
-          if (item.needCheckin !== false) {
-            actions.push({ label: '签到', action: 'checkin', type: 'primary' });
-            actions.push({ label: '详情', action: 'detail', type: 'secondary' });
-          } else {
-            actions.push({ label: '详情', action: 'detail', type: 'primary' });
-          }
-          return actions;
-        }
-
-        if (item.status === '即将开始') {
-          actions.push({ label: '详情', action: 'detail', type: 'primary' });
-          actions.push({ label: '取消报名', action: 'cancelRegistration', type: 'danger' });
-          return actions;
-        }
-
-        if (item.status === '已结束') {
-          actions.push({ label: '评价', action: 'review', type: 'primary' });
-          actions.push({ label: '详情', action: 'detail', type: 'secondary' });
-          return actions;
-        }
-
-        actions.push({ label: '详情', action: 'detail', type: 'primary' });
-        return actions;
-      }
-
-      actions.push({ label: '立即报名', action: 'register', type: 'primary' });
-      actions.push({ label: '详情', action: 'detail', type: 'secondary' });
-      return actions;
     }
 
     return actions;
@@ -420,13 +335,49 @@ Page({
     this.loadActivities();
   },
 
-  applyFilters() {
+  onPageScroll(e) {
+    this._scrollTop = e.scrollTop;
+  },
+
+  // 仅在深处浏览且卡片发生变化时定位。原卡片消失时以仍可见的相邻卡片为准。
+  capturePosition() {
+    if (this._hidden || !this._scrollTop || !this.data.display.length) return null;
+    const query = wx.createSelectorQuery();
+    if (!query?.selectAll) return null;
+    const scrollTop = this._scrollTop;
+    const previous = this._matches;
+    const shown = this.data.display.length;
+    return new Promise(resolve => {
+      query.selectAll('.activity-list-card').boundingClientRect();
+      query.exec(([rects]) => {
+        const visible = (rects || []).filter(rect => rect.bottom > 0 && rect.dataset).slice(0, 3);
+        resolve({ scrollTop, previous, shown, visible });
+      });
+    });
+  },
+
+  restorePosition(position, matches) {
+    const current = () => this._matches === matches && !this._hidden && this._scrollTop === position.scrollTop;
+    if (!current()) return;
+    const anchor = position.visible.find(rect => this.data.display.some(item => item.id === rect.dataset.id));
+    if (!anchor) return;
+    const index = this.data.display.findIndex(item => item.id === anchor.dataset.id);
+    const query = wx.createSelectorQuery();
+    query.select('#mine-row-' + index).boundingClientRect();
+    query.exec(([rect]) => {
+      if (!rect || !current() || rect.dataset?.id !== anchor.dataset.id) return;
+      const shift = rect.top - anchor.top;
+      if (Math.abs(shift) >= 2) wx.pageScrollTo({ scrollTop: Math.max(0, position.scrollTop + shift), duration: 0 });
+    });
+  },
+
+  async applyFilters({ list = this.data.list, refresh = false, error = '', active = () => true } = {}) {
     const roleKey = this.data.activeRole;
     const statusKey = this.data.activeStatus;
 
     const includeHistory = this.data.showHistory === true;
 
-    const display = (this.data.list || []).filter((item) => {
+    const display = (list || []).filter((item) => {
       // 身份过滤
       if (roleKey !== 'all' && item.roleKey !== roleKey) return false;
 
@@ -437,19 +388,65 @@ Page({
         } else if (statusKey === '待审核') {
           if (!(item.roleKey === 'joined' && item.registrationStatus === 'pending')) return false;
         } else {
-          if (item.status !== statusKey) return false;
+          if (item.status !== statusKey && !(statusKey === '报名中' && item.status === '已满员')) return false;
         }
       }
 
       // 我参加：默认不含历史 rejected/cancelled（按钮开关外的兜底）
-      if (item.roleKey === 'joined' && !includeHistory && (item.registrationStatus === 'rejected' || item.registrationStatus === 'cancelled')) {
+      if (item.roleKey === 'joined' && !includeHistory && !['approved','pending'].includes(item.registrationStatus)) {
         return false;
       }
 
       return true;
     });
 
-    this.setData({ display });
+    const combined = new Map();
+    for (const row of display) {
+      const prev = combined.get(row.id);
+      if (!prev) { combined.set(row.id, { ...row, actions:row.actions.slice() }); continue; }
+      prev.role += ' · ' + row.role;
+      if (row.roleKey === 'joined') {
+        Object.assign(prev, { registrationId:row.registrationId, registrationStatusText:row.registrationStatusText,
+          hint:row.hint, tone:row.tone, buttonAction:row.buttonAction });
+      }
+      for (const a of row.actions) if (!prev.actions.some(x => x.action === a.action)) prev.actions.push(a);
+    }
+    const matches = Array.from(combined.values());
+    const limit = refresh ? this._displayLimit || PAGE_SIZE : PAGE_SIZE;
+    const visibleCards = matches.slice(0, limit);
+    const changed = !sameCards(visibleCards, this.data.display);
+    const pending = refresh && changed && this.capturePosition();
+    const position = pending ? await pending : null;
+    if (!active()) return;
+    // 量取位置时用户可能又更换了筛选项，或继续向下浏览。
+    if (position && (position.previous !== this._matches || position.shown !== this.data.display.length)) {
+      return this.applyFilters({ list, refresh, error, active });
+    }
+    if (refresh) {
+      this.data.list = list;
+      this._hasSnapshot = !error || list.length > 0;
+    }
+    this._matches = matches;
+    this._displayLimit = limit;
+    const patch = refresh ? { loading: false, refreshing: false, error } : {};
+    if (changed) patch.display = visibleCards;
+    if (changed || refresh) {
+      this.setData(patch, () => {
+        if (position && active()) this.restorePosition(position, matches);
+      });
+    }
+  },
+
+  onReachBottom() {
+    if (!this._matches || this.data.display.length >= this._matches.length) return;
+    this._displayLimit = (this._displayLimit || PAGE_SIZE) + PAGE_SIZE;
+    this.setData({ display: this._matches.slice(0, this._displayLimit) });
+  },
+
+  resetFilters() {
+    this.setData({ activeRole:'all', activeStatus:'all', showHistory:false,
+      roleFilters:withActive(ROLE_OPTIONS,'all'), statusFilters:withActive(STATUS_OPTIONS_ALL,'all') });
+    this.applyFilters();
   },
 
   async handleAction(e) {
@@ -457,12 +454,13 @@ Page({
     const id = e.currentTarget.dataset.id;
     const registrationId = e.currentTarget.dataset.registrationId;
 
-    if (!action || !id) return;
+    if (!action || !id || this._owner !== app.globalData.currentUserId || !app.checkLoginStatus()) return;
 
     switch (action) {
       case 'editDraft':
         {
           const access = await getCreateActivityAccess();
+          if (!this._draftStore.active()) return;
           if (!access.canCreate) {
             wx.showModal({ title: '暂无法操作', content: getDeniedMessage('draft'), showCancel: false });
             return;
@@ -482,6 +480,7 @@ Page({
       case 'copy':
         {
           const access = await getCreateActivityAccess();
+          if (!this._draftStore.active()) return;
           if (!access.canCreate) {
             wx.showModal({ title: '暂无法操作', content: getDeniedMessage('copy'), showCancel: false });
             return;
@@ -494,9 +493,9 @@ Page({
         return;
       case 'checkin':
         {
-          const item = (this.data.display || []).find(it => it && it.id === id) || (this.data.list || []).find(it => it && it.id === id);
-          if (item && item.needCheckin === false) {
-            wx.showToast({ title: '本活动无需签到', icon: 'none' });
+        const item = this._matches?.find(row => row.id === id);
+        if (!item || item.buttonAction !== 'checkin' || !activityTiming(item).canCheckin) {
+          this.loadActivities();
             return;
           }
           wx.navigateTo({ url: `/pkg-biz/checkin/index?id=${id}` });
@@ -506,6 +505,9 @@ Page({
         this.openReviewModal(id);
         return;
       case 'register':
+        if (!activityTiming(this._matches?.find(x => x.id === id) || {}).canRegister) return this.loadActivities();
+        wx.navigateTo({ url: '/pkg-biz/registration/index?id=' + encodeURIComponent(id) });
+        return;
       case 'viewRegistration':
         wx.navigateTo({ url: `/pkg-biz/registration/index?id=${id}` });
         return;
@@ -544,7 +546,7 @@ Page({
       confirmText: '发布',
       confirmColor: '#3b82f6',
       success: async (res) => {
-        if (!res.confirm) return;
+        if (!res.confirm || !this._draftStore.active()) return;
         try {
           const scheduler = require('../../utils/scheduler.js');
           wx.showLoading({ title: '发布中...' });
@@ -570,7 +572,7 @@ Page({
       confirmText: '确定',
       confirmColor: '#ef4444',
       success: (res) => {
-        if (!res.confirm) return;
+        if (!res.confirm || !this._draftStore.active()) return;
         try {
           const scheduler = require('../../utils/scheduler.js');
           scheduler.cancelTask(activityId);
@@ -598,6 +600,7 @@ Page({
       return;
     }
 
+    const store = this._draftStore;
     wx.showModal({
       title: '确认删除',
       content: '确定要删除这个草稿吗？',
@@ -606,9 +609,7 @@ Page({
       success: (res) => {
         if (!res.confirm) return;
         try {
-          let drafts = wx.getStorageSync('activity_drafts') || [];
-          drafts = drafts.filter(d => d.draftId !== draftId);
-          wx.setStorageSync('activity_drafts', drafts);
+          store.remove(draftId);
           wx.showToast({ title: '已删除', icon: 'success' });
           setTimeout(() => this.loadActivities(), 400);
         } catch (err) {
@@ -644,11 +645,10 @@ Page({
     }
 
     const item = (this.data.display || []).find(x => x.id === activityId);
-    const deadlineCheck = isBeforeRegisterDeadline(item?.registerDeadline);
-    if (deadlineCheck && deadlineCheck.valid === false) {
+    if (!item || !activityTiming(item).withinDeadline) {
       wx.showModal({
         title: '无法取消报名',
-        content: `${deadlineCheck.message}\n\n报名截止后不支持取消报名，如有问题请联系活动组织者。`,
+        content: '报名截止后不支持取消报名，如有问题请联系活动组织者。',
         showCancel: false,
         confirmText: '我知道了'
       });
@@ -661,7 +661,7 @@ Page({
       confirmText: '确认取消',
       confirmColor: '#ef4444',
       success: async (res) => {
-        if (!res.confirm) return;
+        if (!res.confirm || this._owner !== app.globalData.currentUserId || !app.checkLoginStatus()) return;
         try {
           const result = await registrationAPI.cancel(resolvedRegistrationId);
           if (result.code !== 0) throw new Error(result.message || '取消失败');
@@ -678,9 +678,10 @@ Page({
   async openReviewModal(activityId) {
     const activity = (this.data.display || []).find(item => item.id === activityId);
     if (!activity) return;
-
+    const generation = this._activitiesGeneration;
     try {
       const result = await reviewAPI.getMyReview(activityId);
+      if (generation !== this._activitiesGeneration || this._owner !== app.globalData.currentUserId) return;
       if (result.code === 0 && result.data) {
         this.setData({
           showReviewModal: true,
@@ -695,7 +696,7 @@ Page({
     } catch (e) {
       // ignore and fallback to empty
     }
-
+    if (generation !== this._activitiesGeneration || this._owner !== app.globalData.currentUserId) return;
     this.setData({
       showReviewModal: true,
       currentActivityId: activityId,

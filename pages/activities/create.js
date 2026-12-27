@@ -821,7 +821,6 @@ Page({
     // 首先检查位置权限
     wx.getSetting({
       success: (res) => {
-        console.log('✅ [定位] 当前权限设置:', res.authSetting);
 
         // 检查位置权限状态
         const hasLocationAuth = res.authSetting['scope.userLocation'];
@@ -839,7 +838,6 @@ Page({
                 // 打开设置页面
                 wx.openSetting({
                   success: (settingRes) => {
-                    console.log('✅ [定位] 设置页返回:', settingRes.authSetting);
                     if (settingRes.authSetting['scope.userLocation']) {
                       wx.showToast({ title: '权限已开启', icon: 'success' });
                       // 重新调用选择地点
@@ -864,7 +862,7 @@ Page({
         this.callChooseLocation();
       },
       fail: (err) => {
-        console.error('❌ [定位] 获取权限设置失败:', err);
+        console.error('❌ [定位] 获取权限设置失败');
         // 降级处理，直接尝试调用
         this.callChooseLocation();
       }
@@ -883,7 +881,7 @@ Page({
           this.doChooseLocation();
         },
         fail: (err) => {
-          console.error('❌ [定位] 隐私授权失败:', err);
+          console.error('❌ [定位] 隐私授权失败');
           wx.showToast({
             title: '需要同意隐私协议才能使用定位功能',
             icon: 'none',
@@ -901,7 +899,6 @@ Page({
   doChooseLocation() {
     wx.chooseLocation({
       success: (res) => {
-        console.log('✅ [定位] 选择地点成功:', res);
 
         this.setData({
           'form.place': res.name,
@@ -920,7 +917,7 @@ Page({
         this.checkCanPublish();
       },
       fail: (err) => {
-        console.error('❌ [定位] 选择地点失败:', err);
+        console.error('❌ [定位] 选择地点失败');
 
         // 友好的错误提示
         if (err.errMsg && err.errMsg.includes('cancel')) {
@@ -968,7 +965,7 @@ Page({
           return;
         } else {
           // 其他错误
-          console.error('❌ [定位] 其他错误:', err.errMsg);
+          console.error('❌ [定位] 其他错误');
           wx.showModal({
             title: '选择地点失败',
             content: '定位功能暂时无法使用，建议切换到测试模式使用预设地点\n\n错误信息：' + (err.errMsg || '未知错误'),
@@ -1018,7 +1015,6 @@ Page({
           that.manualInputLocation();
         } else {
           // 使用预设地点
-          console.log('设置地点:', selected);
           that.setData({
             'form.place': selected.name,
             'form.address': selected.address,
@@ -1035,7 +1031,7 @@ Page({
         }
       },
       fail: function(err) {
-        console.log('取消选择或失败:', err);
+        console.log('取消选择或失败');
       }
     });
   },
@@ -1050,7 +1046,6 @@ Page({
         editable: true,
         placeholderText: '例如：北京大学',
         success: (res) => {
-          console.log('第一步输入结果:', res);
           if (res.confirm && res.content) {
             const placeName = res.content.trim();
 
@@ -1066,7 +1061,6 @@ Page({
                 editable: true,
                 placeholderText: '例如：北京市海淀区颐和园路5号',
                 success: (addrRes) => {
-                  console.log('第二步输入结果:', addrRes);
                   if (addrRes.confirm && addrRes.content) {
                     const address = addrRes.content.trim();
 
@@ -1079,7 +1073,6 @@ Page({
                     const latitude = 39.9042 + Math.random() * 0.1;
                     const longitude = 116.4074 + Math.random() * 0.1;
 
-                    console.log('设置地点数据:', { placeName, address, latitude, longitude });
 
                     this.setData({
                       'form.place': placeName,
@@ -1098,7 +1091,7 @@ Page({
                 }
               });
             } catch (error) {
-              console.error('输入地址异常:', error);
+              console.error('输入地址异常');
               wx.showToast({ title: '输入失败，请重试', icon: 'none' });
             }
           } else {
@@ -1107,7 +1100,7 @@ Page({
         }
       });
     } catch (error) {
-      console.error('输入地点名称异常:', error);
+      console.error('输入地点名称异常');
       wx.showToast({ title: '输入失败，请重试', icon: 'none' });
     }
   },
@@ -1492,7 +1485,6 @@ Page({
         // 返回选定照片的本地文件路径列表，tempFilePath可以作为img标签的src属性显示图片
         const tempFilePath = res.tempFilePaths[0];
 
-        console.log('海报已选择:', tempFilePath);
 
         // 保存到表单数据
         this.setData({
@@ -1506,7 +1498,7 @@ Page({
         });
       },
       fail: (err) => {
-        console.error('选择图片失败:', err);
+        console.error('选择图片失败');
 
         // 友好的错误提示
         let errorMsg = '选择图片失败';
@@ -1584,7 +1576,7 @@ Page({
       this.setData({ currentDraftId: newId });
       wx.showToast({ title: '草稿已保存', icon: 'success' });
     } catch (err) {
-      console.error('保存草稿失败:', err);
+      console.error('保存草稿失败');
       wx.showToast({ title: '保存失败', icon: 'none' });
     }
   },
@@ -1992,7 +1984,7 @@ Page({
       }
     } catch (err) {
       wx.hideLoading();
-      console.error('操作失败:', err);
+      console.error('操作失败');
 
       // 解析并展示错误信息
       if (err && err.data) {
@@ -2198,13 +2190,9 @@ Page({
           'form.organizerWechat': profile.nickname || ''
         });
 
-        console.log('已加载用户资料作为默认联系人信息:', {
-          phone: profile.phone || '(空)',
-          wechat: profile.nickname || '(空)'
-        });
       }
     } catch (err) {
-      console.warn('加载用户资料失败，使用空默认值:', err);
+      console.warn('加载用户资料失败，使用空默认值');
       // 失败时不影响创建流程，保持空值即可
     }
   },
@@ -2414,7 +2402,7 @@ Page({
       wx.hideLoading();
     } catch (err) {
       wx.hideLoading();
-      console.error('加载活动数据失败:', err);
+      console.error('加载活动数据失败');
       wx.showModal({
         title: '加载失败',
         content: err.message || '无法加载活动数据',
@@ -2593,7 +2581,7 @@ Page({
       );
     } catch (err) {
       wx.hideLoading();
-      console.error('加载活动数据失败:', err);
+      console.error('加载活动数据失败');
       wx.showToast({
         title: err.message || '加载失败',
         icon: 'none',
@@ -2650,7 +2638,7 @@ Page({
 
       wx.showToast({ title: '已加载草稿', icon: 'success' });
     } catch (err) {
-      console.error('加载草稿失败:', err);
+      console.error('加载草稿失败');
       wx.showToast({ title: '加载失败', icon: 'none' });
     }
   },
@@ -2695,7 +2683,7 @@ Page({
 
       wx.showToast({ title: '已复制草稿内容', icon: 'success' });
     } catch (err) {
-      console.error('加载草稿失败:', err);
+      console.error('加载草稿失败');
       wx.showToast({ title: '加载失败', icon: 'none' });
     }
   },
@@ -2772,7 +2760,7 @@ Page({
       wx.hideLoading();
       wx.showToast({ title: '已复制活动内容', icon: 'success' });
     } catch (err) {
-      console.error('加载活动数据失败:', err);
+      console.error('加载活动数据失败');
       wx.hideLoading();
       wx.showToast({
         title: err.message || '加载失败',

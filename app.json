@@ -54,6 +54,8 @@
       "pages": [
         "index",
         "administrators",
+        "permissions",
+        "activity-edit",
         "whitelist",
         "blacklist",
         "registrations",
@@ -66,7 +68,10 @@
       "pages": [
         "create/index",
         "registration/index",
-        "checkin/index"
+        "checkin/index",
+        "activity-recap/manage/index",
+        "activity-recap/summary-editor/index",
+        "activity-recap/view/index"
       ]
     },
     {

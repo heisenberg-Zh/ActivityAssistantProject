@@ -36,6 +36,7 @@
           <image wx:if="{{role === 'creator'}}" class="role-icon" src="/images/ui-icons-mini/refresh-v2/organizer-white.png" mode="aspectFit" /><image wx:else class="role-icon" src="/images/ui-icons-mini/refresh-v2/admin-white.png" mode="aspectFit" />
           <text class="role-label">{{role === 'creator' ? '创建者' : '管理员'}}</text>
         </view>
+        <text wx:if="{{hasPermission && stopOnly}}" class="stop-legacy-recap" role="button" bindtap="stopLegacyRecap">停止旧回顾</text>
       </view>
 
       <!-- 数据统计卡片组 -->
@@ -99,7 +100,15 @@
       <text class="grid-title">管理功能</text>
     </view>
 
-    <view class="function-grid">
+    <view wx:if="{{scoped && role === 'admin'}}" class="cap-list">
+      <view wx:for="{{visibleMenuItems}}" wx:key="id" class="cap-item {{item.locked ? 'cap-locked' : ''}}"
+        bindtap="onMenuItemTap" data-id="{{item.id}}" data-path="{{item.path}}" data-available-when="{{item.availableWhen}}">
+        <view class="cap-icon" style="background:{{item.iconBg}}"><image src="{{item.icon}}" mode="aspectFit"/></view>
+        <view class="cap-copy"><text>{{item.title}}</text><text class="cap-hint">{{item.desc}}</text></view>
+        <text class="cap-mark">{{item.locked ? '已锁定' : '›'}}</text>
+      </view>
+    </view>
+    <view wx:else class="function-grid">
       <block wx:for="{{visibleMenuItems}}" wx:key="id">
         <view
           class="function-item {{item.centerInLastRow ? 'function-item--centered' : ''}}"

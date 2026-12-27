@@ -5,9 +5,7 @@ const notification = require('./utils/notification.js');
 const { setSecureStorage, getSecureStorage } = require('./utils/security.js');
 const { cleanCorruptedStorage, checkStorageHealth } = require('./utils/storage-cleaner.js');
 
-const PRIVACY_CONSENT_KEY = 'privacyConsent';
-const AGREEMENT_VERSION = '2026-12-13';
-const POLICY_VERSION = '2026-12-13';
+const privacy = require('./utils/privacy-consent.js');
 
 App({
   globalData: {
@@ -38,7 +36,7 @@ App({
         console.log(`🧹 已清理 ${cleanedCount} 个损坏的存储项`);
       }
     } catch (err) {
-      console.error('清理存储时出错:', err);
+      console.error('清理存储时出错');
     }
 
     // 获取系统信息
@@ -89,7 +87,7 @@ App({
       this.globalData.statusBarHeight = windowInfo.statusBarHeight || 0;
       console.log('系统状态栏高度:', this.globalData.statusBarHeight);
     } catch (err) {
-      console.error('获取系统信息失败:', err);
+      console.error('获取系统信息失败');
     }
   },
 
@@ -134,21 +132,21 @@ App({
       try {
         userInfo = getSecureStorage('userInfo');
       } catch (err) {
-        console.warn('读取userInfo失败，尝试清理:', err);
+        console.warn('读取userInfo失败，尝试清理');
         wx.removeStorageSync('userInfo');
       }
 
       try {
         currentUserId = getSecureStorage('currentUserId');
       } catch (err) {
-        console.warn('读取currentUserId失败，尝试清理:', err);
+        console.warn('读取currentUserId失败，尝试清理');
         wx.removeStorageSync('currentUserId');
       }
 
       try {
         currentUser = getSecureStorage('currentUser');
       } catch (err) {
-        console.warn('读取currentUser失败，尝试清理:', err);
+        console.warn('读取currentUser失败，尝试清理');
         wx.removeStorageSync('currentUser');
       }
 
@@ -166,7 +164,6 @@ App({
           name: '张小匠',
           avatar: '/activityassistant_avatar_01.png'
         };
-        console.log('✅ 用户信息已加载:', this.globalData.currentUser);
       } else {
         // 初始化默认用户（开发环境）
         console.log('⚠️ 用户未登录，使用默认用户');
@@ -179,7 +176,7 @@ App({
         };
       }
     } catch (err) {
-      console.error('❌ 加载用户信息失败:', err);
+      console.error('❌ 加载用户信息失败');
       // 降级处理：使用默认用户
       this.globalData.isLoggedIn = false;
       this.globalData.currentUserId = 'u1';
@@ -197,16 +194,7 @@ App({
   },
 
   hasCurrentPrivacyConsent() {
-    try {
-      const stored = wx.getStorageSync(PRIVACY_CONSENT_KEY);
-      const consent = stored && typeof stored === 'string' ? JSON.parse(stored) : stored;
-      return !!(consent
-        && consent.accepted === true
-        && consent.agreementVersion === AGREEMENT_VERSION
-        && consent.policyVersion === POLICY_VERSION);
-    } catch (err) {
-      return false;
-    }
+    return privacy.hasCurrentPrivacyConsent(wx);
   },
 
   /**
@@ -249,7 +237,7 @@ App({
         }
       });
     } catch (err) {
-      console.error('❌ 静默登录检查失败:', err);
+      console.error('❌ 静默登录检查失败');
     }
   },
 
@@ -286,7 +274,7 @@ App({
         }
       });
     } catch (err) {
-      console.error('❌ onShow登录检查失败:', err);
+      console.error('❌ onShow登录检查失败');
     }
   },
 
@@ -372,13 +360,12 @@ App({
           avatar: userInfo.avatar
         };
 
-        console.log('✅ 静默登录成功:', userInfo.nickname || userInfo.id);
       } else {
-        console.warn('⚠️ 静默登录失败:', response.message);
+        console.warn('静默登录失败，状态码', Number(response?.code) || 0);
         // 失败不影响使用，允许游客模式
       }
     } catch (err) {
-      console.error('❌ 静默登录异常:', err);
+      console.error('❌ 静默登录异常');
       // 异常不影响使用，允许游客模式
     } finally {
       this._silentLoginPromise = null;
@@ -406,7 +393,7 @@ App({
       // 使用加密存储保存用户信息
       setSecureStorage('userInfo', userInfo);
     } catch (err) {
-      console.error('保存用户信息失败:', err);
+      console.error('保存用户信息失败');
     }
   },
 
@@ -427,7 +414,7 @@ App({
       wx.removeStorageSync('currentUser');
       wx.removeStorageSync('token');
     } catch (err) {
-      console.error('清除用户信息失败:', err);
+      console.error('清除用户信息失败');
     }
   },
 
@@ -512,13 +499,11 @@ App({
       }
 
       const activity = detailResult.data;
-      console.log('[定时发布] 活动信息:', activity.title);
 
       // 调用发布API
       const publishResult = await activityAPI.publish(activityId);
 
       if (publishResult.code === 0) {
-        console.log('[定时发布] 发布成功:', activity.title);
 
         // 更新任务状态为已发布
         scheduler.updateTaskStatus(activityId, 'published');
@@ -526,7 +511,7 @@ App({
         // 发送成功通知
         notification.sendPublishSuccessNotification(activityId, activity.title);
       } else {
-        console.error('[定时发布] 发布失败:', publishResult.message);
+        console.error('[定时发布] 发布失败');
 
         // 更新任务状态为失败
         scheduler.updateTaskStatus(activityId, 'failed', publishResult.message || '发布失败');
@@ -535,7 +520,7 @@ App({
         notification.sendPublishFailedNotification(activityId, activity.title, publishResult.message || '发布失败');
       }
     } catch (err) {
-      console.error('[定时发布] 发布异常:', err);
+      console.error('[定时发布] 发布异常');
       scheduler.updateTaskStatus(activityId, 'failed', err.message || '未知错误');
       notification.sendPublishFailedNotification(activityId, '未知活动', err.message || '未知错误');
     }
