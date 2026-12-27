@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>活动记鹿 · 地点与隐私说明核对稿</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eaf0f6;color:#182c45;font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;--primary:#195ed2;--muted:#586d86;--green:#08785e}main{width:min(1024px,94%);margin:32px auto 60px}header{display:flex;align-items:center;gap:14px}header b{display:grid;place-items:center;border-radius:15px;width:46px;height:46px;background:var(--primary);color:white;font-size:21px}small{font-size:13px;color:var(--muted)}h1,h2,h3,p{margin:0}h1{font-size:clamp(18px,3vw,24px)}h2{font-size:19px}h3{font-size:16px}p{margin:8px 0;color:var(--muted)}button{font:inherit;font-weight:600;border:none;color:var(--primary);background:#edf4ff;border-radius:12px;padding:11px 15px;cursor:pointer}button:hover{filter:brightness(.96)}button:focus-visible{outline:3px solid #ffad45}nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}nav button{font-size:14px;padding:8px 15px;border-radius:24px;color:var(--muted);background:white}button[aria-pressed=true],.primary{color:white;background:var(--primary)}article{display:grid;grid-template-columns:1fr 1fr;gap:34px;align-items:start}section{min-width:0}section>h2{margin-bottom:10px;font-size:16px}.phone{max-width:464px;overflow:hidden;border-radius:26px;background:#f4f6f9;border:7px solid white;box-shadow:0 10px 30px #1834540c}.bar{position:relative;background:white;text-align:center;padding:12px 0 17px;font-weight:700;font-size:17px}.bar span{position:absolute;left:16px;font-size:26px;line-height:1}.pad{padding:18px 14px}.step{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:13px}.track{margin:8px 0 15px;height:5px;border-radius:10px;background:#dfe6ee;overflow:hidden}.track:before{content:'';display:block;width:43%;height:100%;background:#195ed2}.card{padding:17px;border-radius:17px;background:white;margin-bottom:13px}.sub{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;color:var(--primary);margin-bottom:8px}.tag{font-size:12px;color:#864e0d;background:#fff3df;padding:3px 9px;border-radius:20px;white-space:nowrap}.ok{background:#ddf6ee;color:var(--green)}.pin{display:flex;gap:10px;align-items:center;border-top:1px solid #edf0f4;margin:12px 0 5px;padding:14px 0 8px}.pin svg{flex:none}.pin b{display:block}.pin small{display:block}.hint{padding:12px;border-radius:12px;background:#f0f6ff;color:#355f94;font-size:13px}.hint.ok{background:#e2f5f0;color:var(--green)}.actions{display:grid;grid-template-columns:1fr 1.25fr;gap:9px;margin-top:16px}.outcome{margin:10px 5px 0;min-height:44px;font-size:13px}section>p{font-size:13px}.policy .card{line-height:1.8}.policy h3{color:var(--primary)}.policy p{color:#374c64;font-size:14px}.policy .pad{padding-bottom:2px}.policy .card:last-child{margin-bottom:12px}footer{margin:24px 0;padding:16px 20px;background:#ffffffad;border-radius:16px;color:var(--muted);font-size:13px}footer b{display:block;color:#182c45}
+@media(max-width:760px){main{max-width:464px;margin-top:18px}article{grid-template-columns:1fr;gap:24px}header b{display:none}nav button{font-size:13px;padding:8px 11px}.pad{padding:13px 9px}.card{padding:14px}.actions button{padding:10px 6px}.phone{border-width:5px}}
+</style></head>
+<body><main>
+<header><b>鹿</b><div><small>活动记鹿　/　发布前核对稿　·　仅供预览</small><h1>创建活动时，地点没有选成功怎么办？</h1></div></header>
+<nav aria-label="模拟选址状态">
+<button data-scene="deny" aria-pressed="true">未授权定位</button><button data-scene="privacy">未同意指引</button><button data-scene="error">地图加载失败</button><button data-scene="edit">修改原地点</button><button data-scene="done">已选真实地点</button>
+</nav>
+<article>
+<section><h2>01　创建活动 · 地点设置</h2>
+<div class="phone"><div class="bar"><span>‹</span>创建活动</div><div class="pad">
+<div class="step"><b>第 3 步 / 共 7 步</b><span>地点设置</span></div><div class="track"></div>
+<div class="card"><div class="sub">周六晨练 <span class="tag" id="tag"></span></div><h2>活动地点</h2>
+<div class="pin"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#195ed2" stroke-width="1.8"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.7"/></svg><div><b id="place"></b><small id="address"></small></div></div>
+<div class="hint" id="hint"></div></div>
+<div class="card" aria-live="polite"><h3 id="title"></h3><p id="message"></p><div class="actions"><button id="cancel"></button><button id="accept" class="primary"></button></div></div>
+<p class="outcome" role="status" id="result"></p></div></div>
+<p>可切换上方场景，再点卡片中的操作。演示只使用示例地点，不读取定位，不访问微信或服务器。</p></section>
+<section><h2>02　隐私政策 · 建议补充段落</h2>
+<div class="phone policy"><div class="bar"><span>‹</span>隐私政策</div><div class="pad">
+<div class="card"><h3>1.2　现场补录</h3><p>如您在线下参加活动，发起人或本场管理员可代为补录姓名、分组、选填的手机号及活动所需的报名信息。请管理人员在补录前告知本人信息用途和可见范围。</p></div>
+<div class="card"><h3>1.3　签到与到场核实</h3><p>如您无法定位或不在签到范围内，可申请核实。系统会记录您提交的说明、处理结果、有关时间和处理账号，便于您和管理人员核对。请勿在说明中填写与活动无关的个人信息。</p><p>管理人员也可在现场补录时确认到场。系统会记录实际到场时间、确认时间及确认账号。人工确认不采集代办人的位置。</p></div>
+<div class="card"><h3>1.5　数据导出</h3><p>有导出权限的人员可下载授权范围内的活动汇总与报名明细，包括姓名、所属部门、分组、报名及签到状态、到场时间。明细不含定位坐标、核实说明、处理人或拒绝原因。</p></div>
+</div></div>
+<p>仅展示建议补充的内容。原有政策其他段落保持不变。正式更新前还需确认实际保存期限和清理安排。</p></section>
+</article>
+<footer><b>核对重点</b>创建时没有有效地点，可以先保存草稿。修改时取消选址，保留原地点。选择失败时不提供测试地点，不生成随机坐标。隐私内容仅为文字校对稿。</footer>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+const scenes={
+deny:['需要位置权限','请在微信设置中允许使用位置，再回到地图选择活动地点。','先存草稿','去设置'],
+privacy:['请先查看隐私指引','同意位置使用说明后，可在地图上选择集合地点。','先存草稿','查看指引'],
+error:['暂时打不开地图','请检查网络后重试。已填写的活动信息会保留。','先存草稿','重新选择'],
+edit:['未更改原地点','这次选址未完成。可继续使用原地点，或重新打开地图。','保留原地点','重新选择'],
+done:['已确认活动地点','请核对地图选点与实际集合位置是否一致。','重新选择','下一步']};
+let key='deny';
+function show(k){
+ key=k;
+ const ready=k==='done',old=k==='edit',valid=ready||old;
+ const set=(id,value)=>byId(id).textContent=value;
+ document.querySelectorAll('[data-scene]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.scene===k)));
+ set('tag',ready?'已选择':old?'沿用原地点':'待选择');set('place',ready?'世纪公园 · 1 号门':old?'滨江公园 · 东门':'尚未选择地点');
+ set('address',valid?'示例地点 · 上海市浦东新区':'请从地图选择集合地点');
+ set('hint',valid?'已保留该地点对应的地图坐标。':'本场开启签到，选择地点后才能发布。');
+ byId('tag').classList.toggle('ok',valid);byId('hint').classList.toggle('ok',valid);
+ ['title','message','cancel','accept'].forEach((id,i)=>set(id,scenes[k][i]));
+ set('result','');
+}
+document.querySelectorAll('[data-scene]').forEach(el=>el.onclick=()=>show(el.dataset.scene));
+byId('accept').onclick=()=>{if(key==='done'){byId('result').textContent='演示已完成，可继续设置活动人数。';return}show('done');byId('result').textContent='模拟完成授权及地图选点，没有发起真实请求。'};
+byId('cancel').onclick=()=>{if(key==='done'){show('edit');return}byId('result').textContent=key==='edit'?'已保留原地点，未覆盖原坐标。':'已模拟保存草稿。尚未发布活动。'};
+show('deny');
+</script></body></html>
